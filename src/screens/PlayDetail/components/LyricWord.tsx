@@ -9,7 +9,7 @@ import {
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import { lyricAnimDriver } from './LyricAnimDriver'
-import SkiaWordLine from './SkiaWordLine'
+import KaraokeLine from './KaraokeLyric'
 import { type Word } from '@/plugins/lyric'
 import { useSettingValue } from '@/store/setting/hook'
 import { useIsPlay } from '@/store/player/hook'
@@ -434,18 +434,16 @@ const MeasuredLyricWord = ({
     const skia = skiaLines?.[0]
     if (isActive && skia && skia.chars.length === text.length && skia.lineEnd > 0) {
       return (
-        <SkiaWordLine
+        <KaraokeLine
           text={text}
-          charStartMs={skia.chars}
-          lineEndTime={skia.lineEnd}
+          chars={skia.chars}
+          lineEnd={skia.lineEnd}
           unplayedColor={unplayedColor}
           playedColor={usedPlayedColor}
           size={size}
           textAlign={textAlign}
           fontWeight={fontWeight}
           lineHeight={lineHeight}
-          isActive={isActive}
-          rnWidth={textWidth > 0 ? textWidth : undefined}
         />
       )
     }
@@ -489,19 +487,17 @@ const MeasuredLyricWord = ({
     const skia = skiaLines?.[i]
     if (isActive && skia && skia.chars.length === line.text.length && skia.lineEnd > 0) {
       return (
-        <SkiaWordLine
+        <KaraokeLine
           key={i}
           text={line.text}
-          charStartMs={skia.chars}
-          lineEndTime={skia.lineEnd}
+          chars={skia.chars}
+          lineEnd={skia.lineEnd}
           unplayedColor={unplayedColor}
           playedColor={usedPlayedColor}
           size={size}
           textAlign={textAlign}
           fontWeight={fontWeight}
           lineHeight={lineHeight}
-          isActive={isActive}
-          rnWidth={line.width}
         />
       )
     }
