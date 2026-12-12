@@ -65,6 +65,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
   private String wordUnplayColor = "rgba(255, 255, 255, 1)";
   private String wordPlayedColor = "rgba(7, 197, 86, 1)";
   private static final int DEFAULT_TEXT_COLOR = 0xFF07C556;
+  private static final int DEFAULT_WORD_UNPLAY_COLOR = 0xFFFFFFFF;
 
   private String textX = "LEFT";
   private String textY = "TOP";
@@ -330,12 +331,24 @@ public class LyricView extends Activity implements View.OnTouchListener {
     return lastValidTextColor;
   }
 
+  private int parseTextColor(String input, int fallback) {
+    Integer color = parseColorOrNull(input);
+    if (color != null && Color.alpha(color) >= 26) {
+      lastValidTextColor = color;
+      return color;
+    }
+    Log.w("Lyric", "parseTextColor: unusable (" + input + "), fallback " + fallback);
+    return fallback;
+  }
+
   private void createTextView() {
     textView = new LyricSwitchView(reactContext, isSingleLine, isShowToggleAnima, playTimeProvider);
     textView.setText("");
     textView.setText(currentLyric);
 
-    textView.setWordColors(parseTextColor(wordUnplayColor), parseTextColor(wordPlayedColor));
+    textView.setWordColors(
+      parseTextColor(wordUnplayColor, DEFAULT_WORD_UNPLAY_COLOR),
+      parseTextColor(wordPlayedColor, DEFAULT_TEXT_COLOR));
     textView.setWordMode(isWordByWord);
     textView.setTextColor(parseTextColor(playedColor));
     textView.setWords(currentWords, currentLineTime);
@@ -457,7 +470,9 @@ public class LyricView extends Activity implements View.OnTouchListener {
   public void setWordByWord(boolean enabled) {
     isWordByWord = enabled;
     if (textView == null) return;
-    textView.setWordColors(parseTextColor(wordUnplayColor), parseTextColor(wordPlayedColor));
+    textView.setWordColors(
+      parseTextColor(wordUnplayColor, DEFAULT_WORD_UNPLAY_COLOR),
+      parseTextColor(wordPlayedColor, DEFAULT_TEXT_COLOR));
     textView.setWordMode(enabled);
     textView.setTextColor(parseTextColor(playedColor));
     textView.setWords(currentWords, currentLineTime);
@@ -467,7 +482,9 @@ public class LyricView extends Activity implements View.OnTouchListener {
     this.wordUnplayColor = unplayColor;
     this.wordPlayedColor = playedColor;
     if (textView == null) return;
-    textView.setWordColors(parseTextColor(wordUnplayColor), parseTextColor(wordPlayedColor));
+    textView.setWordColors(
+      parseTextColor(wordUnplayColor, DEFAULT_WORD_UNPLAY_COLOR),
+      parseTextColor(wordPlayedColor, DEFAULT_TEXT_COLOR));
     textView.setWordMode(isWordByWord);
   }
 

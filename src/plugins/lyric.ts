@@ -34,10 +34,11 @@ const lrcTools = {
     this.lrc = new Lyric({
       onPlay: this.onPlay.bind(this),
       onSetLyric: this.onSetLyric.bind(this),
-      offset: -100,
+      offset: 0,
     })
   },
   onPlay(line: number, text: string) {
+    if (this.currentLineData.line === line && this.currentLineData.text === text) return
     this.currentLineData.line = line
     this.currentLineData.text = text
     for (const hook of this.playHooks) hook(line, text)
@@ -132,6 +133,10 @@ export const toggleRoma = (isShow: boolean) => {
 }
 export const play = (time: number) => {
   lrcTools.isPlay = true
+  lrcTools.lrc?.play(time)
+}
+export const syncTime = (time: number) => {
+  if (!lrcTools.isPlay) return
   lrcTools.lrc?.play(time)
 }
 export const pause = () => {

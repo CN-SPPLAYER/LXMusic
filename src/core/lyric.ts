@@ -6,6 +6,7 @@ import {
   toggleTranslation as lrcToggleTranslation,
   toggleRoma as lrcToggleRoma,
   init as lrcInit,
+  syncTime as lrcSyncTime,
 } from '@/plugins/lyric'
 import {
   playDesktopLyric,
@@ -35,6 +36,10 @@ const handleSetLyric = async (
 export const handlePlay = (time: number) => {
   lrcPlay(time)
   void playDesktopLyric(time)
+}
+
+export const syncPlayTime = (time: number) => {
+  lrcSyncTime(time)
 }
 
 export const pause = () => {

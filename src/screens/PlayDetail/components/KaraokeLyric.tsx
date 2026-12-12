@@ -1,5 +1,5 @@
-import { memo } from 'react'
-import { View, type TextStyle } from 'react-native'
+import { memo, useCallback, useState } from 'react'
+import { View, type LayoutChangeEvent, type TextStyle } from 'react-native'
 import Animated, { useAnimatedStyle, useDerivedValue } from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
@@ -8,7 +8,6 @@ interface KaraokeLineProps {
   text: string
   chars: number[]
   lineEnd: number
-  width: number
   size: number
   lineHeight?: number
   fontWeight?: string
@@ -22,7 +21,6 @@ const KaraokeLine = memo(
     text,
     chars,
     lineEnd,
-    width,
     size,
     lineHeight,
     fontWeight = '400',
@@ -31,10 +29,18 @@ const KaraokeLine = memo(
     playedColor,
   }: KaraokeLineProps) => {
     const position = getCurrentPositionMsShared()
-    const total = chars.length
+    const [boxWidth, setBoxWidth] = useState(0)
+
+    const handleLayout = useCallback((event: LayoutChangeEvent) => {
+      const next = event.nativeEvent.layout.width
+      if (next <= 0) return
+      setBoxWidth((prev) => (Math.abs(prev - next) > 0.5 ? next : prev))
+    }, [])
 
     const clip = useDerivedValue(() => {
       const now = position.value
+      const total = chars.length
+      const width = boxWidth
       if (width <= 0 || total <= 0) return 0
       if (now >= lineEnd) return width
       if (now <= chars[0]) return 0
@@ -56,7 +62,7 @@ const KaraokeLine = memo(
       const to = ((index + 1) / total) * width
       if (end <= start) return to
       return from + ((now - start) / (end - start)) * (to - from)
-    })
+    }, [chars, lineEnd, boxWidth])
 
     const playedStyle = useAnimatedStyle(() => ({ width: clip.value }))
 
@@ -70,20 +76,15 @@ const KaraokeLine = memo(
 
     return (
       <View
+        onLayout={handleLayout}
         style={{
           position: 'relative',
           alignSelf: align,
-          width: width > 0 ? width : undefined,
+          height: lineHeight,
+          overflow: 'hidden',
         }}
       >
-        <Text
-          size={size}
-          color={unplayedColor}
-          style={textStyle}
-          textBreakStrategy="simple"
-          numberOfLines={1}
-          ellipsizeMode="clip"
-        >
+        <Text size={size} color={unplayedColor} style={textStyle} textBreakStrategy="simple">
           {text}
         </Text>
         <Animated.View
@@ -97,10 +98,8 @@ const KaraokeLine = memo(
           <Text
             size={size}
             color={playedColor}
-            style={[textStyle, { width: width > 0 ? width : undefined }]}
+            style={[textStyle, { width: boxWidth > 0 ? boxWidth : undefined }]}
             textBreakStrategy="simple"
-            numberOfLines={1}
-            ellipsizeMode="clip"
           >
             {text}
           </Text>

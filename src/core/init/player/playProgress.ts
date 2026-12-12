@@ -15,6 +15,7 @@ import listState from '@/store/list/state'
 import { syncLyricClock, stopLyricClock } from '@/core/player/lyricClock'
 import { addPlayHistory } from '@/core/player/playHistory'
 import { handleSongTransitionProgress } from '@/core/player/songTransition'
+import { syncPlayTime } from '@/core/lyric'
 
 const HISTORY_MIN_PLAY_TIME = 5
 
@@ -92,6 +93,7 @@ export default () => {
         playerState.isPlay,
         settingState.setting['player.playbackRate'] || 1
       )
+      syncPlayTime(position * 1000)
 
       if (!playerState.isPlay) return
       handleSongTransitionProgress(playerState.progress.maxPlayTime - position)
