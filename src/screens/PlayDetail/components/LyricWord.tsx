@@ -3,8 +3,10 @@ import {
   View,
   type LayoutChangeEvent,
   type NativeSyntheticEvent,
+  type StyleProp,
   type TextLayoutEventData,
   type TextStyle,
+  type ViewStyle,
 } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import Text from '@/components/common/Text'
@@ -31,6 +33,7 @@ interface LyricWordProps {
   total?: number
   scrollWhenOverflow?: boolean
   rowLabel?: string
+  style?: StyleProp<ViewStyle>
 }
 
 interface LineWordProps extends LyricWordProps {
@@ -92,6 +95,8 @@ const LineWord = memo(
       textAlign,
       fontWeight: fontWeight as TextStyle['fontWeight'],
       lineHeight,
+      minHeight: lineHeight,
+      textAlignVertical: 'top',
       includeFontPadding: false,
     }
 
@@ -212,6 +217,7 @@ const MeasuredLyricWord = ({
   isActive = false,
   total,
   scrollWhenOverflow = false,
+  style,
 }: LyricWordProps) => {
   const [boxWidth, setBoxWidth] = useState(0)
   const [textLines, setTextLines] = useState<TextLine[]>([])
@@ -417,6 +423,7 @@ const MeasuredLyricWord = ({
     textAlign,
     fontWeight: fontWeight as TextStyle['fontWeight'],
     lineHeight,
+    includeFontPadding: false,
   }
 
   const scrollJustify: 'flex-start' | 'center' | 'flex-end' =
@@ -521,7 +528,10 @@ const MeasuredLyricWord = ({
   }
 
   return (
-    <View onLayout={handleWrapLayout} style={scrollWhenOverflow ? { width: '100%' } : undefined}>
+    <View
+      onLayout={handleWrapLayout}
+      style={[scrollWhenOverflow ? { width: '100%' } : null, style]}
+    >
       {scrollWhenOverflow ? (
         <>
           <View

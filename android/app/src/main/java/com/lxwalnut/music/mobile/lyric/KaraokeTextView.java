@@ -16,6 +16,7 @@ public class KaraokeTextView extends TextView implements WordLyricView {
   private int wordPlayedColor = 0xFF07C556;
   private List<WordInfo> words = null;
   private int lineStartMs = 0;
+  private int blockEnd = 0;
   private final TextPaint basePaint = new TextPaint();
   private final TextPaint overlayPaint = new TextPaint();
 
@@ -60,6 +61,12 @@ public class KaraokeTextView extends TextView implements WordLyricView {
   }
 
   @Override
+  public void setBlockEnd(int blockEnd) {
+    this.blockEnd = blockEnd;
+    postInvalidate();
+  }
+
+  @Override
   protected void onDraw(Canvas canvas) {
     if (!isWordMode) {
       getPaint().setColor(textColor);
@@ -83,7 +90,7 @@ public class KaraokeTextView extends TextView implements WordLyricView {
         break;
       }
     }
-    int blockEnd = lineStart + currentLineLength;
+    int ownEnd = blockEnd > 0 ? blockEnd : lineStart + currentLineLength;
 
     boolean hasWords = words != null && !words.isEmpty() && playTimeProvider != null;
     int elapsed = 0;
@@ -108,6 +115,8 @@ public class KaraokeTextView extends TextView implements WordLyricView {
     overlayPaint.setColor(wordPlayedColor);
     overlayPaint.setShadowLayer(0, 0, 0, 0);
 
+    float ratio = currentLineLength > 0 ? Math.min(1f, progress / currentLineLength) : 0f;
+
     for (int i = 0; i < layout.getLineCount(); i++) {
       int start = layout.getLineStart(i);
       int end = Math.min(layout.getLineEnd(i), text.length());
@@ -121,9 +130,12 @@ public class KaraokeTextView extends TextView implements WordLyricView {
 
       float lineProgress;
       float span;
-      if (start < blockEnd) {
-        span = Math.min(end, blockEnd) - start;
+      if (start < lineStart + currentLineLength) {
+        span = Math.min(end, ownEnd) - start;
         lineProgress = Math.max(0f, Math.min(progress - (start - lineStart), span));
+      } else if (start < ownEnd) {
+        span = end - start;
+        lineProgress = ratio * span;
       } else {
         span = end - start;
         lineProgress = 0f;

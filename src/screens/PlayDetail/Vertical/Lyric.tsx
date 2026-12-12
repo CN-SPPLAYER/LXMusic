@@ -209,6 +209,7 @@ const LrcLine = memo(
               fontWeight={lineFontWeight}
               lineHeight={lineHeight * 0.75}
               rowLabel={`歌词页翻译${lineNum}`}
+              style={{ paddingTop: 5 }}
             />
           ) : (
             <AnimatedColorText

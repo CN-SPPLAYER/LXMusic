@@ -73,6 +73,9 @@ public class LyricTextView extends TextView implements WordLyricView {
     postInvalidate();
   }
 
+  @Override
+  public void setBlockEnd(int blockEnd) {}
+
   private void init() {
     xx = 0.0F;
     textLength = getTextLength();

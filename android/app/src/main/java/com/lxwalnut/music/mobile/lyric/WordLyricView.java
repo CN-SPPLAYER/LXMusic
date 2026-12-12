@@ -10,4 +10,6 @@ public interface WordLyricView {
   void setWordColors(int unplayColor, int playedColor);
 
   void setWords(List<WordInfo> words, int lineStartMs);
+
+  void setBlockEnd(int blockEnd);
 }

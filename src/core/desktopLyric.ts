@@ -4,6 +4,7 @@ import {
   setSendLyricTextEvent,
   setLyric,
   play,
+  syncTime,
   pause,
   setPlaybackRate,
   toggleTranslation,
@@ -166,6 +167,7 @@ export const hideDesktopLyric = async () => {
 }
 
 export const playDesktopLyric = play
+export const syncDesktopLyricTime = syncTime
 export const pauseDesktopLyric = pause
 export const setDesktopLyric = setLyric
 export const setDesktopLyricPlaybackRate = setPlaybackRate

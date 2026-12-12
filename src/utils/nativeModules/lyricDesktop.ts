@@ -76,6 +76,10 @@ export const play = async (time: number): Promise<void> => {
   return LyricModule.play(time)
 }
 
+export const syncTime = async (time: number): Promise<void> => {
+  return LyricModule.syncTime(time)
+}
+
 export const pause = async (): Promise<void> => {
   return LyricModule.pause()
 }

@@ -77,9 +77,12 @@ public class LyricView extends Activity implements View.OnTouchListener {
   private int maxLineNum = 5;
 
   private String currentLyric = "落雪音乐 ^-^";
+  private String currentMainText = "";
   private ArrayList<String> currentExtendedLyrics = new ArrayList<>();
   private ArrayList<WordInfo> currentWords = null;
   private int currentLineTime = 0;
+  private int currentOwnLineCount = 0;
+  private int currentBlockEnd = 0;
 
   private int mLastRotation;
   private OrientationEventListener orientationEventListener = null;
@@ -352,6 +355,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     textView.setWordMode(isWordByWord);
     textView.setTextColor(parseTextColor(playedColor));
     textView.setWords(currentWords, currentLineTime);
+    textView.setBlockEnd(currentBlockEnd);
     textView.setShadowColor(parseColor(shadowColor));
     textView.setAlpha(alpha);
     textView.setTextSize(textSize);
@@ -443,28 +447,31 @@ public class LyricView extends Activity implements View.OnTouchListener {
     windowManager.addView(textView, layoutParams);
   }
 
-  public void setLyric(String text, ArrayList<String> extendedLyrics) {
-    setLyric(text, extendedLyrics, currentWords, currentLineTime);
-  }
-
-  public void setLyric(String text, ArrayList<String> extendedLyrics, ArrayList<WordInfo> words, int lineTime) {
-    if (text.equals(currentLyric) && extendedLyrics.equals(currentExtendedLyrics) && lineTime == currentLineTime) return;
-    currentLyric = text;
+  public void setLyric(String text, ArrayList<String> extendedLyrics, ArrayList<WordInfo> words, int lineTime, int ownLineCount) {
+    int lineLimit = isSingleLine ? 0 : maxLineNum - 1;
+    int own = Math.max(0, Math.min(ownLineCount, lineLimit));
+    StringBuilder builder = new StringBuilder(text);
+    int ownEnd = text.length();
+    for (int i = 0; i < own && i < extendedLyrics.size(); i++) {
+      String lrc = extendedLyrics.get(i);
+      builder.append("\n").append(lrc);
+      ownEnd += lrc.length() + 1;
+    }
+    for (int i = own; i < extendedLyrics.size() && i < lineLimit; i++) {
+      builder.append("\n").append(extendedLyrics.get(i));
+    }
+    String display = builder.toString();
+    if (display.equals(currentLyric) && extendedLyrics.equals(currentExtendedLyrics)
+      && lineTime == currentLineTime && ownEnd == currentBlockEnd) return;
+    currentLyric = display;
+    currentMainText = text;
     currentExtendedLyrics = extendedLyrics;
     currentWords = words;
     currentLineTime = lineTime;
+    currentOwnLineCount = ownLineCount;
+    currentBlockEnd = ownEnd;
     if (textView == null) return;
-    if (extendedLyrics.size() > 0 && maxLineNum > 1 && !isSingleLine) {
-      int num = maxLineNum - 1;
-      StringBuilder textBuilder = new StringBuilder(text);
-      for (String lrc : extendedLyrics) {
-        textBuilder.append("\n").append(lrc);
-        if (--num < 1) break;
-      }
-      text = textBuilder.toString();
-    }
-    if (textView == null) return;
-    textView.setLyricText(text, words, lineTime);
+    textView.setLyricText(display, words, lineTime, currentBlockEnd);
   }
 
   public void setWordByWord(boolean enabled) {
@@ -476,6 +483,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     textView.setWordMode(enabled);
     textView.setTextColor(parseTextColor(playedColor));
     textView.setWords(currentWords, currentLineTime);
+    textView.setBlockEnd(currentBlockEnd);
   }
 
   public void setWordColor(String unplayColor, String playedColor) {
@@ -507,7 +515,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
 
     windowManager.updateViewLayout(textView, layoutParams);
 
-    setLyric(currentLyric, currentExtendedLyrics);
+    setLyric(currentMainText, currentExtendedLyrics, currentWords, currentLineTime, currentOwnLineCount);
   }
 
   public void setWidth(int width) {
@@ -671,7 +679,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     if (isLock) lockView();
     else unlockView();
 
-    setLyric(currentLyric, currentExtendedLyrics);
+    setLyric(currentMainText, currentExtendedLyrics, currentWords, currentLineTime, currentOwnLineCount);
   }
 
   public void setShowToggleAnima(boolean showToggleAnima) {

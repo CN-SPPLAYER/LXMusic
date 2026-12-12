@@ -10,6 +10,7 @@ import {
 } from '@/plugins/lyric'
 import {
   playDesktopLyric,
+  syncDesktopLyricTime,
   setDesktopLyric,
   pauseDesktopLyric,
   setDesktopLyricPlaybackRate,
@@ -40,6 +41,7 @@ export const handlePlay = (time: number) => {
 
 export const syncPlayTime = (time: number) => {
   lrcSyncTime(time)
+  void syncDesktopLyricTime(time)
 }
 
 export const pause = () => {

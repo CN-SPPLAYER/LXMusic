@@ -113,6 +113,12 @@ public class LyricModule extends ReactContextBaseJavaModule {
   }
 
   @ReactMethod
+  public void syncTime(double time, Promise promise) {
+    if (lyric != null) lyric.syncTime((int) time);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
   public void toggleLock(boolean isLock, Promise promise) {
     if (lyric != null) {
       if (isLock) {

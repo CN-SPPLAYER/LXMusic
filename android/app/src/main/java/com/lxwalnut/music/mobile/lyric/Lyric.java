@@ -101,10 +101,12 @@ public class Lyric extends LyricPlayer {
     this.pause();
   }
 
+  private int desktopOwnLineCount = 0;
+
   private void setCurrentLyric(String lyric, ArrayList<String> extendedLyrics, ArrayList<String> desktopLyrics,
-                               ArrayList<WordInfo> words, int lineTime) {
+                               ArrayList<WordInfo> words, int lineTime, int ownLineCount) {
     if (isShowLyricView && !isScreenOff && lyricView != null) {
-      lyricView.setLyric(lyric, desktopLyrics, words, lineTime);
+      lyricView.setLyric(lyric, desktopLyrics, words, lineTime, ownLineCount);
     }
     if (isSendLyricTextEvent) {
       WritableMap params = Arguments.createMap();
@@ -122,19 +124,24 @@ public class Lyric extends LyricPlayer {
         String text = (String) line.get("text");
         int lineTime = ((Integer) line.get("time")).intValue();
         ArrayList<WordInfo> words = WordLyricParser.fitToText(wordLines.get(lineTime), text);
-        setCurrentLyric(text, extendedLyrics, buildDesktopLyrics(lineNum), words, lineTime);
+        ArrayList<String> desktopLyrics = buildDesktopLyrics(lineNum);
+        setCurrentLyric(text, extendedLyrics, desktopLyrics, words, lineTime, desktopOwnLineCount);
         return;
       }
     }
-    setCurrentLyric("", new ArrayList<>(0), new ArrayList<>(0), null, 0);
+    setCurrentLyric("", new ArrayList<>(0), new ArrayList<>(0), null, 0, 0);
   }
 
   private ArrayList<String> buildDesktopLyrics(int lineNum) {
     ArrayList<String> result = new ArrayList<>(MAX_DESKTOP_LINES);
+    desktopOwnLineCount = 0;
     HashMap line = (HashMap) lines.get(lineNum);
     if (line != null && isShowTranslation) {
       String translation = (String) line.get("translation");
-      if (translation != null && translation.length() > 0) result.add(translation);
+      if (translation != null && translation.length() > 0) {
+        result.add(translation);
+        desktopOwnLineCount = 1;
+      }
     }
     for (int i = lineNum + 1; i < lines.size() && result.size() < MAX_DESKTOP_LINES; i++) {
       HashMap next = (HashMap) lines.get(i);
@@ -236,6 +243,12 @@ public class Lyric extends LyricPlayer {
   @Override
   public void pause() {
     super.pause();
+    if (lyricView != null) lyricView.invalidateWordView();
+  }
+
+  @Override
+  public void syncTime(int timeMs) {
+    super.syncTime(timeMs);
     if (lyricView != null) lyricView.invalidateWordView();
   }
 

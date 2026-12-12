@@ -123,6 +123,8 @@ const KaraokeLine = memo(
       textAlign,
       fontWeight: fontWeight as TextStyle['fontWeight'],
       lineHeight,
+      minHeight: lineHeight,
+      textAlignVertical: 'top',
       includeFontPadding: false,
     }
     const align =
@@ -134,7 +136,6 @@ const KaraokeLine = memo(
         style={{
           position: 'relative',
           alignSelf: align,
-          height: lineHeight,
           overflow: 'hidden',
         }}
       >

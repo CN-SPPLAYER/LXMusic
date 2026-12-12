@@ -195,11 +195,20 @@ public final class LyricSwitchView extends TextSwitcher {
     }
   }
 
-  public void setLyricText(String text, java.util.List<WordInfo> words, int lineStartMs) {
+  public void setBlockEnd(int blockEnd) {
+    for (TextView v : viewArray) {
+      if (v instanceof WordLyricView) ((WordLyricView) v).setBlockEnd(blockEnd);
+    }
+  }
+
+  public void setLyricText(String text, java.util.List<WordInfo> words, int lineStartMs, int blockEnd) {
     View next = getNextView();
     for (TextView v : viewArray) {
       if (v != next) continue;
-      if (v instanceof WordLyricView) ((WordLyricView) v).setWords(words, lineStartMs);
+      if (v instanceof WordLyricView) {
+        ((WordLyricView) v).setWords(words, lineStartMs);
+        ((WordLyricView) v).setBlockEnd(blockEnd);
+      }
     }
     setText(text);
   }

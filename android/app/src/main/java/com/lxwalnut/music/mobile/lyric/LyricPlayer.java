@@ -262,6 +262,48 @@ public class LyricPlayer implements PlayTimeProvider {
     refresh();
   }
 
+  public void syncTime(int curTime) {
+    if (lines.size() == 0) return;
+    if (!isPlay) {
+      pausedPlayTime = curTime;
+      return;
+    }
+    Object tagOffset = tags.get("offset");
+    if (tagOffset == null) tagOffset = 0;
+    performanceTime = getNow() - (int) tagOffset - offset;
+    startPlayTime = curTime;
+    int lineNum = findCurLineNum(getCurrentTime());
+    if (lineNum < 0) lineNum = 0;
+    if (lineNum != curLineNum) {
+      curLineNum = lineNum;
+      onPlay(lineNum);
+    }
+    reschedule();
+  }
+
+  private void reschedule() {
+    stopTimeout();
+    if (!isPlay || curLineNum >= maxLine) return;
+    int nextTime = (int) ((HashMap) lines.get(curLineNum + 1)).get("time");
+    int delay = (int) ((nextTime - getCurrentTime()) / playbackRate);
+    if (delay < 1) delay = 1;
+    startTimeout(this::advanceLine, delay);
+  }
+
+  private void advanceLine() {
+    if (tempPause) {
+      tempPaused = true;
+      return;
+    }
+    if (!isPlay) return;
+    int lineNum = findCurLineNum(getCurrentTime());
+    if (lineNum != curLineNum) {
+      curLineNum = lineNum;
+      onPlay(lineNum);
+    }
+    reschedule();
+  }
+
   private int findCurLineNum(int curTime, int startIndex) {
 
     if (curTime <= 0) return 0;
