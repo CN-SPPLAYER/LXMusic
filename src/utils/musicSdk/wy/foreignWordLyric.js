@@ -132,9 +132,12 @@ export const fetchForeignWordLyric = async (songInfo, lyric, baseLxlyric) => {
         continue
       }
       const words = pickWords(foreignMap, line.text)
-      if (!words) continue
-      out.push(formatWordLine(line.time, words))
-      matched++
+      if (words) {
+        out.push(formatWordLine(line.time, words))
+        matched++
+        continue
+      }
+      if (base) out.push(formatWordLine(line.time, base))
     }
 
     if (matched >= 3 && matched >= Math.floor(lines.length * MIN_MATCH_RATIO)) {

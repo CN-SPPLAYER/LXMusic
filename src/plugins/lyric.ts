@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Lyric, { type Lines } from 'lrc-file-parser'
 import { parseWordLyric } from './lyricWord'
+import { buildWordLineTable } from './wordLineTable'
 import { getLogFilter } from '@/utils/debugLog'
 
 export type Line = Lines[number]
@@ -46,8 +47,7 @@ const lrcTools = {
     this.currentLineData.line = 0
     this.currentLineData.text = ''
     const parsedWordLines = this.wordText ? parseWordLyric(this.wordText) : []
-    const wordsByTime = new Map(parsedWordLines.map((entry) => [entry.time, entry.words]))
-    this.wordLines = lines.map((line) => wordsByTime.get(line.time) ?? null)
+    this.wordLines = buildWordLineTable(lines, parsedWordLines)
     for (const hook of this.playHooks) hook(-1, '')
     for (const hook of this.setLyricHooks) hook(lines)
     for (const hook of this.wordSetHooks) hook(this.wordLines)

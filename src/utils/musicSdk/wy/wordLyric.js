@@ -532,6 +532,13 @@ const retimeLyric = (lyric, changes) => {
     .join('\n')
 }
 
+const spreadWordsByLine = (text, duration) => {
+  const chars = Array.from(text)
+  if (!chars.length) return null
+  const step = Math.max(1, duration / chars.length)
+  return chars.map((char, index) => ({ text: char, startTime: index * step, time: step }))
+}
+
 const buildWordLyric = (lyric, lxlyric) => {
   if (!lyric || !lxlyric) return emptyResult()
 
@@ -547,9 +554,16 @@ const buildWordLyric = (lyric, lxlyric) => {
   result.total = aligned.length
 
   aligned.forEach((line, index) => {
+    const nextTime = aligned[index + 1]?.time
+    const duration = nextTime == null ? 4000 : Math.max(200, nextTime - line.time)
+    const spread = () => {
+      const words = spreadWordsByLine(line.text, duration)
+      if (words?.length) result.matched.push({ time: line.time, words })
+    }
     const segments = picks[index]
     if (!segments) {
       result.dropped.push({ reason: 'no_line_at_time', time: line.time, text: line.text })
+      spread()
       return
     }
     const merged = mergeSegments(segments)
@@ -566,6 +580,7 @@ const buildWordLyric = (lyric, lxlyric) => {
       text: line.text,
       wordText: joinWords(merged),
     })
+    spread()
   })
 
   result.lxlyric = [...new Map(result.matched.map((line) => [line.time, line])).values()]

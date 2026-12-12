@@ -20,7 +20,6 @@ interface SkiaWordLineProps {
   lineHeight?: number
   isActive?: boolean
   rnWidth?: number
-  fallbackWidth?: number
 }
 
 let cachedFontPath = ''
@@ -67,7 +66,6 @@ const SkiaWordLine = memo(
     lineHeight,
     isActive = false,
     rnWidth,
-    fallbackWidth,
   }: SkiaWordLineProps) => {
     const theme = useTheme()
 
@@ -139,11 +137,7 @@ const SkiaWordLine = memo(
     }, [text, size, fontWeight, lineHeight, provider])
 
     const anchorWidth =
-      rnWidth && rnWidth > 0
-        ? Math.round(rnWidth)
-        : selfWidth > 0 && selfWidth < 9000
-          ? Math.round(selfWidth)
-          : 0
+      rnWidth && rnWidth > 0 ? rnWidth : selfWidth > 0 && selfWidth < 9000 ? selfWidth : 0
 
     const fullW = anchorWidth
     const ratio = fullW > 0 && geom.inkWidth > 0 ? fullW / geom.inkWidth : 1
@@ -190,10 +184,10 @@ const SkiaWordLine = memo(
       return x
     })
 
-    const playedWidthStyle = useAnimatedStyle(() => ({ width: Math.round(clip.value) }))
-    const unplayedInsetStyle = useAnimatedStyle(() => ({ left: Math.round(clip.value) }))
+    const playedWidthStyle = useAnimatedStyle(() => ({ width: clip.value }))
+    const unplayedInsetStyle = useAnimatedStyle(() => ({ left: clip.value }))
     const unplayedShiftStyle = useAnimatedStyle(() => ({
-      transform: [{ translateX: -Math.round(clip.value) }],
+      transform: [{ translateX: -clip.value }],
     }))
 
     const textStyle: TextStyle = {
@@ -211,18 +205,19 @@ const SkiaWordLine = memo(
         color={unplayedColor}
         style={[
           textStyle,
-          fullW > 0 ? { width: fullW } : fallbackWidth ? { width: fallbackWidth } : null,
+          fullW > 0 ? { width: fullW } : null,
           isActive && fullW > 0 ? { opacity: 0 } : null,
         ]}
         textBreakStrategy="simple"
         numberOfLines={1}
+        ellipsizeMode="clip"
         onLayout={handleTextLayout}
       >
         {text}
       </Text>
     )
 
-    if (fullW <= 0 && !fallbackWidth) {
+    if (fullW <= 0) {
       return <View style={{ alignSelf: containerAlign }}>{baseText}</View>
     }
 
@@ -244,6 +239,7 @@ const SkiaWordLine = memo(
                 style={[textStyle, { width: fullW }]}
                 textBreakStrategy="simple"
                 numberOfLines={1}
+                ellipsizeMode="clip"
               >
                 {text}
               </Text>
@@ -264,6 +260,7 @@ const SkiaWordLine = memo(
                   style={[textStyle, { width: fullW }]}
                   textBreakStrategy="simple"
                   numberOfLines={1}
+                  ellipsizeMode="clip"
                 >
                   {text}
                 </Text>

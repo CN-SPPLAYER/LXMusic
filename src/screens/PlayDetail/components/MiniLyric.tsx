@@ -18,6 +18,7 @@ import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import LyricWord from './LyricWord'
+import { buildSyncedWords } from './syncedWordLyric'
 import useLyricColors from '@/utils/hooks/useLyricColors'
 
 const CONTAINER_PADDING_VERTICAL = 10
@@ -155,6 +156,16 @@ const MiniLyric = ({
     return { lineTime: line?.time ?? 0, total: total > 0 ? total : 4000 }
   }
 
+  const syncedTranslations = useMemo(
+    () =>
+      lyricLines.map((line, index) => {
+        const words = shouldShowWordLyric ? wordLines[index] : null
+        if (!words?.length || !line.extendedLyrics.length) return []
+        return line.extendedLyrics.map((lrc) => buildSyncedWords(lrc, words))
+      }),
+    [lyricLines, wordLines, shouldShowWordLyric]
+  )
+
   const outgoingStyle = useAnimatedStyle(() => ({
     opacity: interpolate(handoff.value, [0, 0.4, 1], [1, 0, 0], Extrapolation.CLAMP),
     transform: [
@@ -206,7 +217,7 @@ const MiniLyric = ({
           {trans ? (
             <LyricWord
               text={trans}
-              words={words}
+              words={syncedTranslations[index]?.[0] ?? null}
               lineTime={timing.lineTime}
               total={timing.total}
               unplayedColor={unplayedColor}

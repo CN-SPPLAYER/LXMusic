@@ -28,6 +28,7 @@ import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
 import PlayLine, { type PlayLineType } from '../components/PlayLine'
 import LyricWord from '../components/LyricWord'
+import { buildSyncedWords } from '../components/syncedWordLyric'
 import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
 import usePageScale from './usePageScale'
 
@@ -83,6 +84,13 @@ const LrcLine = memo(
     const wordPlayedColor = colors[0]
     const wordUnplayedColor = lyricColors?.wordUnplayed ?? theme['c-350']
     const mainWords = wordLines[lineNum]
+    const translationWords = useMemo(
+      () =>
+        shouldShowWordLyric && mainWords?.length
+          ? line.extendedLyrics.map((lrc) => buildSyncedWords(lrc, mainWords))
+          : [],
+      [shouldShowWordLyric, mainWords, line.extendedLyrics]
+    )
     const wordTotal = mainWords?.length
       ? mainWords[mainWords.length - 1].startTime + mainWords[mainWords.length - 1].time
       : 4000
@@ -139,11 +147,11 @@ const LrcLine = memo(
             </AnimatedColorText>
           )}
           {line.extendedLyrics.map((lrc, index) =>
-            isWordLyricEnabled && wordLines[lineNum]?.length ? (
+            translationWords[index]?.length ? (
               <LyricWord
                 key={index}
                 text={lrc}
-                words={wordLines[lineNum]}
+                words={translationWords[index]}
                 lineTime={line.time}
                 total={lineTotal > 0 ? lineTotal : 4000}
                 unplayedColor={wordUnplayedColor}

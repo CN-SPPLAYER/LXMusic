@@ -37,6 +37,9 @@ interface LineWordProps extends LyricWordProps {
   total: number
   clipMode?: boolean
 }
+
+const WIDTH_EPSILON = 0.5
+
 const LineWord = memo(
   ({
     text,
@@ -49,8 +52,6 @@ const LineWord = memo(
     fontWeight = '400',
     lineHeight,
     isActive = false,
-    clipMode = false,
-    rowLabel = '',
   }: LineWordProps) => {
     const topRef = useRef<View>(null)
     const tailRef = useRef<View>(null)
@@ -66,7 +67,7 @@ const LineWord = memo(
       const w = e.nativeEvent.layout.width
       if (w <= 0) return
       lyricAnimDriver.updateLayout(entryIdRef.current, w, 0)
-      setTextWidth((prev) => (Math.abs(prev - w) > 1 ? w : prev))
+      setTextWidth((prev) => (Math.abs(prev - w) > WIDTH_EPSILON ? w : prev))
     }, [])
 
     useEffect(() => {
@@ -92,6 +93,8 @@ const LineWord = memo(
       fontWeight: fontWeight as TextStyle['fontWeight'],
       lineHeight,
     }
+
+    const clipWidth = textWidth > 0 ? textWidth : 99999
 
     return (
       <View style={{ position: 'relative', alignSelf: containerAlign }}>
@@ -132,8 +135,10 @@ const LineWord = memo(
           <Text
             size={size}
             color={playedColor}
-            style={[sharedStyle, { width: textWidth > 0 ? textWidth : 99999 }]}
+            style={[sharedStyle, { width: clipWidth }]}
             textBreakStrategy="simple"
+            numberOfLines={1}
+            ellipsizeMode="clip"
           >
             {text}
           </Text>
@@ -157,14 +162,16 @@ const LineWord = memo(
                 position: 'absolute',
                 left: 0,
                 top: 0,
-                width: textWidth > 0 ? textWidth : 99999,
+                width: clipWidth,
               }}
             >
               <Text
                 size={size}
                 color={unplayedColor}
-                style={[sharedStyle, { width: textWidth > 0 ? textWidth : 99999 }]}
+                style={[sharedStyle, { width: clipWidth }]}
                 textBreakStrategy="simple"
+                numberOfLines={1}
+                ellipsizeMode="clip"
               >
                 {text}
               </Text>
@@ -231,7 +238,6 @@ const MeasuredLyricWord = ({
   isActive = false,
   total,
   scrollWhenOverflow = false,
-  rowLabel = '',
 }: LyricWordProps) => {
   const [boxWidth, setBoxWidth] = useState(0)
   const [textLines, setTextLines] = useState<TextLine[]>([])
@@ -244,8 +250,9 @@ const MeasuredLyricWord = ({
   const isPlay = useIsPlay()
 
   const handleWrapLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
-    const w = Math.round(nativeEvent.layout.width)
-    setBoxWidth((prev) => (prev !== w ? w : prev))
+    const w = nativeEvent.layout.width
+    if (w <= 0) return
+    setBoxWidth((prev) => (Math.abs(prev - w) > WIDTH_EPSILON ? w : prev))
   }, [])
 
   useLayoutEffect(() => {
@@ -257,7 +264,9 @@ const MeasuredLyricWord = ({
       return
     }
     if (boxWidth > 0) {
-      const cached = measurementCache.get(`${text}:${size}:${fontWeight}:${boxWidth}`)
+      const cached = measurementCache.get(
+        `${text}:${size}:${fontWeight}:${Math.round(boxWidth)}`
+      )
       if (cached) {
         setTextLines(cached)
         setMeasured(true)
@@ -272,17 +281,31 @@ const MeasuredLyricWord = ({
 
   const handleTextLayout = (e: NativeSyntheticEvent<TextLayoutEventData>) => {
     if (measureTextRef.current === text) return
+    const reported = e.nativeEvent.lines
+    if (!reported.length) return
     let cursor = 0
-    const lines = e.nativeEvent.lines.map((line) => {
-      const t = line.text
+    const raw = reported.map((line) => {
       const start = cursor
-      cursor += t.length
-      return { text: t.replace(/\s+$/, ''), start, end: cursor, width: line.width }
+      cursor += line.text.length
+      return { text: line.text.replace(/\s+$/, ''), start, end: cursor, width: line.width }
     })
-    if (lines.length === 0) return
+    const reportedLength = raw[raw.length - 1].end
+    const lines =
+      reportedLength === text.length
+        ? raw
+        : raw.map((line) => {
+            const ratio = text.length / Math.max(1, reportedLength)
+            const start = Math.round(line.start * ratio)
+            const end = Math.round(line.end * ratio)
+            return { ...line, start, end, text: text.slice(start, end).replace(/\s+$/, '') }
+          })
     if (scrollWhenOverflow) setTextWidth(lines[0]?.width ?? 0)
-    if (cursor !== text.length) return
-    if (boxWidth > 0) measurementCache.set(`${text}:${size}:${fontWeight}:${boxWidth}`, lines)
+    if (boxWidth > 0) {
+      measurementCache.set(
+        `${text}:${size}:${fontWeight}:${Math.round(boxWidth)}`,
+        lines
+      )
+    }
     setTextLines(lines)
     setMeasured(true)
     measureTextRef.current = text
@@ -291,7 +314,7 @@ const MeasuredLyricWord = ({
   const handleScrollWidthLayout = useCallback((e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width
     if (w <= 0) return
-    setTextWidth((prev) => (Math.abs(prev - w) > 0.5 ? w : prev))
+    setTextWidth((prev) => (Math.abs(prev - w) > WIDTH_EPSILON ? w : prev))
   }, [])
 
   const wordRanges = useMemo(() => {
@@ -449,7 +472,6 @@ const MeasuredLyricWord = ({
           lineHeight={lineHeight}
           isActive={isActive}
           rnWidth={textWidth > 0 ? textWidth : undefined}
-          fallbackWidth={99999}
         />
       )
     }
@@ -468,7 +490,6 @@ const MeasuredLyricWord = ({
           lineHeight={lineHeight}
           clipMode={true}
           isActive={isActive}
-          rowLabel={rowLabel}
         />
       )
     }
@@ -478,6 +499,8 @@ const MeasuredLyricWord = ({
         color={usedPlayedColor}
         style={[sharedStyle, { width: textWidth > 0 ? textWidth : 99999 }]}
         textBreakStrategy="simple"
+        numberOfLines={1}
+        ellipsizeMode="clip"
       >
         {text}
       </Text>
@@ -523,7 +546,6 @@ const MeasuredLyricWord = ({
         lineHeight={lineHeight}
         clipMode={true}
         isActive={isActive}
-        rowLabel={rowLabel}
       />
     )
   }
@@ -567,6 +589,8 @@ const MeasuredLyricWord = ({
                   color={usedPlayedColor}
                   style={[sharedStyle, { width: textWidth > 0 ? textWidth : 99999 }]}
                   textBreakStrategy="simple"
+                  numberOfLines={1}
+                  ellipsizeMode="clip"
                 >
                   {text}
                 </Text>
@@ -580,7 +604,7 @@ const MeasuredLyricWord = ({
             {text}
           </Text>
           <View
-            key={`m-${boxWidth}`}
+            key={`m-${Math.round(boxWidth)}`}
             style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }}
             pointerEvents="none"
           >
@@ -594,27 +618,22 @@ const MeasuredLyricWord = ({
             </Text>
           </View>
         </>
+      ) : textLines.length > 0 ? (
+        textLines.map((line, i) => renderLine(line, i))
       ) : (
-        <View style={boxWidth > 0 ? { width: boxWidth } : undefined}>
-          {textLines.length > 0 ? (
-            textLines.map((line, i) => renderLine(line, i))
-          ) : (
-            <LineWord
-              text={text}
-              words={null}
-              lineTime={lineTime}
-              total={total ?? wholeTotal}
-              unplayedColor={unplayedColor}
-              playedColor={usedPlayedColor}
-              size={size}
-              textAlign={textAlign}
-              fontWeight={fontWeight}
-              lineHeight={lineHeight}
-              isActive={isActive}
-              rowLabel={rowLabel}
-            />
-          )}
-        </View>
+        <LineWord
+          text={text}
+          words={null}
+          lineTime={lineTime}
+          total={total ?? wholeTotal}
+          unplayedColor={unplayedColor}
+          playedColor={usedPlayedColor}
+          size={size}
+          textAlign={textAlign}
+          fontWeight={fontWeight}
+          lineHeight={lineHeight}
+          isActive={isActive}
+        />
       )}
     </View>
   )

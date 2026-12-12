@@ -107,8 +107,8 @@ class LyricAnimDriverImpl {
       let p = total > 0 ? (currentMs - LYRIC_WORD_AHEAD_MS - lineTime) / (total * speedFactor) : 1
       p = Math.max(0, Math.min(1, p))
 
-      const w = Math.floor(p * textWidth)
-      if (w === e.lastWidth) return
+      const w = p * textWidth
+      if (Math.abs(w - e.lastWidth) < 0.25) return
       e.lastWidth = w
       ref.current.setNativeProps({ style: { left: textLeft, width: w } })
       if (tailRef?.current) tailRef.current.setNativeProps({ style: { left: textLeft + w } })
