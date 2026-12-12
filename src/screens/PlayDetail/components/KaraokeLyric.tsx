@@ -1,75 +1,14 @@
-import { memo, useMemo } from 'react'
+import { memo } from 'react'
 import { View, type TextStyle } from 'react-native'
-import Animated, { interpolateColor, useAnimatedStyle } from 'react-native-reanimated'
+import Animated, { useAnimatedStyle, useDerivedValue } from 'react-native-reanimated'
+import Text from '@/components/common/Text'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
-import { setSpText } from '@/utils/pixelRatio'
-import { useTextShadow, useTheme } from '@/store/theme/hook'
-import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
-
-interface KaraokeCharProps {
-  text: string
-  startMs: number
-  endMs: number
-  size: number
-  lineHeight?: number
-  fontWeight: TextStyle['fontWeight']
-  unplayedColor: string
-  playedColor: string
-}
-
-const KaraokeChar = memo(
-  ({
-    text,
-    startMs,
-    endMs,
-    size,
-    lineHeight,
-    fontWeight,
-    unplayedColor,
-    playedColor,
-  }: KaraokeCharProps) => {
-    const theme = useTheme()
-    const textShadow = useTextShadow()
-    const position = getCurrentPositionMsShared()
-
-    const animatedStyle = useAnimatedStyle(() => {
-      const now = position.value
-      const span = endMs - startMs
-      const progress =
-        span > 0 ? Math.min(1, Math.max(0, (now - startMs) / span)) : now >= startMs ? 1 : 0
-      return {
-        color:
-          progress >= 1
-            ? playedColor
-            : progress <= 0
-              ? unplayedColor
-              : interpolateColor(progress, [0, 1], [unplayedColor, playedColor]),
-      }
-    })
-
-    const baseStyle: TextStyle = {
-      fontSize: setSpText(size),
-      lineHeight,
-      fontWeight,
-      includeFontPadding: false,
-      ...(theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : null),
-      ...(textShadow
-        ? {
-            textShadowColor: theme['c-primary-dark-300-alpha-800'],
-            textShadowOffset: { width: 0.2, height: 0.2 },
-            textShadowRadius: 2,
-          }
-        : null),
-    }
-
-    return <Animated.Text style={[baseStyle, animatedStyle]}>{text}</Animated.Text>
-  }
-)
 
 interface KaraokeLineProps {
   text: string
   chars: number[]
   lineEnd: number
+  width: number
   size: number
   lineHeight?: number
   fontWeight?: string
@@ -83,6 +22,7 @@ const KaraokeLine = memo(
     text,
     chars,
     lineEnd,
+    width,
     size,
     lineHeight,
     fontWeight = '400',
@@ -90,44 +30,81 @@ const KaraokeLine = memo(
     unplayedColor,
     playedColor,
   }: KaraokeLineProps) => {
-    const items = useMemo(() => {
-      const list: Array<{ key: string; text: string; start: number; end: number }> = []
-      let cursor = 0
-      let index = 0
-      for (const char of Array.from(text)) {
-        const start = chars[cursor] ?? lineEnd
-        const nextCursor = cursor + char.length
-        const nextStart = nextCursor < text.length ? chars[nextCursor] : lineEnd
-        list.push({
-          key: `${index}-${char}`,
-          text: char,
-          start,
-          end: Math.max(start, nextStart ?? lineEnd),
-        })
-        cursor = nextCursor
-        index++
-      }
-      return list
-    }, [text, chars, lineEnd])
+    const position = getCurrentPositionMsShared()
+    const total = chars.length
 
-    const justify =
-      textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
+    const clip = useDerivedValue(() => {
+      const now = position.value
+      if (width <= 0 || total <= 0) return 0
+      if (now >= lineEnd) return width
+      if (now <= chars[0]) return 0
+      let low = 0
+      let high = total - 1
+      let index = 0
+      while (low <= high) {
+        const mid = (low + high) >> 1
+        if (chars[mid] <= now) {
+          index = mid
+          low = mid + 1
+        } else {
+          high = mid - 1
+        }
+      }
+      const start = chars[index]
+      const end = index + 1 < total ? chars[index + 1] : lineEnd
+      const from = (index / total) * width
+      const to = ((index + 1) / total) * width
+      if (end <= start) return to
+      return from + ((now - start) / (end - start)) * (to - from)
+    })
+
+    const playedStyle = useAnimatedStyle(() => ({ width: clip.value }))
+
+    const textStyle: TextStyle = {
+      textAlign,
+      fontWeight: fontWeight as TextStyle['fontWeight'],
+      lineHeight,
+      includeFontPadding: false,
+    }
+    const align = textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
 
     return (
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: justify }}>
-        {items.map((item) => (
-          <KaraokeChar
-            key={item.key}
-            text={item.text}
-            startMs={item.start}
-            endMs={item.end}
+      <View
+        style={{
+          position: 'relative',
+          alignSelf: align,
+          width: width > 0 ? width : undefined,
+        }}
+      >
+        <Text
+          size={size}
+          color={unplayedColor}
+          style={textStyle}
+          textBreakStrategy="simple"
+          numberOfLines={1}
+          ellipsizeMode="clip"
+        >
+          {text}
+        </Text>
+        <Animated.View
+          pointerEvents="none"
+          renderToHardwareTextureAndroid
+          style={[
+            { position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden' },
+            playedStyle,
+          ]}
+        >
+          <Text
             size={size}
-            lineHeight={lineHeight}
-            fontWeight={fontWeight as TextStyle['fontWeight']}
-            unplayedColor={unplayedColor}
-            playedColor={playedColor}
-          />
-        ))}
+            color={playedColor}
+            style={[textStyle, { width: width > 0 ? width : undefined }]}
+            textBreakStrategy="simple"
+            numberOfLines={1}
+            ellipsizeMode="clip"
+          >
+            {text}
+          </Text>
+        </Animated.View>
       </View>
     )
   }
