@@ -25,8 +25,10 @@ public class LyricTextView extends TextView implements WordLyricView {
   private String text = null;
   private final Paint mPaint;
   private final TextPaint overlayPaint;
+  private final TextPaint unplayPaint;
   private PlayTimeProvider playTimeProvider;
   private boolean isWordMode = false;
+  private int wordUnplayColor = 0xFFFFFFFF;
   private int wordPlayedColor = 0xFF07C556;
   private List<WordInfo> words = null;
   private int lineStartMs = 0;
@@ -42,6 +44,7 @@ public class LyricTextView extends TextView implements WordLyricView {
     mPaint = getPaint();
     overlayPaint = new TextPaint(mPaint);
     overlayPaint.setShadowLayer(0, 0, 0, 0);
+    unplayPaint = new TextPaint(mPaint);
     speed = SPEED_LIMIT * getTextSize();
   }
 
@@ -58,6 +61,7 @@ public class LyricTextView extends TextView implements WordLyricView {
 
   @Override
   public void setWordColors(int unplayColor, int playedColor) {
+    wordUnplayColor = unplayColor;
     wordPlayedColor = playedColor;
     postInvalidate();
   }
@@ -107,12 +111,14 @@ public class LyricTextView extends TextView implements WordLyricView {
   public void setTypeface(android.graphics.Typeface tf) {
     super.setTypeface(tf);
     if (overlayPaint != null) overlayPaint.setTypeface(tf);
+    if (unplayPaint != null) unplayPaint.setTypeface(tf);
   }
 
   @Override
   public void setTextSize(float size) {
     super.setTextSize(size);
     if (overlayPaint != null) overlayPaint.setTextSize(size);
+    if (unplayPaint != null) unplayPaint.setTextSize(size);
     speed = SPEED_LIMIT * size;
     if (text == null) return;
     post(mStartScrollRunnable);
@@ -190,9 +196,11 @@ public class LyricTextView extends TextView implements WordLyricView {
     if (progress > text.length()) progress = text.length();
 
     overlayPaint.setColor(wordPlayedColor);
+    unplayPaint.set(mPaint);
+    unplayPaint.setColor(wordUnplayColor);
     float startX = getDrawX();
     if (progress <= 0f) {
-      canvas.drawText(text, startX, y, mPaint);
+      canvas.drawText(text, startX, y, unplayPaint);
     } else if (progress >= text.length()) {
       canvas.drawText(text, startX, y, overlayPaint);
     } else {
@@ -209,7 +217,7 @@ public class LyricTextView extends TextView implements WordLyricView {
       canvas.restore();
       canvas.save();
       canvas.clipRect(startX + playedWidth, 0f, startX + textLength + 2f, getHeight());
-      canvas.drawText(text, startX, y, mPaint);
+      canvas.drawText(text, startX, y, unplayPaint);
       canvas.restore();
     }
 

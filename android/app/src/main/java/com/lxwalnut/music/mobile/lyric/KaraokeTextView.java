@@ -11,15 +11,27 @@ import java.util.List;
 public class KaraokeTextView extends TextView implements WordLyricView {
   private PlayTimeProvider playTimeProvider;
   private boolean isWordMode = false;
+  private int textColor = 0xFF07C556;
+  private int wordUnplayColor = 0xFFFFFFFF;
   private int wordPlayedColor = 0xFF07C556;
   private List<WordInfo> words = null;
   private int lineStartMs = 0;
+  private final TextPaint basePaint = new TextPaint();
   private final TextPaint overlayPaint = new TextPaint();
 
   public KaraokeTextView(Context context) {
     super(context);
+    basePaint.setAntiAlias(true);
+    basePaint.setShadowLayer(0, 0, 0, 0);
     overlayPaint.setAntiAlias(true);
     overlayPaint.setShadowLayer(0, 0, 0, 0);
+  }
+
+  @Override
+  public void setTextColor(int color) {
+    textColor = color;
+    getPaint().setColor(color);
+    postInvalidate();
   }
 
   @Override
@@ -35,6 +47,7 @@ public class KaraokeTextView extends TextView implements WordLyricView {
 
   @Override
   public void setWordColors(int unplayColor, int playedColor) {
+    wordUnplayColor = unplayColor;
     wordPlayedColor = playedColor;
     postInvalidate();
   }
@@ -49,6 +62,7 @@ public class KaraokeTextView extends TextView implements WordLyricView {
   @Override
   protected void onDraw(Canvas canvas) {
     if (!isWordMode) {
+      getPaint().setColor(textColor);
       super.onDraw(canvas);
       return;
     }
@@ -56,6 +70,7 @@ public class KaraokeTextView extends TextView implements WordLyricView {
     Layout layout = getLayout();
     CharSequence text = getText();
     if (layout == null || layout.getLineCount() == 0 || text == null || text.length() == 0) {
+      getPaint().setColor(textColor);
       super.onDraw(canvas);
       return;
     }
@@ -87,6 +102,8 @@ public class KaraokeTextView extends TextView implements WordLyricView {
     int paddingLeft = getTotalPaddingLeft();
     int paddingTop = getTotalPaddingTop();
 
+    basePaint.set(getPaint());
+    basePaint.setColor(wordUnplayColor);
     overlayPaint.set(getPaint());
     overlayPaint.setColor(wordPlayedColor);
     overlayPaint.setShadowLayer(0, 0, 0, 0);
@@ -134,7 +151,7 @@ public class KaraokeTextView extends TextView implements WordLyricView {
     float span
   ) {
     if (lineProgress <= 0f) {
-      canvas.drawText(text, start, end, x, baseline, getPaint());
+      canvas.drawText(text, start, end, x, baseline, basePaint);
       return;
     }
     if (lineProgress >= span) {
@@ -162,7 +179,7 @@ public class KaraokeTextView extends TextView implements WordLyricView {
 
     canvas.save();
     canvas.clipRect(x + playedWidth, top, x + lineWidth + 2f, bottom);
-    canvas.drawText(text, start, end, x, baseline, getPaint());
+    canvas.drawText(text, start, end, x, baseline, basePaint);
     canvas.restore();
   }
 }

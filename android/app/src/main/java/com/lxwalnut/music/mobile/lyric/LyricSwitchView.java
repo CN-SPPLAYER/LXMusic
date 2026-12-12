@@ -28,9 +28,16 @@ public final class LyricSwitchView extends TextSwitcher {
 
   private boolean isSingleLine;
   private boolean isWordMode = false;
-  private int normalTextColor = 0xFF07C556;
-  private int wordUnplayColor = 0xFFFFFFFF;
-  private int wordPlayedColor = 0xFF07C556;
+  private static final int DEFAULT_NORMAL_TEXT_COLOR = 0xFF07C556;
+  private static final int DEFAULT_WORD_UNPLAY_COLOR = 0xFFFFFFFF;
+  private static final int DEFAULT_WORD_PLAYED_COLOR = 0xFF07C556;
+  private int normalTextColor = DEFAULT_NORMAL_TEXT_COLOR;
+  private int wordUnplayColor = DEFAULT_WORD_UNPLAY_COLOR;
+  private int wordPlayedColor = DEFAULT_WORD_PLAYED_COLOR;
+
+  private static int normalizeColor(int color, int fallback) {
+    return Color.alpha(color) < 26 ? fallback : color;
+  }
 
   public LyricSwitchView(Context context, boolean isSingleLine, boolean isShowAnima, PlayTimeProvider provider) {
     super(context);
@@ -156,17 +163,17 @@ public final class LyricSwitchView extends TextSwitcher {
   }
 
   public void setTextColor(int i) {
-    normalTextColor = i;
-    int color = isWordMode ? wordUnplayColor : i;
+    normalTextColor = normalizeColor(i, DEFAULT_NORMAL_TEXT_COLOR);
+    int color = isWordMode ? wordUnplayColor : normalTextColor;
     for (TextView v : viewArray) v.setTextColor(color);
   }
 
   public void setWordColors(int unplayColor, int playedColor) {
-    wordUnplayColor = unplayColor;
-    wordPlayedColor = playedColor;
+    wordUnplayColor = normalizeColor(unplayColor, DEFAULT_WORD_UNPLAY_COLOR);
+    wordPlayedColor = normalizeColor(playedColor, DEFAULT_WORD_PLAYED_COLOR);
     for (TextView v : viewArray) {
       if (v instanceof WordLyricView) {
-        ((WordLyricView) v).setWordColors(unplayColor, playedColor);
+        ((WordLyricView) v).setWordColors(wordUnplayColor, wordPlayedColor);
       }
     }
     if (isWordMode) {

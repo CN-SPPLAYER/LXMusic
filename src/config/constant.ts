@@ -113,9 +113,9 @@ export const storageDataPrefixOld = {
 
 export const APP_PROVIDER_NAME = 'com.lxwalnut.music.mobile.provider'
 
-export const RELEASE_OWNER = 'WalnutBai'
-export const RELEASE_REPO = 'lx-lxwalnut-music-mobile'
-export const RELEASE_BRANCH = 'master'
+export const RELEASE_OWNER = 'CN-SPPLAYER'
+export const RELEASE_REPO = 'LXMusic'
+export const RELEASE_BRANCH = 'main'
 
 export const NAV_MENUS = [
   { id: 'nav_search', icon: 'search-2' },

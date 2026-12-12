@@ -44,7 +44,7 @@ export const downloadNewVersion = async (version, onDownload = noop) => {
     `APP github_accel_download_source best=${candidates[0].id} candidates=${urls.length} version=${version}`
   )
 
-  let savePath = privateStorageDirectoryPath + '/lx-lxwalnut-music-mobile.apk'
+  let savePath = privateStorageDirectoryPath + `/${RELEASE_REPO}.apk`
 
   if (downloadJobId) stopDownload(downloadJobId)
   if (await existsFile(savePath)) await unlink(savePath).catch(() => {})

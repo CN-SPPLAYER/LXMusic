@@ -38,7 +38,7 @@ const ENTER_DURATION_MS = 420
 const ENTER_MAX_INDEX = 8
 
 const APP_NAME = '落雪音乐'
-const REPO = 'https://github.com/WalnutBai/lx-lxwalnut-music-mobile'
+const REPO = 'https://github.com/CN-SPPLAYER/LXMusic'
 const ORIGINAL_REPO = 'https://github.com/souvenp/lx-netease-music-mobile'
 const UPSTREAM_REPO = 'https://github.com/lyswhut/lx-music-mobile'
 const REFERENCE_REPO = 'https://github.com/Toskysun/MusicFree'

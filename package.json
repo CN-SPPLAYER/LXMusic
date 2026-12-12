@@ -30,7 +30,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/WalnutBai/lx-lxwalnut-music-mobile.git"
+    "url": "git+https://github.com/CN-SPPLAYER/LXMusic.git"
   },
   "keywords": [
     "music-player",
@@ -42,9 +42,9 @@
   },
   "license": "Apache-2.0",
   "bugs": {
-    "url": "https://github.com/WalnutBai/lx-lxwalnut-music-mobile/issues"
+    "url": "https://github.com/CN-SPPLAYER/LXMusic/issues"
   },
-  "homepage": "https://github.com/WalnutBai/lx-lxwalnut-music-mobile#readme",
+  "homepage": "https://github.com/CN-SPPLAYER/LXMusic#readme",
   "dependencies": {
     "@craftzdog/react-native-buffer": "^6.0.5",
     "@d11/react-native-fast-image": "^8.13.0",
