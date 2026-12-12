@@ -12,6 +12,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { createStyle } from '@/utils/tools'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
+import { parseColor, toCssRgba } from '@/utils/color'
 
 type Mode = LX.AppSetting['player.songTransitionMode']
 
@@ -78,6 +79,9 @@ export default memo(() => {
   const duration = useSettingValue('player.songTransitionDuration')
   const { width } = useWindowSize()
   const scale = getPageScaleSoft(width)
+  const primaryRgb = parseColor(theme['c-primary'])
+  const selectedBg = toCssRgba(primaryRgb, 0.12)
+  const previewBg = toCssRgba(primaryRgb, 0.14)
 
   const handleToggle = useCallback((next: boolean) => {
     updateSetting({ 'player.isEnableSongTransition': next })
@@ -115,7 +119,7 @@ export default memo(() => {
                         ? theme['c-primary']
                         : theme['c-border-background'],
                       backgroundColor: selected
-                        ? theme['c-primary-alpha-100']
+                        ? selectedBg
                         : theme['c-content-background'],
                     },
                   ]}
@@ -143,7 +147,7 @@ export default memo(() => {
                   styles.preview,
                   {
                     opacity: pressed ? 0.6 : 1,
-                    backgroundColor: theme['c-primary-alpha-100'],
+                    backgroundColor: previewBg,
                   },
                 ]}
               >

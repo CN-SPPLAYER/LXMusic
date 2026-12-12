@@ -93,8 +93,8 @@ const LrcLine = memo(
     const activeScale = useSharedValue(isActive ? 1.06 : 1)
     useEffect(() => {
       activeScale.value = withTiming(isActive ? 1.06 : 1, {
-        duration: 640,
-        easing: Easing.inOut(Easing.cubic),
+        duration: 220,
+        easing: Easing.out(Easing.cubic),
       })
     }, [isActive, activeScale])
     const activeScaleStyle = useAnimatedStyle(() => ({
@@ -232,7 +232,11 @@ const LrcLine = memo(
         )}
       </View>
     )
-    const animatedBody = <Animated.View style={activeScaleStyle}>{lineBody}</Animated.View>
+    const animatedBody = (
+      <Animated.View style={activeScaleStyle} renderToHardwareTextureAndroid>
+        {lineBody}
+      </Animated.View>
+    )
     return enablePress ? (
       <TouchableOpacity activeOpacity={0.7} onPress={handlePress}>
         {animatedBody}

@@ -1,5 +1,6 @@
 import { getMusicUrl } from '@/core/music'
 import { getNextPlayMusicInfo } from '@/core/player/player'
+import { preloadTrackToQueue } from '@/plugins/player/playList'
 
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
@@ -65,6 +66,13 @@ const preloadNextMusic = async () => {
         preloadLog.info(
           `Success! URL cached for "${currentInfo.name}" (length: ${url?.length || 0})`
         )
+        if (url) {
+          await preloadTrackToQueue(currentInfo, url).catch((err: any) => {
+            preloadLog.warn(
+              `preload_queue_failed musicId=${currentInfo.id} reason=${err?.message || 'unknown'}`
+            )
+          })
+        }
       } catch (err: any) {
         preloadLog.error(
           `preload_failed musicId=${currentInfo.id} source=${currentInfo.source} attempt=${tryCount + 1} maxAttempts=${maxTries} reason=${err?.message || 'unknown'}`

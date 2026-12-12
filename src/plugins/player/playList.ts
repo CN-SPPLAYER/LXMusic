@@ -248,16 +248,54 @@ export const initTrackInfo = async (musicInfo: LX.Player.PlayMusic, mInfo: LX.Pl
   delayUpdateMusicInfo(mInfo)
 }
 
-const handlePlayMusic = async (musicInfo: LX.Player.PlayMusic, url: string, time: number) => {
+interface PreloadedTrack {
+  musicId: string
+  trackId: string
+}
+
+let preloadedTrack: PreloadedTrack | null = null
+
+export const preloadTrackToQueue = async (musicInfo: LX.Player.PlayMusic, url: string) => {
+  if (!url || preloadedTrack?.musicId === musicInfo.id) return
   const tracks = buildTracks(musicInfo, url)
   const track = tracks[0]
+  if (!track) return
+  await TrackPlayer.add(tracks)
+  list.push(...tracks)
+  preloadedTrack = { musicId: musicInfo.id, trackId: track.id as string }
+}
+
+const takePreloadedTrack = (musicId: string) => {
+  if (preloadedTrack?.musicId !== musicId) return null
+  const entry = preloadedTrack
+  preloadedTrack = null
+  return entry
+}
+
+export const clearPreloadedTrack = () => {
+  preloadedTrack = null
+}
+
+const handlePlayMusic = async (musicInfo: LX.Player.PlayMusic, url: string, time: number) => {
+  const preloaded = takePreloadedTrack(musicInfo.id)
+  let queue = (await TrackPlayer.getQueue()) as LX.Player.Track[]
+  let trackId = preloaded?.trackId ?? ''
+  let index = trackId ? queue.findIndex((t) => t.id == trackId) : -1
+  if (index < 0) {
+    const tracks = buildTracks(musicInfo, url)
+    const track = tracks[0]
+    if (!track) return
+    await TrackPlayer.add(tracks).then(() => list.push(...tracks))
+    trackId = track.id as string
+    queue = (await TrackPlayer.getQueue()) as LX.Player.Track[]
+    index = queue.findIndex((t) => t.id == trackId)
+  }
+  if (index < 0) return
   const currentTrackIndex = await TrackPlayer.getCurrentTrack()
-  await TrackPlayer.add(tracks).then(() => list.push(...tracks))
-  const queue = (await TrackPlayer.getQueue()) as LX.Player.Track[]
-  await TrackPlayer.skip(queue.findIndex((t) => t.id == track.id))
+  await TrackPlayer.skip(index)
 
   if (currentTrackIndex == null) {
-    if (!isTempTrack(track.id as string)) {
+    if (!isTempTrack(trackId)) {
       if (time) await TrackPlayer.seekTo(time)
       if (global.lx.restorePlayInfo) {
         await TrackPlayer.pause()
@@ -268,7 +306,7 @@ const handlePlayMusic = async (musicInfo: LX.Player.PlayMusic, url: string, time
     }
   } else {
     await TrackPlayer.pause()
-    if (!isTempTrack(track.id as string)) {
+    if (!isTempTrack(trackId)) {
       await TrackPlayer.seekTo(time)
       await TrackPlayer.play()
     }

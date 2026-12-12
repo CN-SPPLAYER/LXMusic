@@ -141,7 +141,15 @@ const SkiaWordLine = memo(
 
     const fullW = anchorWidth
     const ratio = fullW > 0 && geom.inkWidth > 0 ? fullW / geom.inkWidth : 1
-    const scaledXs = useMemo(() => geom.charX.map((x) => x * ratio), [geom, ratio])
+    const isCjkText = /[\u3400-\u9fff\uf900-\ufaff]/.test(text)
+    const scaledXs = useMemo(() => {
+      if (fullW <= 0) return []
+      if (isCjkText) {
+        const total = text.length
+        return Array.from({ length: total }, (_, index) => (index / total) * fullW)
+      }
+      return geom.charX.map((x) => x * ratio)
+    }, [geom, ratio, fullW, isCjkText, text])
 
     const positionMs = getCurrentPositionMsShared()
     const clip = useDerivedValue(() => {

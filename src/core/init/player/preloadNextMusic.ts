@@ -1,8 +1,11 @@
 import { getMusicUrl } from '@/core/music'
 import { getNextPlayMusicInfo, resetRandomNextMusicInfo } from '@/core/player/player'
+import { preloadTrackToQueue } from '@/plugins/player/playList'
 import { checkUrl } from '@/utils/request'
 import playerState from '@/store/player/state'
 import { isCached } from '@/plugins/player/utils'
+
+const PRELOAD_AHEAD_SEC = 30
 
 const preloadMusicInfo = {
   isLoading: false,
@@ -24,6 +27,7 @@ const preloadNextMusicUrl = async (curTime: number) => {
     const url = await getMusicUrl({ musicInfo: info.musicInfo }).catch(() => '')
     if (url) {
       console.log('preload url', url)
+      void preloadTrackToQueue(info.musicInfo, url).catch(() => {})
       const [cached, available] = await Promise.all([
         isCached(url),
         checkUrl(url)
@@ -61,7 +65,7 @@ export default () => {
 
   const handlePlayProgressChanged: typeof global.state_event.playProgressChanged = (progress) => {
     const duration = progress.maxPlayTime
-    if (duration > 10 && duration - progress.nowPlayTime < 10 && !preloadMusicInfo.info) {
+    if (duration > 10 && duration - progress.nowPlayTime < PRELOAD_AHEAD_SEC && !preloadMusicInfo.info) {
       void preloadNextMusicUrl(progress.nowPlayTime)
     }
   }
