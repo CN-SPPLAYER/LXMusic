@@ -1,0 +1,273 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
+const root = path.resolve(process.cwd(), 'src')
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8')
+
+test('scan.ts 必须调用 planScan / canScanOwnDownloadDir（不能再手写扫描根判定）', () => {
+  const src = read('screens/Home/Views/LocalMusic/scan.ts')
+  assert.match(src, /planScan\(/)
+  assert.match(src, /canScanOwnDownloadDir\(/)
+  assert.doesNotMatch(src, /!!onlyScanFolders \|\|/)
+  assert.doesNotMatch(src, /treeBlockFolders = onlyScanFolders && !whitelistEmpty/)
+})
+
+test('LocalMusicPage 必须走 decideHomePageAction（不能在事件回调里裸调 setVisible(false)）', () => {
+  const src = read('screens/Home/Vertical/Main.tsx')
+  assert.match(src, /decideHomePageAction\(/)
+  const pageBlock = src.slice(src.indexOf('const LocalMusicPage'), src.indexOf('const SettingPage'))
+  assert.match(pageBlock, /runAction\('themeUpdated'\)/)
+  assert.match(pageBlock, /runAction\('languageChanged'\)/)
+})
+
+test('首页抽屉点当前页必须补广播（自愈兜底）', () => {
+  const src = read('screens/Home/Vertical/DrawerNav.tsx')
+  assert.match(src, /navActiveIdUpdated\(targetId as InitState\['navActiveId'\]\)/)
+})
+
+test('overwriteUserApis 必须同步插件缓存，并校正音源设置', () => {
+  const src = read('core/userApi.ts')
+  assert.match(src, /replaceUserApiListCache\(data\.list\)/)
+  assert.match(src, /reconcileApiSourceSettings\(data\.list\)/)
+  assert.match(src, /planApiSourceReconcile\(/)
+  assert.match(src, /saveTasks[\s\S]{0,200}storageDataPrefix\.userApi, data\.list/)
+})
+
+test('删除插件：data 层未命中要重读存储，UI 层不再用 finally 切音源', () => {
+  const dataSrc = read('utils/data.ts')
+  assert.match(dataSrc, /removedKeys = removeMatched\(\)/)
+  assert.match(dataSrc, /await getUserApiList\(\)\n\s+removedKeys = removeMatched\(\)/)
+  assert.match(dataSrc, /replaceUserApiListCache/)
+  assert.match(dataSrc, /stripLegacyScript/)
+
+  const sourceSrc = read('screens/Home/Views/Setting/settings/Basic/Source.tsx')
+  assert.match(sourceSrc, /removeUserApi\(\[id\]\)\.then\(/)
+  assert.doesNotMatch(sourceSrc, /removeUserApi\(\[id\]\)\.finally\(/)
+})
+
+test('扫描结果为 0 首时不得覆盖已有曲库', () => {
+  const src = read('screens/Home/Views/LocalMusic/store.ts')
+  assert.match(src, /empty_result_ignored/)
+  assert.match(src, /prevSongCount > 0/)
+})
+
+test('下载路径变更要触发一次新目录扫描', () => {
+  const src = read('screens/Home/Views/LocalMusic/store.ts')
+  assert.match(src, /configUpdated[\s\S]{0,200}download\.path/)
+  assert.match(src, /download_path_changed/)
+})
+
+test('播放详情页 push 必须带出现看门狗与降级重试（不再单靠 waitForRender 死等）', () => {
+  const src = read('navigation/navigation.ts')
+  const check = (re, what) => assert.ok(re.test(src), `播放详情页导航缺少：${what}`)
+  // 出现监听 + 超时兜底
+  check(/registerComponentDidAppearListener/, '出现监听')
+  check(/PLAY_DETAIL_APPEAR_TIMEOUT/, '出现超时兜底')
+  // 重试时关闭 waitForRender，绕开 alpha=0 渲染门闩
+  check(/runPlayDetailPushAttempt\([\s\S]{0,80}false\)/, '关闭 waitForRender 的重试')
+  // 锁必须在流程收尾释放，任何分支都不能永久锁死
+  check(/finally\s*\{[\s\S]{0,120}releasePlayDetailPushLock\(\)/, '流程收尾释放锁')
+  // popTo 失败不能静默吞掉，必须清记录后重新 push
+  check(/popTo_stale/, 'popTo 失效日志')
+  check(
+    /popTo_stale[\s\S]{0,600}pushPlayDetailScreen\(componentId, skipAnimation\)/,
+    'popTo 失效后重新 push'
+  )
+})
+
+test('详情页幽灵记录必须有自愈路径（componentIds 不能只剩死记录）', () => {
+  const navSrc = read('navigation/navigation.ts')
+  const actionSrc = read('store/common/action.ts')
+  const utilSrc = read('navigation/utils.ts')
+  assert.ok(navSrc.includes('purgeStalePlayDetailComponents'), '缺少首页复显时的残留记录清理')
+  assert.ok(actionSrc.includes('markComponentAppeared'), '缺少出现时的栈顶纠正')
+  assert.ok(utilSrc.includes('isMissingComponentError'), '缺少原生拒绝时的死记录识别')
+  assert.ok(utilSrc.includes('isHomeComponent'), '首页记录不能被当成死记录删掉')
+})
+
+test('屏幕包装组件类型必须稳定（不能在 inject 内新建组件类型导致整树重挂载）', () => {
+  const src = read('navigation/registerScreens.tsx')
+  assert.ok(
+    src.includes('const EnhancedComponent = (props: Record<string, any>) =>'),
+    '屏幕包装组件必须定义在 WrappedComponent 作用域内'
+  )
+  assert.ok(
+    !/return function inject\(props: Record<string, any>\)\s*\{[\s\S]{0,160}const EnhancedComponent/.test(
+      src
+    ),
+    '不能在 inject 函数体内新建组件类型'
+  )
+})
+
+test('云端音源必须从 Gitee 音源目录拉取，槽位 id 必须以 user_api 开头', () => {
+  const src = read('config/cloudUserApi.ts')
+  assert.match(src, /owner: 'xiangjiao780'/)
+  assert.match(src, /repo: 'ame'/)
+  assert.match(src, /path: '音源'/)
+  assert.match(src, /gitee\.com\/api\/v5\/repos\//)
+  assert.match(src, /CLOUD_USER_API_ID = 'user_api_/)
+  assert.match(src, /CLOUD_USER_API_CHECK_INTERVAL/)
+})
+
+test('云端同步只更新/卸载 origin 为 cloud 的插件，用户音源不受影响', () => {
+  const src = read('core/cloudUserApi.ts')
+  assert.match(src, /api\.origin === 'cloud'/)
+  assert.match(src, /upsertCloudUserApi\(CLOUD_USER_API_ID, script, file\.sha\)/)
+  assert.match(src, /removeCloudUserApis/)
+  assert.doesNotMatch(src, /removeUserApi\(list\.filter/)
+})
+
+test('云端音源启动检查必须按 Gitee sha 跳过下载，未变化不重载', () => {
+  const src = read('core/cloudUserApi.ts')
+  assert.match(src, /existing\.cloudFileSha === file\.sha/)
+  assert.match(src, /sync_checked action=unchanged/)
+  assert.match(src, /if \(!shouldLoad\) return false/)
+})
+
+test('云端目录为空时必须卸载云端音源（而不是保留旧脚本）', () => {
+  const src = read('core/cloudUserApi.ts')
+  assert.match(src, /if \(!file\) \{[\s\S]{0,400}removeCloudUserApis\(\)/)
+  assert.match(src, /removed_cloud_api/)
+})
+
+test('初始化不得再随包写入内置音源脚本，必须迁移并启动云端同步', () => {
+  const src = read('core/init/userApi/index.ts')
+  assert.doesNotMatch(src, /upsertBuiltinUserApi/)
+  assert.doesNotMatch(src, /BUILTIN_USER_API_SCRIPT/)
+  assert.match(src, /migrateLegacyBuiltinUserApi\(/)
+  assert.match(src, /initCloudUserApiSync\(\)/)
+})
+
+test('云端音源写入必须是幂等的（内容未变不落盘）', () => {
+  const src = read('utils/data.ts')
+  assert.match(src, /export const upsertCloudUserApi/)
+  assert.match(src, /existingScript !== script/)
+  assert.match(src, /return \{ info: existing!, changed: false, isNew: false \}/)
+})
+
+test('网易逐字歌词只能来自服务端 yrc，禁止本地合成', () => {
+  const src = read('utils/musicSdk/wy/wordLyric.js')
+  assert.match(
+    src,
+    /const buildWordLyric = \(lyric, lxlyric\) => \{\s*if \(!lyric \|\| !lxlyric\) return emptyResult\(\)/
+  )
+  assert.match(src, /parseYrcWordLyric/)
+  assert.doesNotMatch(src, /tokenize/)
+  assert.doesNotMatch(src, /synthWords/)
+  assert.doesNotMatch(src, /estimateLineDuration/)
+})
+
+test('播放器不得用临时铺出的行时间生成逐字歌词', () => {
+  const src = read('core/player/player.ts')
+  assert.doesNotMatch(src, /getWordLyric/)
+  assert.doesNotMatch(src, /untimedConverted && source === 'wy'/)
+})
+
+test('跨平台逐字补全必须用真实歌词接口，并按整行文本匹配', () => {
+  const src = read('utils/musicSdk/wy/foreignWordLyric.js')
+  assert.match(src, /findMusic/)
+  assert.match(src, /getLyric\(candidate\)\.promise/)
+  assert.match(src, /pickWords\(foreignMap, line\.text\)/)
+  assert.match(src, /isSameLineTextKey/)
+  assert.doesNotMatch(src, /tokenize|synthWords|estimateLineDuration/)
+  const wyLyric = read('utils/musicSdk/wy/lyric.js')
+  assert.match(wyLyric, /fetchForeignWordLyric\(songInfo, info\.lyric, info\.lxlyric\)/)
+  const wySdk = read('utils/musicSdk/wy/index.js')
+  assert.match(wySdk, /getLyric\(songInfo\.songmid, songInfo\)/)
+})
+
+test('歌词缓存版本必须升级，清掉历史假逐字数据', () => {
+  const src = read('utils/data.ts')
+  assert.match(src, /LYRIC_CACHE_VERSION = 7/)
+})
+
+test('单行逐字渲染不得被提前 return 挡掉（封面页假逐字的根因）', () => {
+  const src = read('screens/PlayDetail/components/LyricWord.tsx')
+  assert.ok(
+    !/useLayoutEffect\(\(\) => \{\s*if \(numberOfLines === 1\) return/.test(src),
+    '不能再用 `if (numberOfLines === 1) return` 提前退出：textLines 会一直为空，单行模式拿不到 Skia 逐字数据'
+  )
+  assert.match(
+    src,
+    /if \(scrollWhenOverflow \|\| numberOfLines === 1\) \{[\s\S]{0,200}setTextLines\(\[\{ text, start: 0, end: text\.length \}\]\)/
+  )
+  assert.match(src, /if \(numberOfLines === 1 && !scrollWhenOverflow\) \{[\s\S]{0,120}renderScrollLine\(\)/)
+})
+
+test('逐字行时间标签必须走统一实现，禁止各平台各自补零', () => {
+  const wy = read('utils/musicSdk/wy/lyric.js')
+  const mg = read('utils/musicSdk/mg/lyric.js')
+  const tx = read('utils/musicSdk/tx/utils/qrcParse.js')
+  for (const [name, src] of [
+    ['wy', wy],
+    ['mg', mg],
+    ['tx', tx],
+  ]) {
+    assert.match(src, /formatWordLyricTime/, `${name} 必须复用 lyricTimeFormat`)
+    assert.ok(
+      !/timeMs % 1000\)\)\.padStart|% 1000\}` /.test(src),
+      `${name} 不能再自己拼毫秒（不补零会把 5ms 写成 .5 被读成 500ms）`
+    )
+  }
+})
+
+test('翻译逐字必须按原文逐字总进度百分比同步渲染', () => {
+  const synced = read('screens/PlayDetail/components/syncedWordLyric.ts')
+  assert.match(synced, /timeAtChar/)
+  assert.match(synced, /totalSourceChars/)
+  const src = read('screens/PlayDetail/Vertical/Lyric.tsx')
+  assert.match(src, /line\.extendedLyrics\.map\(\(lrc\) => buildSyncedWords\(lrc, mainWords\)\)/)
+  assert.match(src, /words=\{translationWords\[index\]\}/)
+  assert.ok(
+    !/translationWords[\s\S]{0,120}words=\{wordLines\[lineNum\]\}/.test(src),
+    '译文不能复用原文逐字数组，否则进度会落到原文时间轴上'
+  )
+})
+
+test('应用内逐字必须左右双裁切，已读层不得叠在整行未读白字上', () => {
+  const src = read('screens/PlayDetail/components/SkiaWordLine.tsx')
+  /*
+    裁切宽度必须取整到像素，否则逐帧出现半像素差会持续抖动。
+    round 而不是 floor：floor 在宽度递减时每次多跳 1px，观感更抖。
+  */
+  assert.match(src, /const playedWidthStyle = useAnimatedStyle\(\(\) => \(\{ width: Math\.round\(clip\.value\) \}\)\)/)
+  assert.match(src, /const unplayedInsetStyle = useAnimatedStyle\(\(\) => \(\{ left: Math\.round\(clip\.value\) \}\)\)/)
+  assert.match(src, /translateX: -Math\.round\(clip\.value\)/)
+  const lineSrc = read('screens/PlayDetail/components/LyricWord.tsx')
+  assert.match(lineSrc, /tailRef/)
+  assert.match(lineSrc, /tailInnerRef/)
+  const driver = read('screens/PlayDetail/components/LyricAnimDriver.ts')
+  assert.match(driver, /translateX: -\(textLeft \+ w\)/)
+})
+
+test('桌面逐字必须左右双裁切，禁止叠加模式覆盖未读白字', () => {
+  const javaRoot = path.resolve(
+    process.cwd(),
+    'android/app/src/main/java/com/lxwalnut/music/mobile/lyric'
+  )
+  for (const name of ['LyricTextView.java', 'KaraokeTextView.java']) {
+    const src = fs.readFileSync(path.join(javaRoot, name), 'utf8')
+    assert.doesNotMatch(src, /PorterDuffXfermode|SRC_XFERMODE/, `${name} 不能再用叠加覆盖`)
+    assert.match(src, /clipRect\(startX \+ playedWidth|clipRect\(x \+ playedWidth/, `${name} 必须有已读裁切`)
+  }
+})
+
+test('桌面多行歌词只有当前行逐字，后续原文与译文不得扫光', () => {
+  const karaoke = fs.readFileSync(
+    path.resolve(
+      process.cwd(),
+      'android/app/src/main/java/com/lxwalnut/music/mobile/lyric/KaraokeTextView.java'
+    ),
+    'utf8'
+  )
+  assert.doesNotMatch(
+    karaoke,
+    /translationRatio/,
+    '后续行按当前行进度等比扫光会让正常歌词也像在逐字，这是「没有翻译时原文被逐字」的根因'
+  )
+  assert.match(karaoke, /lineProgress = 0f/)
+})

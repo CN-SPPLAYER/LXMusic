@@ -1,0 +1,168 @@
+package com.lxwalnut.music.mobile.lyric;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.text.Layout;
+import android.text.TextPaint;
+import android.widget.TextView;
+
+import java.util.List;
+
+public class KaraokeTextView extends TextView implements WordLyricView {
+  private PlayTimeProvider playTimeProvider;
+  private boolean isWordMode = false;
+  private int wordPlayedColor = 0xFF07C556;
+  private List<WordInfo> words = null;
+  private int lineStartMs = 0;
+  private final TextPaint overlayPaint = new TextPaint();
+
+  public KaraokeTextView(Context context) {
+    super(context);
+    overlayPaint.setAntiAlias(true);
+    overlayPaint.setShadowLayer(0, 0, 0, 0);
+  }
+
+  @Override
+  public void setPlayTimeProvider(PlayTimeProvider provider) {
+    playTimeProvider = provider;
+  }
+
+  @Override
+  public void setWordMode(boolean enabled) {
+    isWordMode = enabled;
+    postInvalidate();
+  }
+
+  @Override
+  public void setWordColors(int unplayColor, int playedColor) {
+    wordPlayedColor = playedColor;
+    postInvalidate();
+  }
+
+  @Override
+  public void setWords(List<WordInfo> words, int lineStartMs) {
+    this.words = words;
+    this.lineStartMs = lineStartMs;
+    postInvalidate();
+  }
+
+  @Override
+  protected void onDraw(Canvas canvas) {
+    if (!isWordMode) {
+      super.onDraw(canvas);
+      return;
+    }
+
+    Layout layout = getLayout();
+    CharSequence text = getText();
+    if (layout == null || layout.getLineCount() == 0 || text == null || text.length() == 0) {
+      super.onDraw(canvas);
+      return;
+    }
+
+    int lineStart = layout.getLineStart(0);
+    int currentLineLength = text.length();
+    for (int i = 0; i < text.length(); i++) {
+      if (text.charAt(i) == '\n') {
+        currentLineLength = i;
+        break;
+      }
+    }
+    int blockEnd = lineStart + currentLineLength;
+
+    boolean hasWords = words != null && !words.isEmpty() && playTimeProvider != null;
+    int elapsed = 0;
+    float progress;
+    if (hasWords) {
+      elapsed = playTimeProvider.getCurrentPlayTime() - lineStartMs;
+      if (elapsed >= WordKaraoke.wordsEnd(words)) {
+        progress = currentLineLength;
+      } else {
+        progress = Math.min(WordKaraoke.charProgressAt(words, elapsed), currentLineLength);
+      }
+    } else {
+      progress = currentLineLength;
+    }
+
+    int paddingLeft = getTotalPaddingLeft();
+    int paddingTop = getTotalPaddingTop();
+
+    overlayPaint.set(getPaint());
+    overlayPaint.setColor(wordPlayedColor);
+    overlayPaint.setShadowLayer(0, 0, 0, 0);
+
+    for (int i = 0; i < layout.getLineCount(); i++) {
+      int start = layout.getLineStart(i);
+      int end = Math.min(layout.getLineEnd(i), text.length());
+      if (end <= start) continue;
+
+      float x = paddingLeft + layout.getLineLeft(i);
+      float top = paddingTop + layout.getLineTop(i);
+      float bottom = paddingTop + layout.getLineBottom(i);
+      float baseline = paddingTop + layout.getLineBaseline(i);
+      float lineWidth = layout.getLineRight(i) - layout.getLineLeft(i);
+
+      float lineProgress;
+      float span;
+      if (start < blockEnd) {
+        span = Math.min(end, blockEnd) - start;
+        lineProgress = Math.max(0f, Math.min(progress - (start - lineStart), span));
+      } else {
+        span = end - start;
+        lineProgress = 0f;
+      }
+      drawSplitLine(canvas, layout, text, start, end, x, top, bottom, baseline, lineWidth, lineProgress, span);
+    }
+
+    if (hasWords && playTimeProvider.isPlaying() && elapsed < WordKaraoke.wordsEnd(words)) {
+      postInvalidateOnAnimation();
+    }
+  }
+
+  private void drawSplitLine(
+    Canvas canvas,
+    Layout layout,
+    CharSequence text,
+    int start,
+    int end,
+    float x,
+    float top,
+    float bottom,
+    float baseline,
+    float lineWidth,
+    float lineProgress,
+    float span
+  ) {
+    if (lineProgress <= 0f) {
+      canvas.drawText(text, start, end, x, baseline, getPaint());
+      return;
+    }
+    if (lineProgress >= span) {
+      canvas.drawText(text, start, end, x, baseline, overlayPaint);
+      return;
+    }
+
+    int whole = (int) Math.floor(lineProgress);
+    float fraction = lineProgress - whole;
+    float playedWidth = layout.getPrimaryHorizontal(start + whole) - layout.getPrimaryHorizontal(start);
+    if (Float.isNaN(playedWidth)) playedWidth = 0f;
+    if (fraction > 0.001f && start + whole < end) {
+      float left = layout.getPrimaryHorizontal(start + whole);
+      float right = layout.getPrimaryHorizontal(start + whole + 1);
+      if (!Float.isNaN(left) && !Float.isNaN(right) && right > left) {
+        playedWidth += (right - left) * fraction;
+      }
+    }
+    if (playedWidth > lineWidth) playedWidth = lineWidth;
+
+    canvas.save();
+    canvas.clipRect(x, top, x + playedWidth, bottom);
+    canvas.drawText(text, start, end, x, baseline, overlayPaint);
+    canvas.restore();
+
+    canvas.save();
+    canvas.clipRect(x + playedWidth, top, x + lineWidth + 2f, bottom);
+    canvas.drawText(text, start, end, x, baseline, getPaint());
+    canvas.restore();
+  }
+}

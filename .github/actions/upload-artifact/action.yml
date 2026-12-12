@@ -1,0 +1,20 @@
+name: Upload Artifact
+description: Upload release APK
+
+inputs:
+  package-version:
+    description: package.json version
+    required: true
+  application-name:
+    description: applicationName resolved from package.json name
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Upload Artifact arm64-v8a
+      uses: actions/upload-artifact@v4
+      with:
+        name: app-v${{ inputs.package-version }}-arm64-v8a-release
+        path: android/app/build/outputs/apk/release/${{ inputs.application-name }}-v${{ inputs.package-version }}-arm64-v8a.apk
+        if-no-files-found: error
