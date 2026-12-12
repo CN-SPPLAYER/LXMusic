@@ -92,6 +92,7 @@ const LineWord = memo(
       textAlign,
       fontWeight: fontWeight as TextStyle['fontWeight'],
       lineHeight,
+      includeFontPadding: false,
     }
 
     const clipWidth = textWidth > 0 ? textWidth : 99999
@@ -196,33 +197,6 @@ interface LineRange {
 }
 
 const measurementCache = new Map<string, TextLine[]>()
-
-const StaticLyricWord = memo(function StaticLyricWord({
-  text,
-  size,
-  textAlign,
-  fontWeight,
-  lineHeight,
-  color,
-}: {
-  text: string
-  size: number
-  textAlign?: TextStyle['textAlign']
-  fontWeight: TextStyle['fontWeight']
-  lineHeight?: number
-  color: string
-}) {
-  return (
-    <Text
-      size={size}
-      color={color}
-      style={{ textAlign, fontWeight, lineHeight }}
-      textBreakStrategy="simple"
-    >
-      {text}
-    </Text>
-  )
-})
 
 const MeasuredLyricWord = ({
   text,
@@ -639,20 +613,6 @@ const MeasuredLyricWord = ({
   )
 }
 
-const LyricWordEntry = (props: LyricWordProps) => {
-  if (props.isActive || props.numberOfLines === 1 || props.scrollWhenOverflow) {
-    return <MeasuredLyricWord {...props} />
-  }
-  return (
-    <StaticLyricWord
-      text={props.text}
-      size={props.size}
-      textAlign={props.textAlign}
-      fontWeight={(props.fontWeight ?? '400') as TextStyle['fontWeight']}
-      lineHeight={props.lineHeight}
-      color={props.unplayedColor}
-    />
-  )
-}
+const LyricWordEntry = (props: LyricWordProps) => <MeasuredLyricWord {...props} />
 
 export default memo(LyricWordEntry)

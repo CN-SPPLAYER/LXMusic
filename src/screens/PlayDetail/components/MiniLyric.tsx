@@ -240,7 +240,7 @@ const MiniLyric = ({
           numberOfLines={1}
           size={fontSize}
           color={opts.dim ? placeholderColor : unplayedColor}
-          style={{ textAlign, lineHeight: rowLineHeight }}
+          style={{ textAlign, lineHeight: rowLineHeight, includeFontPadding: false }}
         >
           {line.text}
         </Text>
@@ -249,7 +249,12 @@ const MiniLyric = ({
             numberOfLines={1}
             size={fontSize}
             color={placeholderColor}
-            style={{ textAlign, lineHeight: rowLineHeight, opacity: 0.8 }}
+            style={{
+              textAlign,
+              lineHeight: rowLineHeight,
+              opacity: 0.8,
+              includeFontPadding: false,
+            }}
           >
             {trans}
           </Text>

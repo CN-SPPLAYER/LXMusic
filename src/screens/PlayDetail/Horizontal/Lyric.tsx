@@ -136,6 +136,7 @@ const LrcLine = memo(
                 textAlign,
                 lineHeight,
                 fontWeight: playedWeight,
+                includeFontPadding: false,
               }}
               textBreakStrategy="simple"
               color={colors[0]}
@@ -172,6 +173,7 @@ const LrcLine = memo(
                   paddingTop: s(5),
                   lineHeight: lineHeight * 0.8,
                   fontWeight: activeOnlyWeight,
+                  includeFontPadding: false,
                 }}
                 textBreakStrategy="simple"
                 color={colors[1]}

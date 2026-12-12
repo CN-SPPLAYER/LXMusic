@@ -14,6 +14,7 @@ import { LIST_IDS } from '@/config/constant.ts'
 import listState from '@/store/list/state'
 import { syncLyricClock, stopLyricClock } from '@/core/player/lyricClock'
 import { addPlayHistory } from '@/core/player/playHistory'
+import { handleSongTransitionProgress } from '@/core/player/songTransition'
 
 const HISTORY_MIN_PLAY_TIME = 5
 
@@ -93,6 +94,7 @@ export default () => {
       )
 
       if (!playerState.isPlay) return
+      handleSongTransitionProgress(playerState.progress.maxPlayTime - position)
       if (!playerState.playMusicInfo.isTempPlay && isScreenOn) {
         delaySavePlayInfo()
       }

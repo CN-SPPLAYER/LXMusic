@@ -9,6 +9,12 @@ import {
   TouchableOpacity,
   PanResponder,
 } from 'react-native'
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import {
   type Line,
   type WordLines,
@@ -84,6 +90,16 @@ const LrcLine = memo(
   }: LineProps) => {
     const isActive = activeLine == lineNum
     const displaySize = fontSize
+    const activeScale = useSharedValue(isActive ? 1.06 : 1)
+    useEffect(() => {
+      activeScale.value = withTiming(isActive ? 1.06 : 1, {
+        duration: 640,
+        easing: Easing.inOut(Easing.cubic),
+      })
+    }, [isActive, activeScale])
+    const activeScaleStyle = useAnimatedStyle(() => ({
+      transform: [{ scale: activeScale.value }],
+    }))
 
     const colors = useMemo(() => {
       if (lyricColors) {
@@ -166,6 +182,7 @@ const LrcLine = memo(
               textAlign,
               lineHeight,
               fontWeight: lineFontWeight,
+              includeFontPadding: false,
             }}
             textBreakStrategy="simple"
             color={colors[0]}
@@ -201,6 +218,7 @@ const LrcLine = memo(
                 textAlign,
                 lineHeight: lineHeight * 0.75,
                 fontWeight: lineFontWeight,
+                includeFontPadding: false,
               }}
               textBreakStrategy="simple"
               color={colors[1]}
@@ -214,12 +232,13 @@ const LrcLine = memo(
         )}
       </View>
     )
+    const animatedBody = <Animated.View style={activeScaleStyle}>{lineBody}</Animated.View>
     return enablePress ? (
       <TouchableOpacity activeOpacity={0.7} onPress={handlePress}>
-        {lineBody}
+        {animatedBody}
       </TouchableOpacity>
     ) : (
-      lineBody
+      animatedBody
     )
   },
   (prevProps, nextProps) => {

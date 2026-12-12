@@ -204,6 +204,12 @@ declare global {
 
       'player.isEnableAudioPreload': boolean
 
+      'player.isEnableSongTransition': boolean
+
+      'player.songTransitionMode': 'mix' | 'fade' | 'gapless' | 'stereo'
+
+      'player.songTransitionDuration': number
+
       'player.isShowLyricTranslation': boolean
 
       'player.isShowLyricRoma': boolean

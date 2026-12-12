@@ -194,6 +194,7 @@ const SkiaWordLine = memo(
       textAlign,
       fontWeight: fontWeight as TextStyle['fontWeight'],
       lineHeight,
+      includeFontPadding: false,
     }
 
     const containerAlign =
@@ -228,6 +229,7 @@ const SkiaWordLine = memo(
           <>
             <Animated.View
               pointerEvents="none"
+              renderToHardwareTextureAndroid
               style={[
                 { position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden' },
                 playedWidthStyle,
@@ -246,6 +248,7 @@ const SkiaWordLine = memo(
             </Animated.View>
             <Animated.View
               pointerEvents="none"
+              renderToHardwareTextureAndroid
               style={[
                 { position: 'absolute', top: 0, bottom: 0, right: 0, overflow: 'hidden' },
                 unplayedInsetStyle,

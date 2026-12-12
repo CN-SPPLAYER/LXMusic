@@ -5,6 +5,7 @@ import {
   loadMoreRecommendStream,
 } from '@/core/recommendStream'
 import { pause, playNext } from '@/core/player/player'
+import { handleSongTransitionTrackStart, resetSongTransition } from '@/core/player/songTransition'
 import { setStatusText, setIsPlay } from '@/core/player/playStatus'
 import { setStop, updateOptions } from '@/plugins/player'
 import { delayUpdateMusicInfo } from '@/plugins/player/playList'
@@ -16,9 +17,11 @@ export default async (setting: LX.AppSetting) => {
     if (playerState.statusText === global.i18n.t('player__getting_url')) {
       setStatusText('')
     }
+    handleSongTransitionTrackStart()
   }
   const setPauseStatus = () => {
     setIsPlay(false)
+    resetSongTransition()
     if (global.lx.isPlayedStop) void pause()
   }
 
@@ -42,6 +45,7 @@ export default async (setting: LX.AppSetting) => {
   const setStopStatus = () => {
     setIsPlay(false)
     setStatusText('')
+    resetSongTransition(true)
     void setStop()
   }
 
@@ -65,6 +69,9 @@ export default async (setting: LX.AppSetting) => {
           delayUpdateMusicInfo(playerState.musicInfo, playerState.lastLyric)
         }
       })
+    }
+    if (keys.includes('player.isEnableSongTransition') && settings['player.isEnableSongTransition'] !== true) {
+      resetSongTransition(true)
     }
   }
 

@@ -7,6 +7,7 @@ import IsEnableWordByWordLyric from '../Basic/IsEnableWordByWordLyric'
 import IsShowBluetoothLyric from './IsShowBluetoothLyric'
 import IsPlayDetailKeepAwake from '../Basic/IsPlayDetailKeepAwake'
 import IsEnableAudioPreload from './IsEnableAudioPreload'
+import SongTransition from './SongTransition'
 import IsEnableCacheValidation from './IsEnableCacheValidation'
 import IsAutoCleanPlayedList from './IsAutoCleanPlayedList'
 import IsHandleAudioFocus from './IsHandleAudioFocus'
@@ -29,6 +30,7 @@ export const PlayerStyleSettings = () => {
     <Section title={t('setting_player')} sectionId="setting_player">
       <IsEnableWordByWordLyric />
       <IsEnableAudioPreload />
+      <SongTransition />
       <IsEnableCacheValidation />
       <IsShowBluetoothLyric />
       <IsPlayDetailKeepAwake />
