@@ -83,11 +83,30 @@ export default memo(() => {
   const rawInfo = musicInfo as unknown as {
     fee?: number
     originCoverType?: number
-    meta?: { _types?: Record<string, unknown> }
+    origin?: number
+    original?: boolean
+    isVip?: boolean
+    is_vip?: number
+    privilege?: number
+    pay?: { pay_play?: number; pay_info?: { play?: number } }
+    meta?: { _types?: Record<string, unknown>; fee?: number; privilege?: number }
   } | null
   const tags: string[] = []
-  if (rawInfo?.originCoverType === 1) tags.push('原唱')
-  if (rawInfo?.fee === 1 || rawInfo?.fee === 4) tags.push('VIP')
+  const isOriginal =
+    rawInfo?.originCoverType === 1 ||
+    rawInfo?.origin === 1 ||
+    rawInfo?.original === true
+  if (isOriginal) tags.push('原唱')
+  const feeValue = rawInfo?.fee ?? rawInfo?.meta?.fee
+  const payPlay = rawInfo?.pay?.pay_play ?? rawInfo?.pay?.pay_info?.play
+  const isVip =
+    feeValue === 1 ||
+    feeValue === 4 ||
+    rawInfo?.isVip === true ||
+    Number(rawInfo?.is_vip) === 1 ||
+    (rawInfo?.privilege != null && rawInfo?.privilege > 0 && rawInfo?.privilege !== 8) ||
+    (payPlay != null && payPlay > 0)
+  if (isVip) tags.push('VIP')
   const typesMap = rawInfo?.meta?._types
   if (typesMap) {
     if ('master' in typesMap || 'atmos' in typesMap) tags.push('臻品')

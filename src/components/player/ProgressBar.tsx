@@ -2,8 +2,10 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { View, PanResponder } from 'react-native'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
+import { useSettingValue } from '@/store/setting/hook'
 
 import { useDrag } from '@/utils/hooks'
+import SpectrumProgress from './SpectrumProgressBar'
 
 const DefaultBar = memo(() => {
   const theme = useTheme()
@@ -235,6 +237,7 @@ const Progress = ({
   const theme = useTheme()
   const [draging, setDraging] = useState(false)
   const [dragProgress, setDragProgress] = useState(0)
+  const spectrum = useSettingValue('playDetail.progressSpectrum')
   const progressStr: `${number}%` = `${progress * 100}%`
 
   const onDragChangeRef = useRef(onDragChange)
@@ -257,6 +260,19 @@ const Progress = ({
         duration={duration}
         buffered={buffered}
         onDragChange={onDragChange}
+      />
+    )
+  }
+
+  if (spectrum) {
+    return (
+      <SpectrumProgress
+        progress={progress}
+        duration={duration}
+        buffered={buffered}
+        onDragChange={onDragChange}
+        paddingTop={paddingTop}
+        activeColorOverride={activeColorOverride}
       />
     )
   }

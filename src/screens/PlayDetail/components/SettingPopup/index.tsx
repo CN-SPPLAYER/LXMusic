@@ -33,6 +33,7 @@ import { getPageScaleSoft, setSpText } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
 
 import SettingLyricProgress from './settings/SettingLyricProgress'
+import SettingPlayScrollExtras from './settings/SettingPlayScrollExtras'
 import SettingLrcFontSize from './settings/SettingLrcFontSize'
 import SettingLrcAlign from './settings/SettingLrcAlign'
 import SettingMiniLyricAlign from './settings/SettingMiniLyricAlign'
@@ -213,6 +214,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
                   <SettingLrcAlign />
                   <SettingMiniLyricAlign />
                   <SettingShowPlayerOnLyric />
+                  <SettingPlayScrollExtras />
                 </SettingGroup>
                 <SettingGroup
                   title="封面显示"

@@ -15,6 +15,8 @@ import IsShowLyricTranslation from './IsShowLyricTranslation'
 import IsShowLyricRoma from './IsShowLyricRoma'
 import IsLyricBold from './IsLyricBold'
 import IsLyricDissolveEffect from './IsLyricDissolveEffect'
+import IsDelayScroll from './IsDelayScroll'
+import IsProgressSpectrum from './IsProgressSpectrum'
 import LyricFont from './LyricFont'
 import WordLyricColor from './WordLyricColor'
 import PlayHighQuality from './PlayHighQuality'
@@ -43,6 +45,8 @@ export const PlayerStyleSettings = () => {
       <IsShowLyricRoma />
       <IsLyricBold />
       <IsLyricDissolveEffect />
+      <IsDelayScroll />
+      <IsProgressSpectrum />
       <LyricFont />
       <WordLyricColor />
       <IsS2T />

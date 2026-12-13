@@ -370,6 +370,7 @@ export default ({ active = true }: { active?: boolean }) => {
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
   const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
   const isLyricBold = useSettingValue('player.isLyricBold')
+  const isDelayScroll = useSettingValue('playDetail.isDelayScroll')
   const lrcFontSizeValue = lrcFontSize / 10
   const lrcLineHeight = setSpText(lrcFontSizeValue) * 1.3
   const lrcFontWeight = isLyricBold ? ('700' as const) : ('400' as const)
@@ -384,6 +385,9 @@ export default ({ active = true }: { active?: boolean }) => {
   const isPauseScrollRef = useRef(true)
   const scrollTimoutRef = useRef<NodeJS.Timeout | null>(null)
   const delayScrollTimeout = useRef<NodeJS.Timeout | null>(null)
+  const isDelayScrollRef = useRef(isDelayScroll)
+  isDelayScrollRef.current = isDelayScroll
+  const lyricDelayScrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lineRef = useRef({ line: 0, prevLine: 0 })
   const isFirstSetLrc = useRef(true)
   const activeRef = useRef(active)
@@ -473,6 +477,10 @@ export default ({ active = true }: { active?: boolean }) => {
   }
   const handleScrollBeginDrag = () => {
     isPauseScrollRef.current = true
+    if (lyricDelayScrollTimer.current) {
+      clearTimeout(lyricDelayScrollTimer.current)
+      lyricDelayScrollTimer.current = null
+    }
     if (delayScrollTimeout.current) {
       clearTimeout(delayScrollTimeout.current)
       delayScrollTimeout.current = null
@@ -503,6 +511,10 @@ export default ({ active = true }: { active?: boolean }) => {
       if (delayScrollTimeout.current) {
         clearTimeout(delayScrollTimeout.current)
         delayScrollTimeout.current = null
+      }
+      if (lyricDelayScrollTimer.current) {
+        clearTimeout(lyricDelayScrollTimer.current)
+        lyricDelayScrollTimer.current = null
       }
       if (scrollTimoutRef.current) {
         clearTimeout(scrollTimoutRef.current)
@@ -556,11 +568,27 @@ export default ({ active = true }: { active?: boolean }) => {
     if (!activeRef.current) return
     if (!flatListRef.current || isPauseScrollRef.current) return
 
+    if (lyricDelayScrollTimer.current) {
+      clearTimeout(lyricDelayScrollTimer.current)
+      lyricDelayScrollTimer.current = null
+    }
+    if (isSequential && isDelayScrollRef.current) {
+      lyricDelayScrollTimer.current = setTimeout(() => {
+        lyricDelayScrollTimer.current = null
+        if (isPauseScrollRef.current) return
+        handleScrollToActive(line, true)
+      }, 600)
+      return
+    }
     handleScrollToActive(line, true)
   }, [line])
 
   useEffect(() => {
     if (!active) {
+      if (lyricDelayScrollTimer.current) {
+        clearTimeout(lyricDelayScrollTimer.current)
+        lyricDelayScrollTimer.current = null
+      }
       setIsListReady(false)
       return
     }

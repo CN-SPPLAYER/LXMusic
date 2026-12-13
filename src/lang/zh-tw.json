@@ -584,6 +584,8 @@
   "setting_play_audio_mix": "允許和其他應用同時發聲",
   "setting_play_lyric_bold": "歌詞加粗顯示",
   "setting_lyric_dissolve_effect": "歌詞逐字溶解效果",
+  "setting_play_detail_is_delay_scroll": "延遲歌詞滾動",
+  "setting_progress_spectrum": "頻譜進度條",
   "setting_lyric_font": "自訂歌詞字體",
   "setting_play_word_lyric_played_color": "詳情頁逐字已讀顏色",
   "setting_play_word_lyric_unplay_color": "詳情頁逐字未讀顏色",

@@ -585,6 +585,8 @@
   "setting_play_audio_mix": "允许和其他应用同时发声",
   "setting_play_lyric_bold": "歌词加粗显示",
   "setting_lyric_dissolve_effect": "歌词逐字溶解效果",
+  "setting_play_detail_is_delay_scroll": "延迟歌词滚动",
+  "setting_progress_spectrum": "频谱进度条",
   "setting_lyric_font": "自定义歌词字体",
   "setting_play_word_lyric_played_color": "详情页逐字已读颜色",
   "setting_play_word_lyric_unplay_color": "详情页逐字未读颜色",

@@ -233,6 +233,10 @@ export default () => {
   const isPauseScrollRef = useRef(true)
   const scrollTimoutRef = useRef<NodeJS.Timeout | null>(null)
   const delayScrollTimeout = useRef<NodeJS.Timeout | null>(null)
+  const isDelayScroll = useSettingValue('playDetail.isDelayScroll')
+  const isDelayScrollRef = useRef(isDelayScroll)
+  isDelayScrollRef.current = isDelayScroll
+  const lyricDelayScrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lineRef = useRef({ line: 0, prevLine: 0 })
   const isFirstSetLrc = useRef(true)
   const scrollInfoRef = useRef<NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null>(null)
@@ -323,6 +327,10 @@ export default () => {
   const handleScrollBeginDrag = () => {
     isPauseScrollRef.current = true
     playLineRef.current?.setVisible(true)
+    if (lyricDelayScrollTimer.current) {
+      clearTimeout(lyricDelayScrollTimer.current)
+      lyricDelayScrollTimer.current = null
+    }
     if (delayScrollTimeout.current) {
       clearTimeout(delayScrollTimeout.current)
       delayScrollTimeout.current = null
@@ -354,6 +362,10 @@ export default () => {
       if (delayScrollTimeout.current) {
         clearTimeout(delayScrollTimeout.current)
         delayScrollTimeout.current = null
+      }
+      if (lyricDelayScrollTimer.current) {
+        clearTimeout(lyricDelayScrollTimer.current)
+        lyricDelayScrollTimer.current = null
       }
       if (scrollTimoutRef.current) {
         clearTimeout(scrollTimoutRef.current)
@@ -391,15 +403,23 @@ export default () => {
 
   useEffect(() => {
     if (line < 0) return
+    const isSequential = line - lineRef.current.line === 1
     lineRef.current.prevLine = lineRef.current.line
     lineRef.current.line = line
     if (!flatListRef.current || isPauseScrollRef.current) return
 
-    if (line - lineRef.current.prevLine != 1) {
-      handleScrollToActive()
+    if (lyricDelayScrollTimer.current) {
+      clearTimeout(lyricDelayScrollTimer.current)
+      lyricDelayScrollTimer.current = null
+    }
+    if (isSequential && isDelayScrollRef.current) {
+      lyricDelayScrollTimer.current = setTimeout(() => {
+        lyricDelayScrollTimer.current = null
+        if (isPauseScrollRef.current) return
+        handleScrollToActive(line)
+      }, 600)
       return
     }
-
     handleScrollToActive()
   }, [line])
 

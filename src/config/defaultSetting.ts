@@ -187,6 +187,8 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.vertical.style.lrcFontSize': 250,
   'playDetail.horizontal.style.lrcFontSize': 220,
   'playDetail.isShowLyricProgressSetting': true,
+  'playDetail.progressSpectrum': false,
+  'playDetail.isDelayScroll': false,
   'playDetail.bgDynamic': true,
   'playDetail.bgMaskStyle': 'original',
   'playDetail.bgTune': cloneOriginalTune(),

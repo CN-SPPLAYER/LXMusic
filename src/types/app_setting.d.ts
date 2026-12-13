@@ -299,6 +299,10 @@ declare global {
 
       'playDetail.isShowLyricProgressSetting': boolean
 
+      'playDetail.progressSpectrum': boolean
+
+      'playDetail.isDelayScroll': boolean
+
       'playDetail.bgDynamic': boolean
 
       'playDetail.bgMaskStyle':
