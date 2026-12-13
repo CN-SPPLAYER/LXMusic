@@ -1,10 +1,10 @@
-import { memo, useCallback, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import { View, type LayoutChangeEvent, type TextStyle } from 'react-native'
 import Animated, {
   useAnimatedReaction,
   useAnimatedStyle,
+  useSharedValue,
   runOnJS,
-  type SharedValue,
 } from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
@@ -21,12 +21,13 @@ interface LyricDissolveProps {
   children: React.ReactNode
 }
 
-const BLOCK_DELAYS = [0.42, 0.05, 0.55, 0.12, 0.38, 0.02]
+const DISSOLVE_MS = 20
+const PARTICLE_MS = 160
+const BLOCK_DELAYS = [0.62, 0.08, 0.44, 0, 0.71, 0.28]
 const BLOCK_COUNT = BLOCK_DELAYS.length
-const DISSOLVE_MS = 320
-const BLOCK_DURATION = 0.45
-const PARTICLE_COUNT = 12
-const PARTICLE_LIFE_MS = 420
+const BLOCK_DRIFT_X = [3, -4, 2, -2, 5, -3]
+const BLOCK_DRIFT_Y = [-5, 4, -3, -6, 5, 3]
+const PARTICLE_COUNT = 26
 
 const sharedStyleOf = ({
   size,
@@ -46,8 +47,10 @@ const sharedStyleOf = ({
 const DissolveBlock = memo(
   ({
     clock,
-    lineEnd,
+    start,
     delay,
+    driftX,
+    driftY,
     left,
     width,
     height,
@@ -58,9 +61,11 @@ const DissolveBlock = memo(
     fullWidth,
     size,
   }: {
-    clock: SharedValue<number>
-    lineEnd: number
+    clock: ReturnType<typeof getCurrentPositionMsShared>
+    start: ReturnType<typeof useSharedValue<number>>
     delay: number
+    driftX: number
+    driftY: number
     left: number
     width: number
     height: number
@@ -71,16 +76,29 @@ const DissolveBlock = memo(
     fullWidth: number
     size: number
   }) => {
-    const opacity = useAnimatedStyle(() => {
-      const t = (clock.value - lineEnd) / DISSOLVE_MS
-      if (t <= 0) return { opacity: 1 }
-      const local = (t - delay) / BLOCK_DURATION
-      return { opacity: 1 - Math.max(0, Math.min(1, local)) }
+    const animated = useAnimatedStyle(() => {
+      const elapsed = clock.value - start.value
+      if (start.value <= 0 || elapsed < 0) {
+        return { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] }
+      }
+      const raw = elapsed / DISSOLVE_MS
+      const local = Math.max(0, Math.min(1, (raw - delay) / Math.max(0.1, 1 - delay)))
+      return {
+        opacity: 1 - local,
+        transform: [
+          { translateX: driftX * local },
+          { translateY: driftY * local },
+          { scale: 1 - 0.28 * local },
+        ],
+      }
     })
     return (
       <Animated.View
         pointerEvents="none"
-        style={[{ position: 'absolute', left, top: 0, width, height, overflow: 'hidden' }, opacity]}
+        style={[
+          { position: 'absolute', left, top: 0, width, height, overflow: 'hidden' },
+          animated,
+        ]}
       >
         <View style={{ width: fullWidth, transform: [{ translateX: -shift }] }}>
           <Text size={size} color={color} style={style} numberOfLines={1} ellipsizeMode="clip">
@@ -95,7 +113,7 @@ const DissolveBlock = memo(
 const DissolveParticle = memo(
   ({
     clock,
-    lineEnd,
+    start,
     startX,
     startY,
     driftX,
@@ -104,8 +122,8 @@ const DissolveParticle = memo(
     radius,
     color,
   }: {
-    clock: SharedValue<number>
-    lineEnd: number
+    clock: ReturnType<typeof getCurrentPositionMsShared>
+    start: ReturnType<typeof useSharedValue<number>>
     startX: number
     startY: number
     driftX: number
@@ -114,14 +132,22 @@ const DissolveParticle = memo(
     radius: number
     color: string
   }) => {
-    const style = useAnimatedStyle(() => {
-      const t = (clock.value - lineEnd - delay) / PARTICLE_LIFE_MS
-      if (t <= 0 || t >= 1) {
-        return { opacity: 0, transform: [{ translateX: 0 }, { translateY: 0 }] }
+    const animated = useAnimatedStyle(() => {
+      const elapsed = clock.value - start.value
+      if (start.value <= 0 || elapsed < 0) {
+        return { opacity: 0, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 0.5 }] }
       }
+      const local = Math.max(
+        0,
+        Math.min(1, (elapsed - delay * DISSOLVE_MS) / PARTICLE_MS)
+      )
       return {
-        opacity: 1 - t,
-        transform: [{ translateX: driftX * t }, { translateY: driftY * t + 22 * t * t }],
+        opacity: 1 - local,
+        transform: [
+          { translateX: driftX * local },
+          { translateY: driftY * local },
+          { scale: 0.5 + 1.4 * local },
+        ],
       }
     })
     return (
@@ -137,7 +163,7 @@ const DissolveParticle = memo(
             borderRadius: radius,
             backgroundColor: color,
           },
-          style,
+          animated,
         ]}
       />
     )
@@ -157,7 +183,9 @@ const LyricDissolve = memo(
     children,
   }: LyricDissolveProps) => {
     const clock = getCurrentPositionMsShared()
+    const start = useSharedValue(0)
     const [dissolving, setDissolving] = useState(false)
+    const [cleared, setCleared] = useState(false)
     const [box, setBox] = useState({ width: 0, height: 0 })
 
     useAnimatedReaction(
@@ -172,6 +200,22 @@ const LyricDissolve = memo(
       },
       [lineEnd]
     )
+
+    useEffect(() => {
+      if (!dissolving) {
+        setCleared(false)
+        return
+      }
+      const age = clock.value - lineEnd
+      if (age > DISSOLVE_MS * 4) {
+        setCleared(true)
+        return
+      }
+      start.value = clock.value
+      setCleared(false)
+      const timer = setTimeout(() => setCleared(true), DISSOLVE_MS + 16)
+      return () => clearTimeout(timer)
+    }, [dissolving, lineEnd, clock, start])
 
     const handleLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
       const { width, height } = nativeEvent.layout
@@ -194,7 +238,7 @@ const LyricDissolve = memo(
         pointerEvents="none"
         style={{ minHeight: lineHeight, width: '100%', overflow: 'visible' }}
       >
-        {!dissolving || box.width <= 0 ? children : null}
+        {!cleared ? children : null}
         {dissolving && box.width > 0 ? (
           <View
             pointerEvents="none"
@@ -211,8 +255,10 @@ const LyricDissolve = memo(
               <DissolveBlock
                 key={index}
                 clock={clock}
-                lineEnd={lineEnd}
+                start={start}
                 delay={delay}
+                driftX={BLOCK_DRIFT_X[index]}
+                driftY={BLOCK_DRIFT_Y[index]}
                 left={segLeft(index)}
                 width={segWidth(index)}
                 height={boxHeight}
@@ -225,19 +271,20 @@ const LyricDissolve = memo(
               />
             ))}
             {Array.from({ length: PARTICLE_COUNT }, (_, index) => {
-              const seed = (index + 1) * 17
+              const seed = (index + 1) * 37
               const ratio = (seed % PARTICLE_COUNT) / PARTICLE_COUNT
+              const spreadX = ((seed % 11) - 5) * 4
               return (
                 <DissolveParticle
                   key={`p-${index}`}
                   clock={clock}
-                  lineEnd={lineEnd}
-                  startX={box.width * (0.05 + ratio * 0.9)}
-                  startY={boxHeight * (0.15 + ((seed % 5) / 5) * 0.7)}
-                  driftX={((seed % 9) - 4) * 8}
-                  driftY={-24 - (seed % 6) * 7}
-                  delay={(seed % 5) * 0.05}
-                  radius={1.8 + (seed % 3) * 0.8}
+                  start={start}
+                  startX={box.width * (0.03 + ratio * 0.94)}
+                  startY={boxHeight * (0.12 + ((seed % 7) / 7) * 0.76)}
+                  driftX={spreadX}
+                  driftY={-10 - (seed % 9) * 2.4}
+                  delay={(seed % 6) * 0.12}
+                  radius={1 + (seed % 4) * 0.5}
                   color={color}
                 />
               )
