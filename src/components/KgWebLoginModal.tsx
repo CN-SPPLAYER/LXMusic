@@ -293,6 +293,18 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
             onPress={handleLogin}
           />
           <LoginTip>手机号仅用于接收官方验证码，不会保存在本地。</LoginTip>
+          <TouchableOpacity
+            style={styles.qrSwitch}
+            activeOpacity={0.7}
+            onPress={() => {
+              handleClose()
+              global.app_event.emit('showKgQrLogin')
+            }}
+          >
+            <Text size={13} color={theme['c-primary']}>
+              使用扫码登录
+            </Text>
+          </TouchableOpacity>
         </LoginScroll>
 
         {showVerify && verifyHtml ? (
@@ -405,4 +417,5 @@ const styles = StyleSheet.create({
   },
   dialogInput: { fontSize: 15, padding: 0 },
   dialogCancel: { marginTop: 12, alignItems: 'center', paddingVertical: 6 },
+  qrSwitch: { marginTop: 14, alignItems: 'center', paddingVertical: 8 },
 })

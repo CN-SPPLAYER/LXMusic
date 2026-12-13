@@ -26,12 +26,14 @@ import { isDrawerOpen } from '@/utils/drawerOpenState'
 import { setSearchText as setSearchState } from '@/core/search/search'
 import WebLoginManager from '@/components/WebLoginManager.tsx'
 import WyPhoneLoginManager from '@/components/WyPhoneLoginManager.tsx'
+import WyQrLoginManager from '@/components/WyQrLoginManager.tsx'
 import WyRenewalManager from '@/components/WyRenewalManager.tsx'
 import WyLoginChoiceManager from '@/components/WyLoginChoiceManager.tsx'
 import QQLoginChoiceManager from '@/components/QQLoginChoiceManager.tsx'
 import QQPhoneLoginManager from '@/components/QQPhoneLoginManager.tsx'
 import QQWebLoginManager from '@/components/QQWebLoginManager.tsx'
 import KgWebLoginManager from '@/components/KgWebLoginManager.tsx'
+import KgQrLoginManager from '@/components/KgQrLoginManager.tsx'
 import XiaomiWebLoginManager from '@/components/XiaomiWebLoginManager.tsx'
 import ContextSearchManager from '@/components/ContextSearchManager'
 import VideoPlayerManager from '@/components/VideoPlayerManager.tsx'
@@ -97,6 +99,13 @@ export default ({ componentId }: Props) => {
       animation.stop()
     }
   }, [hideBottomPlayer, playerHiddenAnim])
+  /*
+    useMemo is a fix, not an optimisation: a rebuilt array here rebuilds both
+    interpolate nodes on every render, and `playerAnimating` toggles on every page
+    transition. Native then throws `disconnectAnimatedNodeFromView ... does not exist`
+    on each Choreographer batch, which surfaced as a full-screen RedBox that swallowed
+    every tap.
+  */
   const playerTransform = useMemo(
     () => [
       {
@@ -274,12 +283,14 @@ export default ({ componentId }: Props) => {
       <ArtistSelectorManager />
       <WyLoginChoiceManager />
       <WyPhoneLoginManager />
+      <WyQrLoginManager />
       <WyRenewalManager />
       <WebLoginManager />
       <QQLoginChoiceManager />
       <QQPhoneLoginManager />
       <QQWebLoginManager />
       <KgWebLoginManager />
+      <KgQrLoginManager />
       <XiaomiWebLoginManager />
       <VideoPlayerManager />
       <ContextSearchManager />

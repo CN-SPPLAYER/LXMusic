@@ -7,12 +7,22 @@ import type { Buffer as _Buffer } from 'buffer'
 import type { SettingScreenIds } from '@/screens/Home/Views/Setting'
 import type { MvPlaybackRequest } from '@/core/mv'
 
+// interface Process {
+//   env: {
+//     NODE_ENV: 'development' | 'production'
+//   }
+//   versions: {
+//     app: string
+//   }
+// }
 interface GlobalData {
   fontSize: number
   gettingUrlId: string
   isCarMode: boolean
 
   playerError: boolean
+  // event_app: AppType
+  // event_list: ListType
 
   playerStatus: {
     isInitialized: boolean
@@ -45,6 +55,16 @@ interface GlobalData {
 
   homePagerIdle: boolean
 
+  // windowInfo: {
+  //   screenW: number
+  //   screenH: number
+  //   fontScale: number
+  //   pixelRatio: number
+  //   screenPxW: number
+  //   screenPxH: number
+  // }
+
+  // syncKeyInfo: LX.Sync.KeyInfo
 }
 interface Artist {
   id: string | number
@@ -64,9 +84,11 @@ declare global {
     showWyLoginChoice: () => void
     showWebLogin: () => void
     showWyPhoneLogin: () => void
+    showWyQrLogin: () => void
     showTxLoginChoice: () => void
     showTxWebLogin: () => void
     showKgWebLogin: () => void
+    showKgQrLogin: () => void
     showXiaomiWebLogin: () => void
     showVideoPlayer: (request: string | MvPlaybackRequest) => void
   }
@@ -81,4 +103,5 @@ declare global {
       app: string
     }
   }
+  // var process: Process
 }

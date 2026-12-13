@@ -1,8 +1,6 @@
-
-
 'use strict';
 
-    
+
     var QRMath = (function () {
         var EXP_TABLE = new Array(256);
         var LOG_TABLE = new Array(256);
@@ -26,7 +24,7 @@
         };
     })();
 
-    
+
     function QRPolynomial(num, shift) {
         if (num.length === undefined) throw new Error(num.length + '/' + shift);
         var offset = 0;
@@ -59,7 +57,7 @@
         }
     };
 
-    
+
     function QRBitBuffer() {
         this.buffer = [];
         this.length = 0;
@@ -82,8 +80,8 @@
         }
     };
 
-    
-    
+
+
     var RS_BLOCKS = {
         1: { L: { ec: 7, blocks: [[1, 19]] }, M: { ec: 10, blocks: [[1, 16]] } },
         2: { L: { ec: 10, blocks: [[1, 34]] }, M: { ec: 16, blocks: [[1, 28]] } },
@@ -97,23 +95,23 @@
         10: { L: { ec: 18, blocks: [[2, 68], [2, 69]] }, M: { ec: 26, blocks: [[4, 43], [1, 44]] } }
     };
 
-    
+
     var CAPACITY = {
         L: [17, 32, 53, 78, 106, 134, 154, 192, 230, 271],
         M: [14, 26, 42, 62, 84, 106, 122, 152, 180, 213]
     };
 
-    
+
     var PATTERN_POSITION_TABLE = [
         [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34],
         [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]
     ];
 
-    var G15 = 0x537;          
-    var G15_MASK = 0x5412;    
-    var G18 = 0x1F25;         
+    var G15 = 0x537;
+    var G15_MASK = 0x5412;
+    var G18 = 0x1F25;
 
-    
+
     var ECL_BITS = { L: 1, M: 0 };
 
     function getBCHDigit(data) {
@@ -172,10 +170,10 @@
         throw new Error('bad maskPattern:' + maskPattern);
     }
 
-    
+
     function QRCodeModel(typeNumber, eclBits) {
         this.typeNumber = typeNumber;
-        this.errorCorrectLevel = eclBits; 
+        this.errorCorrectLevel = eclBits;
         this.modules = null;
         this.moduleCount = 0;
         this.dataCache = null;
@@ -332,8 +330,8 @@
             var buffer = new QRBitBuffer();
             var dataText = this.dataList.join('');
 
-            
-            buffer.put(0x4, 4); 
+
+            buffer.put(0x4, 4);
             buffer.put(dataText.length, this.typeNumber < 10 ? 8 : 16);
             for (var i = 0; i < dataText.length; i++) {
                 var code = dataText.charCodeAt(i);
@@ -414,7 +412,7 @@
         getLostPoint: function () {
             var moduleCount = this.moduleCount;
             var lostPoint = 0;
-            
+
             for (var row = 0; row < moduleCount; row++) {
                 for (var col = 0; col < moduleCount; col++) {
                     var sameCount = 0;
@@ -430,7 +428,7 @@
                     if (sameCount > 5) lostPoint += (3 + sameCount - 5);
                 }
             }
-            
+
             for (var row = 0; row < moduleCount - 1; row++) {
                 for (var col = 0; col < moduleCount - 1; col++) {
                     var count = 0;
@@ -441,7 +439,7 @@
                     if (count === 0 || count === 4) lostPoint += 3;
                 }
             }
-            
+
             for (var row = 0; row < moduleCount; row++) {
                 for (var col = 0; col < moduleCount - 6; col++) {
                     if (this.modules[row][col]
@@ -468,7 +466,7 @@
                     }
                 }
             }
-            
+
             var darkCount = 0;
             for (var col = 0; col < moduleCount; col++) {
                 for (var row = 0; row < moduleCount; row++) {
@@ -489,7 +487,7 @@
         throw new Error('内容过长（>213字节），请缩短');
     }
 
-    
+
     function make(text, ecl) {
         ecl = ecl || 'M';
         if (ECL_BITS[ecl] === undefined) ecl = 'M';
@@ -500,8 +498,9 @@
         return model.modules;
     }
 
-    
+
     function qrcode(text, ecl) {
         return make(text, ecl);
     }
 
+export const createQRCodeMatrix = qrcode

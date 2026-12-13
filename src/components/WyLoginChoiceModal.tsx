@@ -12,7 +12,7 @@ export default forwardRef<WyLoginChoiceModalType, object>((_, ref) => {
   const modalRef = useRef<ModalType>(null)
   const theme = useTheme()
   useImperativeHandle(ref, () => ({ show: () => modalRef.current?.setVisible(true) }), [])
-  const choose = (event: 'showWyPhoneLogin' | 'showWebLogin') => {
+  const choose = (event: 'showWyPhoneLogin' | 'showWyQrLogin' | 'showWebLogin') => {
     modalRef.current?.setVisible(false)
     global.app_event.emit(event)
   }
@@ -36,6 +36,12 @@ export default forwardRef<WyLoginChoiceModalType, object>((_, ref) => {
           onPress={() => choose('showWyPhoneLogin')}
         >
           <Text>手机号登录</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.button, { borderColor: theme['c-border-background'] }]}
+          onPress={() => choose('showWyQrLogin')}
+        >
+          <Text>扫码登录</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.button, { borderColor: theme['c-border-background'] }]}
