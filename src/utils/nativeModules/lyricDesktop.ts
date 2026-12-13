@@ -27,6 +27,7 @@ export const showDesktopLyricView = async ({
   isWordByWord,
   wordUnplayColor,
   wordPlayedColor,
+  fontPath,
 }: {
   isShowToggleAnima: boolean
   isSingleLine: boolean
@@ -45,6 +46,7 @@ export const showDesktopLyricView = async ({
   isWordByWord: boolean
   wordUnplayColor: string
   wordPlayedColor: string
+  fontPath: string
 }): Promise<void> => {
   const params: Record<string, any> = {
     isSingleLine,
@@ -64,6 +66,7 @@ export const showDesktopLyricView = async ({
     isWordByWord,
     wordUnplayColor,
     wordPlayedColor,
+    fontPath,
   }
   return LyricModule.showDesktopLyric(params)
 }

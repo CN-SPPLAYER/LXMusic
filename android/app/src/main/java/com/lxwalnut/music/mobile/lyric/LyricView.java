@@ -263,6 +263,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     isWordByWord = options.getBoolean("isWordByWord", isWordByWord);
     wordUnplayColor = options.getString("wordUnplayColor", wordUnplayColor);
     wordPlayedColor = options.getString("wordPlayedColor", wordPlayedColor);
+    typefacePath = options.getString("fontPath", typefacePath);
     prevViewPercentageX = (float) options.getDouble("lyricViewX", 0f) / 100f;
     prevViewPercentageY = (float) options.getDouble("lyricViewY", 0f) / 100f;
     textX = options.getString("textX", textX);

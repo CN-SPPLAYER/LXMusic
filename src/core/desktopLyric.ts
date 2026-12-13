@@ -113,6 +113,13 @@ const applyDesktopLyricFont = async () => {
   await applyLyricFont()
 }
 
+const resolveDesktopFontPath = (): string => {
+  const { resolveLyricFontPath } = require('@/core/lyricFont') as typeof import('@/core/lyricFont')
+  return (
+    resolveLyricFontPath(settingState.setting['player.lyricFont']) || 'asset://fonts/Chinese.ttf'
+  )
+}
+
 export const showDesktopLyric = async () => {
   const setting = settingState.setting
 
@@ -150,6 +157,7 @@ export const showDesktopLyric = async () => {
     isWordByWord: setting['desktopLyric.isWordByWord'],
     wordUnplayColor: resolveWordUnplayColor(setting['desktopLyric.style.wordUnplayColor']),
     wordPlayedColor: resolveWordPlayedColor(setting['desktopLyric.style.lyricPlayedColor']),
+    fontPath: resolveDesktopFontPath(),
   })
   let lrc = playerState.musicInfo.lrc ?? ''
   let tlrc = playerState.musicInfo.tlrc ?? ''
