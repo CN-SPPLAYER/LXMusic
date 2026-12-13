@@ -31,6 +31,7 @@ import LyricWord from '../components/LyricWord'
 import { buildSyncedWords } from '../components/syncedWordLyric'
 import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
 import usePageScale from './usePageScale'
+import { useLyricFontFamily } from '@/core/lyricFont'
 
 type FlatListType = FlatListProps<Line>
 
@@ -63,6 +64,7 @@ const LrcLine = memo(
     const isPlayed = lineNum < activeLine
     const size = lrcFontSize / 10
     const lineHeight = setSpText(size) * 1.3
+    const lyricFontFamily = useLyricFontFamily()
 
     const colors = useMemo(() => {
       if (lyricColors) {
@@ -137,6 +139,7 @@ const LrcLine = memo(
                 lineHeight,
                 fontWeight: playedWeight,
                 includeFontPadding: false,
+                fontFamily: lyricFontFamily,
               }}
               textBreakStrategy="simple"
               color={colors[0]}
@@ -175,6 +178,7 @@ const LrcLine = memo(
                   lineHeight: lineHeight * 0.8,
                   fontWeight: activeOnlyWeight,
                   includeFontPadding: false,
+                  fontFamily: lyricFontFamily,
                 }}
                 textBreakStrategy="simple"
                 color={colors[1]}

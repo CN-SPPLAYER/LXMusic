@@ -119,6 +119,12 @@ public class LyricModule extends ReactContextBaseJavaModule {
   }
 
   @ReactMethod
+  public void setTypeface(String path, Promise promise) {
+    if (lyric != null) lyric.setTypeface(path);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
   public void toggleLock(boolean isLock, Promise promise) {
     if (lyric != null) {
       if (isLock) {

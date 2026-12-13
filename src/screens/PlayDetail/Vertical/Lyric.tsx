@@ -48,6 +48,7 @@ import LiquidGlass, {
 } from '@/components/player/PlayerBar/LiquidGlass'
 import usePlayerInk from '../usePlayerInk'
 import { parseColor, toCssRgba } from '@/utils/color'
+import { useLyricFontFamily } from '@/core/lyricFont'
 
 type FlatListType = FlatListProps<Line>
 
@@ -90,6 +91,7 @@ const LrcLine = memo(
   }: LineProps) => {
     const isActive = activeLine == lineNum
     const displaySize = fontSize
+    const lyricFontFamily = useLyricFontFamily()
     const activeScale = useSharedValue(isActive ? 1.06 : 1)
     useEffect(() => {
       activeScale.value = withTiming(isActive ? 1.06 : 1, {
@@ -183,6 +185,7 @@ const LrcLine = memo(
               lineHeight,
               fontWeight: lineFontWeight,
               includeFontPadding: false,
+              fontFamily: lyricFontFamily,
             }}
             textBreakStrategy="simple"
             color={colors[0]}
@@ -220,6 +223,7 @@ const LrcLine = memo(
                 lineHeight: lineHeight * 0.75,
                 fontWeight: lineFontWeight,
                 includeFontPadding: false,
+                fontFamily: lyricFontFamily,
               }}
               textBreakStrategy="simple"
               color={colors[1]}

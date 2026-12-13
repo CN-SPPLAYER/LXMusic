@@ -3,6 +3,7 @@ import { View, type LayoutChangeEvent, type TextStyle } from 'react-native'
 import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue } from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
+import { useLyricFontFamily } from '@/core/lyricFont'
 
 interface KaraokeLineProps {
   text: string
@@ -29,6 +30,7 @@ const KaraokeLine = memo(
     playedColor,
   }: KaraokeLineProps) => {
     const position = getCurrentPositionMsShared()
+    const fontFamily = useLyricFontFamily()
     const [boxWidth, setBoxWidth] = useState(0)
     const [bounds, setBounds] = useState<number[] | null>(null)
     const widthsRef = useRef<number[]>([])
@@ -40,7 +42,7 @@ const KaraokeLine = memo(
       return codePoints.length === chars.length ? codePoints : text.split('')
     }, [text, chars.length])
 
-    const measureKey = `${text}|${size}|${fontWeight}`
+    const measureKey = `${text}|${size}|${fontWeight}|${fontFamily ?? ''}`
 
     useEffect(() => {
       widthsRef.current = []
@@ -126,6 +128,7 @@ const KaraokeLine = memo(
       minHeight: lineHeight,
       textAlignVertical: 'top',
       includeFontPadding: false,
+      fontFamily,
     }
     const align =
       textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'

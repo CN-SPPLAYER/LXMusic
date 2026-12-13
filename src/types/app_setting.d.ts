@@ -216,6 +216,12 @@ declare global {
 
       'player.isLyricBold': boolean
 
+      'player.lyricDissolveEffect': boolean
+
+      'player.lyricFont': string
+
+      'player.lyricFontName': string
+
       'player.isShowNotificationImage': boolean
 
       'player.isS2t': boolean

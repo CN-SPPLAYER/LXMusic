@@ -5,6 +5,7 @@ import {
   setLyric,
   play,
   syncTime,
+  setTypeface,
   pause,
   setPlaybackRate,
   toggleTranslation,
@@ -107,6 +108,11 @@ export const resolveWordUnplayColor = (value: unknown): string =>
 export const resolveWordPlayedColor = (value: unknown): string =>
   resolveTextColor(value)
 
+const applyDesktopLyricFont = async () => {
+  const { applyLyricFont } = require('@/core/lyricFont') as typeof import('@/core/lyricFont')
+  await applyLyricFont()
+}
+
 export const showDesktopLyric = async () => {
   const setting = settingState.setting
 
@@ -155,6 +161,7 @@ export const showDesktopLyric = async () => {
     lxlrc = tranditionalize(lxlrc)
   }
   await setLyric(lrc, tlrc, rlrc, lxlrc)
+  await applyDesktopLyricFont()
   if (playerState.isPlay && !global.lx.gettingUrlId) {
     void getPosition().then((position) => {
       void play(position * 1000)
@@ -168,6 +175,7 @@ export const hideDesktopLyric = async () => {
 
 export const playDesktopLyric = play
 export const syncDesktopLyricTime = syncTime
+export const setDesktopLyricTypeface = setTypeface
 export const pauseDesktopLyric = pause
 export const setDesktopLyric = setLyric
 export const setDesktopLyricPlaybackRate = setPlaybackRate

@@ -80,6 +80,10 @@ export const syncTime = async (time: number): Promise<void> => {
   return LyricModule.syncTime(time)
 }
 
+export const setTypeface = async (path: string): Promise<void> => {
+  return LyricModule.setTypeface(path || '')
+}
+
 export const pause = async (): Promise<void> => {
   return LyricModule.pause()
 }

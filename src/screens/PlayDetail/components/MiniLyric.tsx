@@ -20,9 +20,10 @@ import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import LyricWord from './LyricWord'
 import { buildSyncedWords } from './syncedWordLyric'
 import useLyricColors from '@/utils/hooks/useLyricColors'
+import { useLyricFontFamily } from '@/core/lyricFont'
 
 const CONTAINER_PADDING_VERTICAL = 10
-const MAX_PREVIEW_LINES = 12
+const MAX_PREVIEW_LINES = 2
 
 const SLIDE_OUT = scaleSizeW(12)
 const SLIDE_IN = scaleSizeW(16)
@@ -61,6 +62,7 @@ const MiniLyric = ({
   const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
   const textAlign = usePlayDetailProfileValue('playDetail.style.miniLyricAlign')
   const miniLyricFontSize = usePlayDetailProfileValue('playDetail.style.miniLyricFontSize')
+  const lyricFontFamily = useLyricFontFamily()
 
   const fontSize = miniLyricFontSize / 10
   const rowLineHeight = Math.ceil(setSpText(fontSize) * 1.45)
@@ -128,8 +130,7 @@ const MiniLyric = ({
 
   const rows: MiniRow[] | null = useMemo(() => {
     if (!availableHeight || availableHeight <= 0) return null
-    const usable = availableHeight - CONTAINER_PADDING_VERTICAL * 2
-    const maxRows = Math.max(1, Math.floor(usable / rowLineHeight))
+    const maxRows = 2
     const out: MiniRow[] = []
     let usedRows = 0
     for (let i = displayIndex < 0 ? 0 : displayIndex; i < lyricLines.length; i++) {
@@ -240,7 +241,12 @@ const MiniLyric = ({
           numberOfLines={1}
           size={fontSize}
           color={opts.dim ? placeholderColor : unplayedColor}
-          style={{ textAlign, lineHeight: rowLineHeight, includeFontPadding: false }}
+          style={{
+            textAlign,
+            lineHeight: rowLineHeight,
+            includeFontPadding: false,
+            fontFamily: lyricFontFamily,
+          }}
         >
           {line.text}
         </Text>
@@ -254,6 +260,7 @@ const MiniLyric = ({
               lineHeight: rowLineHeight,
               opacity: 0.8,
               includeFontPadding: false,
+              fontFamily: lyricFontFamily,
             }}
           >
             {trans}
@@ -290,7 +297,11 @@ const MiniLyric = ({
           </Animated.View>
         </View>
       ) : (
-        <Text size={fontSize} color={placeholderColor} style={{ textAlign }}>
+        <Text
+          size={fontSize}
+          color={placeholderColor}
+          style={{ textAlign, fontFamily: lyricFontFamily }}
+        >
           ...
         </Text>
       )}

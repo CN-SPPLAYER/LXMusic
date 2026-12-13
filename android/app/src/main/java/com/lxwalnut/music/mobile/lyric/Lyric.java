@@ -328,4 +328,8 @@ public class Lyric extends LyricPlayer {
     if (lyricView == null) return;
     lyricView.setLyricTextPosition(positionX, positionY);
   }
+
+  public void setTypeface(String path) {
+    if (lyricView != null) lyricView.setTypeface(path);
+  }
 }

@@ -25,6 +25,7 @@ import * as networkLyric from '@/core/networkLyric'
 import { searchLog, playerLog } from '@/utils/log'
 import { fixCorruptedSourceFields } from '@/config/migrate'
 import { initPlatformAccounts } from '@/core/platformAccount'
+import { applyLyricFont } from '@/core/lyricFont'
 
 let isFirstPush = true
 const handlePushedHomeScreen = async () => {
@@ -119,6 +120,7 @@ export default async () => {
   bootLog('Fix corrupted source fields done.')
   await initCommonState(setting)
   bootLog('Common State inited.')
+  void applyLyricFont()
 
   const playlistService = require('@/core/xiaomusic/xiaomiPlaylistService')
   try {

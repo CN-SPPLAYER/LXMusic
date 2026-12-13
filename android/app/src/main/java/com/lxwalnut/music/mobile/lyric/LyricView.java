@@ -5,6 +5,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Point;
+import android.graphics.Typeface;
 import android.hardware.SensorManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -80,6 +81,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
   private String currentMainText = "";
   private ArrayList<String> currentExtendedLyrics = new ArrayList<>();
   private ArrayList<WordInfo> currentWords = null;
+  private String typefacePath = "";
   private int currentLineTime = 0;
   private int currentOwnLineCount = 0;
   private int currentBlockEnd = 0;
@@ -361,6 +363,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     textView.setShadowColor(parseColor(shadowColor));
     textView.setAlpha(alpha);
     textView.setTextSize(textSize);
+    textView.setTypeface(loadTypeface());
 
     textView.setOnTouchListener(this);
 
@@ -663,6 +666,22 @@ public class LyricView extends Activity implements View.OnTouchListener {
     }
     textView.setGravity(textPositionX | textPositionY);
     windowManager.updateViewLayout(textView, layoutParams);
+  }
+
+  public void setTypeface(String path) {
+    typefacePath = path == null ? "" : path;
+    if (textView == null || windowManager == null) return;
+    textView.setTypeface(loadTypeface());
+    windowManager.updateViewLayout(textView, layoutParams);
+  }
+
+  private Typeface loadTypeface() {
+    if (typefacePath.length() == 0) return null;
+    try {
+      return Typeface.createFromFile(typefacePath);
+    } catch (Exception e) {
+      return null;
+    }
   }
 
   public void setAlpha(float alpha) {

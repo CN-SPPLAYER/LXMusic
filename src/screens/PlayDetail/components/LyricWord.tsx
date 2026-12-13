@@ -12,8 +12,12 @@ import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanima
 import Text from '@/components/common/Text'
 import { lyricAnimDriver } from './LyricAnimDriver'
 import KaraokeLine from './KaraokeLyric'
+import SkiaLyricLine from './SkiaLyricLine'
 import { type Word } from '@/plugins/lyric'
 import { useSettingValue } from '@/store/setting/hook'
+import { useLyricFontFamily, useLyricFontPath } from '@/core/lyricFont'
+import { useTheme } from '@/store/theme/hook'
+import { resolveLocalFontPath } from '@/core/theme/font'
 import { useIsPlay } from '@/store/player/hook'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
@@ -62,6 +66,7 @@ const LineWord = memo(
     const entryIdRef = useRef(`${lineTime}-${Math.random().toString(36).slice(2, 8)}`)
     const [textWidth, setTextWidth] = useState(0)
     const debugOverlay = !!useSettingValue('player.debugLyricOverlay')
+    const fontFamily = useLyricFontFamily()
 
     const containerAlign =
       textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
@@ -98,6 +103,7 @@ const LineWord = memo(
       minHeight: lineHeight,
       textAlignVertical: 'top',
       includeFontPadding: false,
+      fontFamily,
     }
 
     const clipWidth = textWidth > 0 ? textWidth : 99999
@@ -228,6 +234,12 @@ const MeasuredLyricWord = ({
   const measureTextRef = useRef('')
   const usedPlayedColor = isActive ? playedColor : unplayedColor
   const isPlay = useIsPlay()
+  const dissolveEffect = !!useSettingValue('player.lyricDissolveEffect')
+  const lyricFontPath = useLyricFontPath()
+  const fontFamily = useLyricFontFamily()
+  const theme = useTheme()
+  const skiaFontPath =
+    lyricFontPath || (theme['font-family'] ? resolveLocalFontPath(theme['font-family']) : '')
 
   const handleWrapLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
     const w = nativeEvent.layout.width
@@ -424,6 +436,7 @@ const MeasuredLyricWord = ({
     fontWeight: fontWeight as TextStyle['fontWeight'],
     lineHeight,
     includeFontPadding: false,
+    fontFamily,
   }
 
   const scrollJustify: 'flex-start' | 'center' | 'flex-end' =
@@ -440,6 +453,22 @@ const MeasuredLyricWord = ({
   const renderScrollLine = () => {
     const skia = skiaLines?.[0]
     if (isActive && skia && skia.chars.length === text.length && skia.lineEnd > 0) {
+      if (dissolveEffect) {
+        return (
+          <SkiaLyricLine
+            text={text}
+            chars={skia.chars}
+            lineEnd={skia.lineEnd}
+            unplayedColor={unplayedColor}
+            playedColor={usedPlayedColor}
+            size={size}
+            lineHeight={lineHeight ?? size * 1.3}
+            textAlign={textAlign}
+            fontPath={skiaFontPath}
+            fontFamily={fontFamily}
+          />
+        )
+      }
       return (
         <KaraokeLine
           text={text}
@@ -493,6 +522,23 @@ const MeasuredLyricWord = ({
   const renderLine = (line: TextLine, i: number) => {
     const skia = skiaLines?.[i]
     if (isActive && skia && skia.chars.length === line.text.length && skia.lineEnd > 0) {
+      if (dissolveEffect) {
+        return (
+          <SkiaLyricLine
+            key={i}
+            text={line.text}
+            chars={skia.chars}
+            lineEnd={skia.lineEnd}
+            unplayedColor={unplayedColor}
+            playedColor={usedPlayedColor}
+            size={size}
+            lineHeight={lineHeight ?? size * 1.3}
+            textAlign={textAlign}
+            fontPath={skiaFontPath}
+            fontFamily={fontFamily}
+          />
+        )
+      }
       return (
         <KaraokeLine
           key={i}
