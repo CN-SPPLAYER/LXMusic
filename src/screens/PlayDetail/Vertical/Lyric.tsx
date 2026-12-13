@@ -464,7 +464,7 @@ export default ({ active = true }: { active?: boolean }) => {
     []
   )
 
-  const handleScrollToActive = (index = lineRef.current.line, animated: boolean = true) => {
+  const handleScrollToActive = (index = lineRef.current.line, animated: boolean = false) => {
     if (index < 0) return
     if (!flatListRef.current) return
     try {
@@ -502,7 +502,7 @@ export default ({ active = true }: { active?: boolean }) => {
       scrollTimoutRef.current = null
       isPauseScrollRef.current = false
       if (!playerState.isPlay) return
-      handleScrollToActive()
+      handleScrollToActive(undefined, true)
     }, 3000)
   }
 
@@ -580,7 +580,7 @@ export default ({ active = true }: { active?: boolean }) => {
       }, 600)
       return
     }
-    handleScrollToActive(line, true)
+    handleScrollToActive(line, isSequential)
   }, [line])
 
   useEffect(() => {

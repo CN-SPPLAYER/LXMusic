@@ -310,11 +310,11 @@ export default () => {
     []
   )
 
-  const handleScrollToActive = (index = lineRef.current.line) => {
+  const handleScrollToActive = (index = lineRef.current.line, animated: boolean = false) => {
     if (index < 0) return
     if (!flatListRef.current) return
     try {
-      flatListRef.current.scrollToIndex({ index, animated: true, viewPosition: 0.42 })
+      flatListRef.current.scrollToIndex({ index, animated, viewPosition: 0.42 })
     } catch {}
   }
 
@@ -353,7 +353,7 @@ export default () => {
       scrollTimoutRef.current = null
       isPauseScrollRef.current = false
       if (!playerState.isPlay) return
-      handleScrollToActive()
+      handleScrollToActive(undefined, true)
     }, 3000)
   }
 
@@ -416,11 +416,11 @@ export default () => {
       lyricDelayScrollTimer.current = setTimeout(() => {
         lyricDelayScrollTimer.current = null
         if (isPauseScrollRef.current) return
-        handleScrollToActive(line)
+        handleScrollToActive(line, true)
       }, 600)
       return
     }
-    handleScrollToActive()
+    handleScrollToActive(line, isSequential)
   }, [line])
 
   useEffect(() => {

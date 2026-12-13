@@ -15,6 +15,7 @@ interface KaraokeLineProps {
   textAlign?: 'left' | 'center' | 'right'
   unplayedColor: string
   playedColor: string
+  rnWidth?: number
 }
 
 const KaraokeLine = memo(
@@ -28,10 +29,11 @@ const KaraokeLine = memo(
     textAlign,
     unplayedColor,
     playedColor,
+    rnWidth = 0,
   }: KaraokeLineProps) => {
     const position = getCurrentPositionMsShared()
     const fontFamily = useLyricFontFamily()
-    const [boxWidth, setBoxWidth] = useState(0)
+    const [naturalWidth, setNaturalWidth] = useState(0)
     const [bounds, setBounds] = useState<number[] | null>(null)
     const widthsRef = useRef<number[]>([])
     const boundsKeyRef = useRef('')
@@ -48,14 +50,25 @@ const KaraokeLine = memo(
       widthsRef.current = []
       boundsKeyRef.current = ''
       setBounds(null)
+      setNaturalWidth(0)
       edges.value = []
     }, [measureKey, edges])
 
     const handleLayout = useCallback((event: LayoutChangeEvent) => {
       const next = event.nativeEvent.layout.width
       if (next <= 0) return
-      setBoxWidth((prev) => (Math.abs(prev - next) > 0.5 ? next : prev))
+      setNaturalWidth((prev) => {
+        if (prev > 0 && Math.abs(next - (Math.ceil(prev) + 1)) < 1.5) return prev
+        return Math.abs(prev - next) > 0.5 ? next : prev
+      })
     }, [])
+
+    const textWidth =
+      rnWidth > 0
+        ? Math.ceil(rnWidth) + 1
+        : naturalWidth > 0
+          ? Math.ceil(naturalWidth) + 1
+          : 0
 
     const handleGlyphLayout = useCallback(
       (index: number, event: LayoutChangeEvent) => {
@@ -85,15 +98,15 @@ const KaraokeLine = memo(
     )
 
     useEffect(() => {
-      if (!bounds || boxWidth <= 0) return
-      const scale = boxWidth / Math.max(1, bounds[bounds.length - 1])
+      if (!bounds || textWidth <= 0) return
+      const scale = textWidth / Math.max(1, bounds[bounds.length - 1])
       edges.value = bounds.map((value) => value * scale)
-    }, [bounds, boxWidth, edges])
+    }, [bounds, textWidth, edges])
 
     const clip = useDerivedValue(() => {
       const now = position.value
       const total = chars.length
-      const width = boxWidth
+      const width = textWidth
       if (width <= 0 || total <= 0) return 0
       if (now >= lineEnd) return width
       if (now <= chars[0]) return 0
@@ -117,19 +130,11 @@ const KaraokeLine = memo(
       const to = exact ? measured[index + 1] : ((index + 1) / total) * width
       if (end <= start) return to
       return from + ((now - start) / (end - start)) * (to - from)
-    }, [chars, lineEnd, boxWidth])
+    }, [chars, lineEnd, textWidth])
 
     const playedClipStyle = useAnimatedStyle(() => {
-      const c = Math.round(clip.value)
+      const c = clip.value
       return { width: c > 0 ? c : 0 }
-    })
-    const tailLeftStyle = useAnimatedStyle(() => {
-      const c = Math.round(clip.value)
-      return { left: c > 0 ? c : 0 }
-    })
-    const tailShiftStyle = useAnimatedStyle(() => {
-      const c = Math.round(clip.value)
-      return { transform: [{ translateX: -(c > 0 ? c : 0) }] }
     })
 
     const textStyle: TextStyle = {
@@ -145,58 +150,35 @@ const KaraokeLine = memo(
       textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
 
     return (
-      <View
-        onLayout={handleLayout}
-        style={{
-          position: 'relative',
-          alignSelf: align,
-          overflow: 'hidden',
-        }}
-      >
+      <View onLayout={handleLayout} style={{ position: 'relative', alignSelf: align }}>
         <Text
           size={size}
           color={unplayedColor}
-          style={[textStyle, boxWidth > 0 ? { opacity: 0 } : null]}
+          style={[textStyle, textWidth > 0 ? { width: textWidth } : null]}
           numberOfLines={1}
           ellipsizeMode="clip"
           textBreakStrategy="simple"
         >
           {text}
         </Text>
-        <View
-          pointerEvents="none"
-          style={{ position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden' }}
-        >
-          <Animated.View style={[{ width: boxWidth > 0 ? boxWidth : undefined }, playedClipStyle]}>
+        {textWidth > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              { position: 'absolute', left: 0, top: 0, overflow: 'hidden' },
+              playedClipStyle,
+            ]}
+          >
             <Text
               size={size}
               color={playedColor}
-              style={[textStyle, { width: boxWidth > 0 ? boxWidth : undefined }]}
+              style={[textStyle, { width: textWidth }]}
               numberOfLines={1}
               ellipsizeMode="clip"
               textBreakStrategy="simple"
             >
               {text}
             </Text>
-          </Animated.View>
-        </View>
-        {boxWidth > 0 ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[{ position: 'absolute', top: 0, bottom: 0, right: 0, overflow: 'hidden' }, tailLeftStyle]}
-          >
-            <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: boxWidth }, tailShiftStyle]}>
-              <Text
-                size={size}
-                color={unplayedColor}
-                style={[textStyle, { width: boxWidth }]}
-                numberOfLines={1}
-                ellipsizeMode="clip"
-                textBreakStrategy="simple"
-              >
-                {text}
-              </Text>
-            </Animated.View>
           </Animated.View>
         ) : null}
         <View

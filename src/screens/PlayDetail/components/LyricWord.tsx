@@ -231,6 +231,7 @@ const MeasuredLyricWord = ({
   const [textLines, setTextLines] = useState<TextLine[]>([])
   const [measured, setMeasured] = useState(false)
   const [textWidth, setTextWidth] = useState(0)
+  const [singleLineWidth, setSingleLineWidth] = useState(0)
   const scrollX = useSharedValue(0)
   const scrollStyle = useAnimatedStyle(() => ({ transform: [{ translateX: scrollX.value }] }))
   const measureTextRef = useRef('')
@@ -254,6 +255,23 @@ const MeasuredLyricWord = ({
     if (w <= 0) return
     setBoxWidth((prev) => (Math.abs(prev - w) > WIDTH_EPSILON ? w : prev))
   }, [])
+
+  const singleLineKey = `${text}|${size}|${fontWeight}|${fontFamily ?? ''}`
+  useEffect(() => {
+    setSingleLineWidth(0)
+  }, [singleLineKey])
+
+  const handleSingleLineTextLayout = useCallback(
+    (e: NativeSyntheticEvent<TextLayoutEventData>) => {
+      const w = e.nativeEvent.lines[0]?.width ?? 0
+      if (w <= 0) return
+      setSingleLineWidth((prev) => {
+        if (prev > 0 && Math.abs(w - (Math.ceil(prev) + 1)) < 1.5) return prev
+        return Math.abs(prev - w) > 0.5 ? w : prev
+      })
+    },
+    []
+  )
 
   useLayoutEffect(() => {
     if (scrollWhenOverflow || numberOfLines === 1) {
@@ -472,6 +490,7 @@ const MeasuredLyricWord = ({
           textAlign={textAlign}
           fontWeight={fontWeight}
           lineHeight={lineHeight}
+          rnWidth={singleLineWidth > 0 ? singleLineWidth : textWidth}
         />
       )
       if (dissolveEffect) {
@@ -542,6 +561,21 @@ const MeasuredLyricWord = ({
   if (numberOfLines === 1 && !scrollWhenOverflow) {
     return (
       <View onLayout={handleWrapLayout}>
+        <View
+          pointerEvents="none"
+          style={{ position: 'absolute', left: 0, top: 0, opacity: 0, width: 99999 }}
+        >
+          <Text
+            key={singleLineKey}
+            size={size}
+            style={sharedStyle}
+            textBreakStrategy="simple"
+            numberOfLines={1}
+            onTextLayout={handleSingleLineTextLayout}
+          >
+            {text}
+          </Text>
+        </View>
         {withDissolve(
           renderScrollLine(),
           text,
@@ -571,6 +605,7 @@ const MeasuredLyricWord = ({
           textAlign={textAlign}
           fontWeight={fontWeight}
           lineHeight={lineHeight}
+          rnWidth={line.width}
         />,
         line.text,
         endMs,
