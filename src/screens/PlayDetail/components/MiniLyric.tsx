@@ -316,7 +316,7 @@ const styles = createStyle({
     paddingVertical: CONTAINER_PADDING_VERTICAL,
     paddingLeft: 20,
     paddingRight: 20,
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   stage: {
     position: 'relative',

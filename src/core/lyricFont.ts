@@ -22,7 +22,7 @@ export const resolveLyricFontPath = (value: string | undefined): string => {
 
 export const useLyricFontFamily = () => {
   const value = useSettingValue('player.lyricFont')
-  return value ? LYRIC_FONT_FAMILY : undefined
+  return value ? LYRIC_FONT_FAMILY : 'Chinese'
 }
 
 export const useLyricFontPath = () => {
@@ -33,7 +33,7 @@ export const useLyricFontPath = () => {
 export const applyLyricFont = async (): Promise<void> => {
   const path = resolveLyricFontPath(settingState.setting['player.lyricFont'])
   if (!path || !(await existsFile(path))) {
-    await setDesktopLyricTypeface('')
+    await setDesktopLyricTypeface('asset://fonts/Chinese.ttf')
     return
   }
   try {

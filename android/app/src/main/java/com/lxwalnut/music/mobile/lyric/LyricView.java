@@ -678,6 +678,9 @@ public class LyricView extends Activity implements View.OnTouchListener {
   private Typeface loadTypeface() {
     if (typefacePath.length() == 0) return null;
     try {
+      if (typefacePath.startsWith("asset://")) {
+        return Typeface.createFromAsset(reactContext.getAssets(), typefacePath.substring(8));
+      }
       return Typeface.createFromFile(typefacePath);
     } catch (Exception e) {
       return null;

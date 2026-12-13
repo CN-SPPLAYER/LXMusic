@@ -23,7 +23,7 @@ export default function useLyricColors(): LyricColors | null {
         inactive: 'rgba(255,255,255,0.7)',
         activeTranslation: 'rgba(255,255,255,0.8)',
         inactiveTranslation: 'rgba(255,255,255,0.6)',
-        wordUnplayed: customUnplay || '#ffffff',
+        wordUnplayed: customUnplay || 'rgba(255,255,255,0.45)',
       }
     }
     const rgb = parseColor(ink)

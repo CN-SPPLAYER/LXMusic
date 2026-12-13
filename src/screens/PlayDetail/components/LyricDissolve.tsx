@@ -80,7 +80,6 @@ const DissolveBlock = memo(
     return (
       <Animated.View
         pointerEvents="none"
-        renderToHardwareTextureAndroid
         style={[{ position: 'absolute', left, top: 0, width, height, overflow: 'hidden' }, opacity]}
       >
         <View style={{ width: fullWidth, transform: [{ translateX: -shift }] }}>
