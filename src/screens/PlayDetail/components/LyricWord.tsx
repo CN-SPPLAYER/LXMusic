@@ -36,6 +36,7 @@ interface LyricWordProps {
   scrollWhenOverflow?: boolean
   rowLabel?: string
   style?: StyleProp<ViewStyle>
+  allowDissolve?: boolean
 }
 
 interface LineWordProps extends LyricWordProps {
@@ -222,6 +223,7 @@ const MeasuredLyricWord = ({
   total,
   scrollWhenOverflow = false,
   style,
+  allowDissolve = false,
 }: LyricWordProps) => {
   const [boxWidth, setBoxWidth] = useState(0)
   const [textLines, setTextLines] = useState<TextLine[]>([])
@@ -516,7 +518,7 @@ const MeasuredLyricWord = ({
     skiaEnd && skiaEnd > lineTime + 300 ? skiaEnd : fallback
 
   const withDissolve = (node: ReactNode, text: string, endMs: number, key: string) => {
-    if (!dissolveEffect || endMs <= 0) return node
+    if (!allowDissolve || !dissolveEffect || endMs <= 0) return node
     if (!isActive && !postActive) return node
     return (
       <LyricDissolve

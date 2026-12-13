@@ -214,6 +214,7 @@ const MiniLyric = ({
             numberOfLines={1}
             lineHeight={rowLineHeight}
             rowLabel={`${labelPrefix}当前行`}
+            allowDissolve={true}
           />
           {trans ? (
             <LyricWord
@@ -230,6 +231,7 @@ const MiniLyric = ({
               numberOfLines={1}
               lineHeight={rowLineHeight}
               rowLabel={`${labelPrefix}翻译行`}
+              allowDissolve={true}
             />
           ) : null}
         </Fragment>

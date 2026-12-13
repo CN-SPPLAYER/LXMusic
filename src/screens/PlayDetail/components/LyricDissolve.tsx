@@ -187,12 +187,23 @@ const LyricDissolve = memo(
     const boxHeight = box.height || lineHeight
 
     return (
-      <View onLayout={handleLayout} style={{ minHeight: lineHeight }}>
+      <View
+        onLayout={handleLayout}
+        pointerEvents="none"
+        style={{ minHeight: lineHeight, width: '100%', overflow: 'visible' }}
+      >
         {!dissolving || box.width <= 0 ? children : null}
         {dissolving && box.width > 0 ? (
           <View
             pointerEvents="none"
-            style={{ position: 'absolute', left: 0, top: 0, width: box.width, height: boxHeight }}
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              width: box.width,
+              height: boxHeight,
+              overflow: 'visible',
+            }}
           >
             {BLOCK_DELAYS.map((delay, index) => (
               <DissolveBlock
@@ -219,12 +230,12 @@ const LyricDissolve = memo(
                   key={`p-${index}`}
                   clock={clock}
                   lineEnd={lineEnd}
-                  startX={box.width * (0.12 + ratio * 0.76)}
-                  startY={boxHeight * (0.2 + ((seed % 5) / 5) * 0.6)}
-                  driftX={((seed % 9) - 4) * 7}
-                  driftY={-18 - (seed % 6) * 6}
-                  delay={(seed % 5) * 0.06}
-                  radius={1.6 + (seed % 3) * 0.7}
+                  startX={box.width * (0.05 + ratio * 0.9)}
+                  startY={boxHeight * (0.15 + ((seed % 5) / 5) * 0.7)}
+                  driftX={((seed % 9) - 4) * 8}
+                  driftY={-24 - (seed % 6) * 7}
+                  delay={(seed % 5) * 0.05}
+                  radius={1.8 + (seed % 3) * 0.8}
                   color={color}
                 />
               )
