@@ -461,14 +461,11 @@ const MeasuredLyricWord = ({
         />
       )
       if (dissolveEffect) {
-        return (
-          <LyricDissolve
-            lineEnd={skia.lineEnd}
-            lineHeight={lineHeight ?? size * 1.3}
-            color={usedPlayedColor}
-          >
-            {line}
-          </LyricDissolve>
+        return withDissolve(
+          line,
+          text,
+          resolveEnd(skia.lineEnd, lineTime + (total ?? wholeTotal ?? 4000)),
+          'scroll-line'
         )
       }
       return line
@@ -505,14 +502,22 @@ const MeasuredLyricWord = ({
     )
   }
 
-  const withDissolve = (node: ReactNode, endMs: number | undefined, key: string) => {
-    if (!dissolveEffect || !endMs || endMs <= 0) return node
+  const resolveEnd = (skiaEnd: number | undefined, fallback: number) =>
+    skiaEnd && skiaEnd > lineTime + 300 ? skiaEnd : fallback
+
+  const withDissolve = (node: ReactNode, text: string, endMs: number, key: string) => {
+    if (!dissolveEffect || !isActive || endMs <= 0) return node
     return (
       <LyricDissolve
         key={key}
+        text={text}
         lineEnd={endMs}
+        size={size}
         lineHeight={lineHeight ?? size * 1.3}
         color={usedPlayedColor}
+        textAlign={textAlign}
+        fontWeight={fontWeight}
+        fontFamily={fontFamily}
       >
         {node}
       </LyricDissolve>
@@ -524,7 +529,8 @@ const MeasuredLyricWord = ({
       <View onLayout={handleWrapLayout}>
         {withDissolve(
           renderScrollLine(),
-          skiaLines?.[0]?.lineEnd ?? lineTime + (total ?? wholeTotal ?? 4000),
+          text,
+          resolveEnd(skiaLines?.[0]?.lineEnd, lineTime + (total ?? wholeTotal ?? 4000)),
           'scroll'
         )}
       </View>
@@ -534,7 +540,7 @@ const MeasuredLyricWord = ({
   const renderLine = (line: TextLine, i: number) => {
     const skia = skiaLines?.[i]
     if (isActive && skia && skia.chars.length === line.text.length && skia.lineEnd > 0) {
-      const content = (
+      return withDissolve(
         <KaraokeLine
           key={i}
           text={line.text}
@@ -546,23 +552,13 @@ const MeasuredLyricWord = ({
           textAlign={textAlign}
           fontWeight={fontWeight}
           lineHeight={lineHeight}
-        />
+        />,
+        line.text,
+        resolveEnd(skia.lineEnd, lineTime + lineRanges[i].lineStartTime + lineRanges[i].total),
+        `line-${i}`
       )
-      if (dissolveEffect) {
-        return (
-          <LyricDissolve
-            key={`dissolve-${i}`}
-            lineEnd={skia.lineEnd}
-            lineHeight={lineHeight ?? size * 1.3}
-            color={usedPlayedColor}
-          >
-            {content}
-          </LyricDissolve>
-        )
-      }
-      return content
     }
-    return withDissolve(
+    return (
       <LineWord
         key={i}
         text={line.text}
@@ -577,9 +573,7 @@ const MeasuredLyricWord = ({
         lineHeight={lineHeight}
         clipMode={true}
         isActive={isActive}
-      />,
-      skia?.lineEnd ?? lineTime + lineRanges[i].lineStartTime + lineRanges[i].total,
-      `line-${i}`
+      />
     )
   }
 
