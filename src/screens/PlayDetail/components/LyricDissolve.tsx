@@ -190,7 +190,7 @@ const LyricDissolve = memo(
     const [box, setBox] = useState({ width: 0, height: 0 })
 
     useAnimatedReaction(
-      () => clock.value >= lineEnd - LEAD_MS,
+      () => lineEnd > 0 && clock.value >= lineEnd - LEAD_MS,
       (hit, prev) => {
         if (prev == null) {
           runOnJS(setDissolving)(hit)
@@ -203,7 +203,7 @@ const LyricDissolve = memo(
     )
 
     useAnimatedReaction(
-      () => clock.value >= lineEnd,
+      () => lineEnd > 0 && clock.value >= lineEnd,
       (hit, prev) => {
         if (!hit) return
         if (prev == null || !prev) runOnJS(setCleared)(true)
@@ -219,7 +219,7 @@ const LyricDissolve = memo(
       const anchor = lineEnd - DISSOLVE_MS
       const now = clock.value
       if (now - lineEnd > DISSOLVE_MS * 4) {
-        setCleared(true)
+        setCleared(false)
         return
       }
       start.value = anchor
