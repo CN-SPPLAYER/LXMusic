@@ -120,6 +120,10 @@ const KaraokeLine = memo(
     }, [chars, lineEnd, boxWidth])
 
     const playedStyle = useAnimatedStyle(() => ({ width: clip.value }))
+    const unplayedInsetStyle = useAnimatedStyle(() => ({ left: clip.value }))
+    const unplayedShiftStyle = useAnimatedStyle(() => ({
+      transform: [{ translateX: -clip.value }],
+    }))
 
     const textStyle: TextStyle = {
       textAlign,
@@ -145,7 +149,7 @@ const KaraokeLine = memo(
         <Text
           size={size}
           color={unplayedColor}
-          style={textStyle}
+          style={[textStyle, boxWidth > 0 ? { opacity: 0 } : null]}
           numberOfLines={1}
           ellipsizeMode="clip"
           textBreakStrategy="simple"
@@ -171,6 +175,31 @@ const KaraokeLine = memo(
             {text}
           </Text>
         </Animated.View>
+        {boxWidth > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            renderToHardwareTextureAndroid
+            style={[
+              { position: 'absolute', top: 0, bottom: 0, right: 0, overflow: 'hidden' },
+              unplayedInsetStyle,
+            ]}
+          >
+            <Animated.View
+              style={[{ position: 'absolute', left: 0, top: 0, width: boxWidth }, unplayedShiftStyle]}
+            >
+              <Text
+                size={size}
+                color={unplayedColor}
+                style={[textStyle, { width: boxWidth }]}
+                numberOfLines={1}
+                ellipsizeMode="clip"
+                textBreakStrategy="simple"
+              >
+                {text}
+              </Text>
+            </Animated.View>
+          </Animated.View>
+        ) : null}
         <View
           pointerEvents="none"
           style={{ position: 'absolute', left: 0, top: 0, flexDirection: 'row', opacity: 0 }}

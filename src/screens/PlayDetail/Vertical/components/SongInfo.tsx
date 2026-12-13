@@ -80,6 +80,21 @@ export default memo(() => {
 
   const songName = musicInfo?.name || ''
   const artistText = musicInfo?.singer || ''
+  const rawInfo = musicInfo as unknown as {
+    fee?: number
+    originCoverType?: number
+    meta?: { _types?: Record<string, unknown> }
+  } | null
+  const tags: string[] = []
+  if (rawInfo?.originCoverType === 1) tags.push('原唱')
+  if (rawInfo?.fee === 1 || rawInfo?.fee === 4) tags.push('VIP')
+  const typesMap = rawInfo?.meta?._types
+  if (typesMap) {
+    if ('master' in typesMap || 'atmos' in typesMap) tags.push('臻品')
+    else if ('flac24bit' in typesMap || 'hires' in typesMap) tags.push('Hi-Res')
+    else if ('flac' in typesMap) tags.push('SQ')
+    else if ('320k' in typesMap) tags.push('HQ')
+  }
   const albumName = musicInfo?.meta?.albumName || musicInfo?.albumName || ''
   const artists = musicInfo?.artists || []
 
@@ -177,6 +192,16 @@ export default memo(() => {
             </Text>
           </TouchableOpacity>
         )}
+        {tags.map((tag) => (
+          <View
+            key={tag}
+            style={[styles.metaTag, { borderColor: secondaryColor }]}
+          >
+            <Text size={10} color={secondaryColor}>
+              {tag}
+            </Text>
+          </View>
+        ))}
       </View>
     </View>
   )

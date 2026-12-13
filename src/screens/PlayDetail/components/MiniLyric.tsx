@@ -28,7 +28,7 @@ const MAX_PREVIEW_LINES = 2
 const SLIDE_OUT = scaleSizeW(12)
 const SLIDE_IN = scaleSizeW(16)
 const HANDOFF_TIMING = {
-  duration: 260,
+  duration: 320,
   easing: Easing.bezier(0.25, 0.1, 0.25, 1),
 }
 const SEEK_HANDOFF_TIMING = {
