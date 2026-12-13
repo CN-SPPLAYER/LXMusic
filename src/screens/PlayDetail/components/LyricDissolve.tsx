@@ -202,6 +202,15 @@ const LyricDissolve = memo(
       [lineEnd]
     )
 
+    useAnimatedReaction(
+      () => clock.value >= lineEnd,
+      (hit, prev) => {
+        if (!hit) return
+        if (prev == null || !prev) runOnJS(setCleared)(true)
+      },
+      [lineEnd]
+    )
+
     useEffect(() => {
       if (!dissolving) {
         setCleared(false)

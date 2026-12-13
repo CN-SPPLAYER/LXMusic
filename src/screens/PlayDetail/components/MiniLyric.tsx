@@ -60,6 +60,7 @@ const MiniLyric = ({
   const wordLines = useLrcWordSet()
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
   const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
+  const dissolveEffect = !!useSettingValue('player.lyricDissolveEffect')
   const textAlign = usePlayDetailProfileValue('playDetail.style.miniLyricAlign')
   const miniLyricFontSize = usePlayDetailProfileValue('playDetail.style.miniLyricFontSize')
   const lyricFontFamily = useLyricFontFamily()
@@ -277,6 +278,8 @@ const MiniLyric = ({
 
   const previewRows = (rows ?? []).filter((r) => r.index !== displayIndex && r.index > displayIndex)
   const outgoingLyric = outgoingIndex != null ? lyricLines[outgoingIndex] : null
+  const outgoingDissolved =
+    dissolveEffect && shouldShowWordLyric && (wordLines[outgoingIndex ?? -1]?.length ?? 0) > 0
   const hasContent = (rows ? rows.length > 0 : !!lyricLines[displayIndex]) || outgoingLyric != null
 
   return (
@@ -287,9 +290,9 @@ const MiniLyric = ({
     >
       {hasContent ? (
         <View style={styles.stage}>
-          {outgoingIndex != null && outgoingLyric ? (
+          {outgoingIndex != null && outgoingLyric && !outgoingDissolved ? (
             <Animated.View pointerEvents="none" style={[styles.layer, outgoingStyle]}>
-              {renderLine(outgoingIndex, { karaoke: true, dim: true })}
+              {renderLine(outgoingIndex, { karaoke: false, dim: true })}
             </Animated.View>
           ) : null}
           <Animated.View style={incomingStyle}>
