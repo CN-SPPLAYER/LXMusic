@@ -1,10 +1,14 @@
+import { useCallback } from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import Svg, { Rect } from 'react-native-svg'
+import { Skia, ImageFormat } from '@shopify/react-native-skia'
+import RNFS from 'react-native-fs'
 import Text from '@/components/common/Text'
 import { LoginButton, LoginPage, LoginScroll, LoginTip } from '@/components/login/PhoneLoginUI'
 import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
+import { toast } from '@/utils/tools'
 
 export type QrLoginStatus = 'loading' | 'waiting' | 'scanned' | 'expired' | 'error'
 
@@ -35,6 +39,43 @@ export default ({ title, matrix, status, message, onRefresh, onClose }: QrLoginU
   const cell = count ? size / (count + QUIET_ZONE * 2) : 0
   const canRefresh = status === 'expired' || status === 'error'
 
+  const handleSave = useCallback(async () => {
+    if (!matrix || !count) return
+    try {
+      const imgSize = 512
+      const imgCell = imgSize / (count + QUIET_ZONE * 2)
+      const surface = Skia.Surface.MakeOffscreen(imgSize, imgSize)
+      if (!surface) throw new Error('surface failed')
+      const canvas = surface.getCanvas()
+      const paint = Skia.Paint()
+      paint.setColor(Skia.Color('#ffffff'))
+      canvas.drawRect(Skia.XYWHRect(0, 0, imgSize, imgSize), paint)
+      paint.setColor(Skia.Color('#000000'))
+      for (let r = 0; r < count; r++) {
+        for (let c = 0; c < count; c++) {
+          if (matrix[r][c]) {
+            canvas.drawRect(
+              Skia.XYWHRect((c + QUIET_ZONE) * imgCell, (r + QUIET_ZONE) * imgCell, imgCell, imgCell),
+              paint
+            )
+          }
+        }
+      }
+      surface.flush()
+      const image = surface.makeImageSnapshot()
+      const b64 = image.encodeToBase64(ImageFormat.PNG, 100)
+      surface.dispose()
+      const dir = `${RNFS.PicturesDirectoryPath}/LXMusic`
+      await RNFS.mkdir(dir)
+      const filePath = `${dir}/qr_${Date.now()}.png`
+      await RNFS.writeFile(filePath, b64, 'base64')
+      await RNFS.scanFile(filePath)
+      toast('二维码已保存到相册')
+    } catch {
+      toast('保存二维码失败')
+    }
+  }, [matrix, count])
+
   return (
     <LoginPage title={title} onClose={onClose}>
       <LoginScroll>
@@ -63,6 +104,11 @@ export default ({ title, matrix, status, message, onRefresh, onClose }: QrLoginU
           <Text size={13} color={theme['c-font-label']} style={styles.status}>
             {message || STATUS_TEXT[status]}
           </Text>
+          {matrix && !canRefresh ? (
+            <View style={styles.action}>
+              <LoginButton label="保存二维码到相册" onPress={handleSave} />
+            </View>
+          ) : null}
           {canRefresh ? (
             <View style={styles.action}>
               <LoginButton label="刷新二维码" onPress={onRefresh} />

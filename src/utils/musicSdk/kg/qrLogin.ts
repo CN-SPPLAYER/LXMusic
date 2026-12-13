@@ -22,7 +22,7 @@ const randomGuid = () =>
   )}-${8 + Math.floor(Math.random() * 4)}${randomChars(3, GUID_POOL)}-${randomChars(12, GUID_POOL)}`
 
 const DFID = randomChars(24, DFID_POOL)
-const MID = BigInt(`0x${stringMd5(randomGuid())}`).toString()
+const MID = stringMd5(randomGuid())
 
 const signWeb = (params: Record<string, string>) => {
   const text = Object.keys(params)

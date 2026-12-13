@@ -88,6 +88,10 @@ const MiniLyric = ({
     setOutgoingIndex(null)
   }, [])
 
+  const handleHandoff = useCallback((finished: boolean | undefined, transitionId: number) => {
+    if (finished) finishHandoff(transitionId)
+  }, [finishHandoff])
+
   useEffect(() => {
     const prev = displayIndexRef.current
     if (prev === activeLine) return
@@ -100,8 +104,7 @@ const MiniLyric = ({
       activeLine < 0 ||
       prev < 0 ||
       !lyricLines[prev] ||
-      !lyricLines[activeLine] ||
-      transitionRunningRef.current
+      !lyricLines[activeLine]
     ) {
       transitionRunningRef.current = false
       displayIndexRef.current = activeLine
@@ -123,28 +126,23 @@ const MiniLyric = ({
       1,
       Math.abs(delta) === 1 ? HANDOFF_TIMING : SEEK_HANDOFF_TIMING,
       (finished) => {
-        if (finished) runOnJS(finishHandoff)(transitionId)
+        if (finished) runOnJS(handleHandoff)(finished, transitionId)
       }
     )
-  }, [activeLine, lyricLines, handoff, direction, slideMotion, finishHandoff])
+  }, [activeLine, lyricLines, handoff, direction, slideMotion, handleHandoff])
 
   const rows: MiniRow[] | null = useMemo(() => {
     if (!availableHeight || availableHeight <= 0) return null
-    const maxRows = 2
     const out: MiniRow[] = []
-    let usedRows = 0
     for (let i = displayIndex < 0 ? 0 : displayIndex; i < lyricLines.length; i++) {
       if (out.length >= MAX_PREVIEW_LINES) break
       const line = lyricLines[i]
       if (!line) break
       const trans = line.extendedLyrics.length > 0 ? line.extendedLyrics[0] : null
-      const need = 1 + (trans ? 1 : 0)
-      if (usedRows + need > maxRows) break
       out.push({ index: i, text: line.text, trans, active: i === displayIndex })
-      usedRows += need
     }
     return out
-  }, [availableHeight, rowLineHeight, displayIndex, lyricLines])
+  }, [availableHeight, displayIndex, lyricLines])
 
   const timingFor = (index: number) => {
     const line = lyricLines[index]
