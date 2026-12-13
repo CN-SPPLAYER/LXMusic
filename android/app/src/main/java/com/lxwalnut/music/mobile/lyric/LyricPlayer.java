@@ -262,10 +262,23 @@ public class LyricPlayer implements PlayTimeProvider {
     refresh();
   }
 
+  private static final int SYNC_DRIFT_TOLERANCE_MS = 150;
+
   public void syncTime(int curTime) {
     if (lines.size() == 0) return;
     if (!isPlay) {
       pausedPlayTime = curTime;
+      return;
+    }
+    int drift = curTime - getCurrentTime();
+    if (drift >= -SYNC_DRIFT_TOLERANCE_MS && drift <= SYNC_DRIFT_TOLERANCE_MS) {
+      if (drift != 0) startPlayTime += drift / 4;
+      int lineNum = findCurLineNum(getCurrentTime());
+      if (lineNum < 0) lineNum = 0;
+      if (lineNum != curLineNum) {
+        curLineNum = lineNum;
+        onPlay(lineNum);
+      }
       return;
     }
     Object tagOffset = tags.get("offset");

@@ -197,7 +197,7 @@ const LrcLine = memo(
           </AnimatedColorText>
         )}
         {line.extendedLyrics.map((lrc, index) =>
-          translationWords[index]?.[0]?.length ? (
+          translationWords[index]?.length ? (
             <LyricWord
               key={index}
               text={lrc}
@@ -460,7 +460,7 @@ export default ({ active = true }: { active?: boolean }) => {
     []
   )
 
-  const handleScrollToActive = (index = lineRef.current.line, animated: boolean = false) => {
+  const handleScrollToActive = (index = lineRef.current.line, animated: boolean = true) => {
     if (index < 0) return
     if (!flatListRef.current) return
     try {
@@ -556,7 +556,7 @@ export default ({ active = true }: { active?: boolean }) => {
     if (!activeRef.current) return
     if (!flatListRef.current || isPauseScrollRef.current) return
 
-    handleScrollToActive(line, isSequential)
+    handleScrollToActive(line, true)
   }, [line])
 
   useEffect(() => {

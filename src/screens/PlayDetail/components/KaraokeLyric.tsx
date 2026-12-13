@@ -119,9 +119,18 @@ const KaraokeLine = memo(
       return from + ((now - start) / (end - start)) * (to - from)
     }, [chars, lineEnd, boxWidth])
 
-    const unplayedShiftStyle = useAnimatedStyle(() => ({
-      transform: [{ translateX: clip.value }],
-    }))
+    const playedClipStyle = useAnimatedStyle(() => {
+      const c = Math.round(clip.value)
+      return { width: c > 0 ? c : 0 }
+    })
+    const tailLeftStyle = useAnimatedStyle(() => {
+      const c = Math.round(clip.value)
+      return { left: c > 0 ? c : 0 }
+    })
+    const tailShiftStyle = useAnimatedStyle(() => {
+      const c = Math.round(clip.value)
+      return { transform: [{ translateX: -(c > 0 ? c : 0) }] }
+    })
 
     const textStyle: TextStyle = {
       textAlign,
@@ -156,25 +165,27 @@ const KaraokeLine = memo(
         </Text>
         <View
           pointerEvents="none"
-          style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: 0, overflow: 'hidden' }}
+          style={{ position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden' }}
         >
-          <Text
-            size={size}
-            color={playedColor}
-            style={[textStyle, { width: boxWidth > 0 ? boxWidth : undefined }]}
-            numberOfLines={1}
-            ellipsizeMode="clip"
-            textBreakStrategy="simple"
-          >
-            {text}
-          </Text>
+          <Animated.View style={[{ width: boxWidth > 0 ? boxWidth : undefined }, playedClipStyle]}>
+            <Text
+              size={size}
+              color={playedColor}
+              style={[textStyle, { width: boxWidth > 0 ? boxWidth : undefined }]}
+              numberOfLines={1}
+              ellipsizeMode="clip"
+              textBreakStrategy="simple"
+            >
+              {text}
+            </Text>
+          </Animated.View>
         </View>
         {boxWidth > 0 ? (
           <Animated.View
             pointerEvents="none"
-            style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: 0, overflow: 'hidden' }}
+            style={[{ position: 'absolute', top: 0, bottom: 0, right: 0, overflow: 'hidden' }, tailLeftStyle]}
           >
-            <Animated.View style={[{ width: boxWidth }, unplayedShiftStyle]}>
+            <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: boxWidth }, tailShiftStyle]}>
               <Text
                 size={size}
                 color={unplayedColor}
