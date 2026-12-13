@@ -232,11 +232,11 @@ public class LyricTextView extends TextView implements WordLyricView {
         playedWidth += mPaint.measureText(text, whole, whole + 1) * fraction;
       }
       canvas.save();
-      canvas.clipRect(startX - 24f, 0f, startX + playedWidth, getHeight());
+      canvas.clipRect(startX - 48f, -30f, startX + playedWidth, getHeight() + 30f);
       canvas.drawText(text, startX, y, overlayPaint);
       canvas.restore();
       canvas.save();
-      canvas.clipRect(startX + playedWidth, 0f, startX + textLength + 24f, getHeight());
+      canvas.clipRect(startX + playedWidth, -30f, startX + textLength + 48f, getHeight() + 30f);
       canvas.drawText(text, startX, y, unplayPaint);
       canvas.restore();
     }

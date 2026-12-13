@@ -586,6 +586,8 @@
   "setting_play_lyric_bold": "歌词加粗显示",
   "setting_lyric_dissolve_effect": "歌词逐字溶解效果",
   "setting_lyric_font": "自定义歌词字体",
+  "setting_play_word_lyric_played_color": "详情页逐字已读颜色",
+  "setting_play_word_lyric_unplay_color": "详情页逐字未读颜色",
   "lyric_font_select": "选择字体文件",
   "lyric_font_import_success": "字体导入成功",
   "lyric_font_import_failed": "字体导入失败：{msg}",

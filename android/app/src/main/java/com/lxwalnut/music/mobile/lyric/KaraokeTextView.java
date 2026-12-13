@@ -195,12 +195,12 @@ public class KaraokeTextView extends TextView implements WordLyricView {
     if (playedWidth > lineWidth) playedWidth = lineWidth;
 
     canvas.save();
-    canvas.clipRect(x - 24f, top, x + playedWidth, bottom);
+    canvas.clipRect(x - 48f, top - 30f, x + playedWidth, bottom + 30f);
     canvas.drawText(text, start, end, x, baseline, overlayPaint);
     canvas.restore();
 
     canvas.save();
-    canvas.clipRect(x + playedWidth, top, x + lineWidth + 24f, bottom);
+    canvas.clipRect(x + playedWidth, top - 30f, x + lineWidth + 48f, bottom + 30f);
     canvas.drawText(text, start, end, x, baseline, basePaint);
     canvas.restore();
   }

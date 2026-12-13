@@ -21,12 +21,12 @@ interface LyricDissolveProps {
   children: React.ReactNode
 }
 
-const BLOCK_DELAYS = [0, 0.34, 0.1, 0.46, 0.22, 0.4]
+const BLOCK_DELAYS = [0.42, 0.05, 0.55, 0.12, 0.38, 0.02]
 const BLOCK_COUNT = BLOCK_DELAYS.length
-const DISSOLVE_MS = 800
-const BLOCK_DURATION = 0.5
-const PARTICLE_COUNT = 14
-const PARTICLE_LIFE_MS = 620
+const DISSOLVE_MS = 25
+const BLOCK_DURATION = 0.45
+const PARTICLE_COUNT = 12
+const PARTICLE_LIFE_MS = 220
 
 const sharedStyleOf = ({
   size,

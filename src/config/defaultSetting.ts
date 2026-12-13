@@ -147,6 +147,8 @@ const defaultSetting: LX.AppSetting = {
   'player.lyricDissolveEffect': true,
   'player.lyricFont': '',
   'player.lyricFontName': '',
+  'player.wordLyricPlayedColor': '',
+  'player.wordLyricUnplayColor': '#ffffff',
   'player.isShowNotificationImage': true,
   'player.isS2t': false,
   'player.isShowBluetoothLyric': false,

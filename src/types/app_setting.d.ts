@@ -222,6 +222,10 @@ declare global {
 
       'player.lyricFontName': string
 
+      'player.wordLyricPlayedColor': string
+
+      'player.wordLyricUnplayColor': string
+
       'player.isShowNotificationImage': boolean
 
       'player.isS2t': boolean

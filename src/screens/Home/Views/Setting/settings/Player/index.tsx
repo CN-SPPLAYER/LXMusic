@@ -16,6 +16,7 @@ import IsShowLyricRoma from './IsShowLyricRoma'
 import IsLyricBold from './IsLyricBold'
 import IsLyricDissolveEffect from './IsLyricDissolveEffect'
 import LyricFont from './LyricFont'
+import WordLyricColor from './WordLyricColor'
 import PlayHighQuality from './PlayHighQuality'
 import LiquidGlassSettings from './LiquidGlassSettings'
 import IsS2T from './IsS2T'
@@ -43,6 +44,7 @@ export const PlayerStyleSettings = () => {
       <IsLyricBold />
       <IsLyricDissolveEffect />
       <LyricFont />
+      <WordLyricColor />
       <IsS2T />
       <PlayHighQuality />
       {showLiquidGlass ? <LiquidGlassSettings /> : null}

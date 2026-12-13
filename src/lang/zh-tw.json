@@ -585,6 +585,8 @@
   "setting_play_lyric_bold": "歌詞加粗顯示",
   "setting_lyric_dissolve_effect": "歌詞逐字溶解效果",
   "setting_lyric_font": "自訂歌詞字體",
+  "setting_play_word_lyric_played_color": "詳情頁逐字已讀顏色",
+  "setting_play_word_lyric_unplay_color": "詳情頁逐字未讀顏色",
   "lyric_font_select": "選擇字體檔案",
   "lyric_font_import_success": "字體匯入成功",
   "lyric_font_import_failed": "字體匯入失敗：{msg}",
