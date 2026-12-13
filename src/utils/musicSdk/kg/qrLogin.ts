@@ -1,5 +1,4 @@
 import { stringMd5 } from 'react-native-quick-md5'
-import { httpFetch } from '../../request'
 
 const QR_KEY_URL = 'https://login-user.kugou.com/v2/qrcode'
 const QR_CHECK_URL = 'https://login-user.kugou.com/v2/get_userinfo_qrcode'
@@ -58,7 +57,7 @@ const signWeb = (params: Record<string, string>) => {
   return stringMd5(`${SALT_WEB}${text}${SALT_WEB}`)
 }
 
-const requestKugou = (base: string, custom: Record<string, string>) => {
+const requestKugou = async (base: string, custom: Record<string, string>) => {
   ensureDevice()
   const clienttime = String(Math.floor(Date.now() / 1000))
   const params: Record<string, string> = {
@@ -74,32 +73,54 @@ const requestKugou = (base: string, custom: Record<string, string>) => {
   const query = Object.keys(params)
     .map((key) => `${encodeURIComponent(key)}=${encodeURIComponent(params[key])}`)
     .join('&')
-  return httpFetch(`${base}?${query}`, {
-    method: 'get',
-    headers: {
-      'User-Agent': UA_DESKTOP,
-      dfid: deviceDfid,
-      mid: deviceMid,
-      clienttime,
-      'kg-rc': '1',
-      'kg-thash': '5d816a0',
-      'kg-rec': '1',
-      'kg-rf': 'B9EDA08A64250DEFFBCADDEE00F8F25F',
-    },
-  }).promise
+  let resp: globalThis.Response
+  try {
+    resp = await global.fetch(`${base}?${query}`, {
+      method: 'GET',
+      headers: {
+        'User-Agent': UA_DESKTOP,
+        Accept: 'application/json',
+        'Accept-Encoding': 'identity',
+        dfid: deviceDfid,
+        mid: deviceMid,
+        clienttime,
+        'kg-rc': '1',
+        'kg-thash': '5d816a0',
+        'kg-rec': '1',
+        'kg-rf': 'B9EDA08A64250DEFFBCADDEE00F8F25F',
+      },
+    })
+  } catch (error) {
+    throw new Error(`网络请求失败: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  const text = await resp.text()
+  let body: any = null
+  try {
+    body = JSON.parse(text)
+  } catch {}
+  if (!body || typeof body !== 'object') {
+    throw new Error(
+      `HTTP ${resp.status} 响应异常: ${text.slice(0, 80) || '(空响应)'}`
+    )
+  }
+  return body
 }
 
 export const getKgQrKey = async () => {
-  const resp = await requestKugou(QR_KEY_URL, {
+  const body = await requestKugou(QR_KEY_URL, {
     type: '1',
     plat: '4',
     qrcode_txt: QR_TEXT,
     srcappid: '2919',
     clientver: '11440',
   })
-  const body = resp.body as any
+  if (body?.status !== 1) {
+    throw new Error(
+      `获取二维码失败 status=${body?.status} code=${body?.error_code} ${body?.error_msg || body?.msg || ''}`.trim()
+    )
+  }
   const qrcode = String(body?.data?.qrcode ?? '')
-  if (!qrcode) throw new Error(body?.msg || body?.error_msg || '获取二维码失败')
+  if (!qrcode) throw new Error('二维码参数为空')
   return {
     qrcode,
     qrurl: `https://h5.kugou.com/apps/loginQRCode/html/index.html?appid=3116&qrcode=${qrcode}`,
@@ -107,14 +128,13 @@ export const getKgQrKey = async () => {
 }
 
 export const checkKgQrStatus = async (qrcode: string) => {
-  const resp = await requestKugou(QR_CHECK_URL, {
+  const body = await requestKugou(QR_CHECK_URL, {
     plat: '4',
     appid: '3116',
     qrcode,
     srcappid: '2919',
     clientver: '11440',
   })
-  const body = resp.body as any
   const data = body?.data ?? {}
   const status = Number(data.status)
   if (status !== 4) return { status, cookie: '' }
