@@ -234,6 +234,16 @@ const MeasuredLyricWord = ({
   const isPlay = useIsPlay()
   const dissolveEffect = !!useSettingValue('player.lyricDissolveEffect')
   const fontFamily = useLyricFontFamily()
+  const [postActive, setPostActive] = useState(false)
+
+  useEffect(() => {
+    if (isActive) {
+      setPostActive(true)
+      return
+    }
+    const timer = setTimeout(() => setPostActive(false), 1100)
+    return () => clearTimeout(timer)
+  }, [isActive])
 
   const handleWrapLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
     const w = nativeEvent.layout.width
@@ -506,7 +516,8 @@ const MeasuredLyricWord = ({
     skiaEnd && skiaEnd > lineTime + 300 ? skiaEnd : fallback
 
   const withDissolve = (node: ReactNode, text: string, endMs: number, key: string) => {
-    if (!dissolveEffect || !isActive || endMs <= 0) return node
+    if (!dissolveEffect || endMs <= 0) return node
+    if (!isActive && !postActive) return node
     return (
       <LyricDissolve
         key={key}
@@ -514,7 +525,7 @@ const MeasuredLyricWord = ({
         lineEnd={endMs}
         size={size}
         lineHeight={lineHeight ?? size * 1.3}
-        color={usedPlayedColor}
+        color={playedColor}
         textAlign={textAlign}
         fontWeight={fontWeight}
         fontFamily={fontFamily}
@@ -539,6 +550,10 @@ const MeasuredLyricWord = ({
 
   const renderLine = (line: TextLine, i: number) => {
     const skia = skiaLines?.[i]
+    const endMs = resolveEnd(
+      skia?.lineEnd,
+      lineTime + lineRanges[i].lineStartTime + lineRanges[i].total
+    )
     if (isActive && skia && skia.chars.length === line.text.length && skia.lineEnd > 0) {
       return withDissolve(
         <KaraokeLine
@@ -554,11 +569,11 @@ const MeasuredLyricWord = ({
           lineHeight={lineHeight}
         />,
         line.text,
-        resolveEnd(skia.lineEnd, lineTime + lineRanges[i].lineStartTime + lineRanges[i].total),
+        endMs,
         `line-${i}`
       )
     }
-    return (
+    return withDissolve(
       <LineWord
         key={i}
         text={line.text}
@@ -573,7 +588,10 @@ const MeasuredLyricWord = ({
         lineHeight={lineHeight}
         clipMode={true}
         isActive={isActive}
-      />
+      />,
+      line.text,
+      endMs,
+      `line-${i}`
     )
   }
 

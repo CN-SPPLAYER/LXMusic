@@ -55,6 +55,7 @@ const DissolveBlock = memo(
     color,
     style,
     shift,
+    fullWidth,
     size,
   }: {
     clock: SharedValue<number>
@@ -67,6 +68,7 @@ const DissolveBlock = memo(
     color: string
     style: TextStyle
     shift: number
+    fullWidth: number
     size: number
   }) => {
     const opacity = useAnimatedStyle(() => {
@@ -78,9 +80,10 @@ const DissolveBlock = memo(
     return (
       <Animated.View
         pointerEvents="none"
+        renderToHardwareTextureAndroid
         style={[{ position: 'absolute', left, top: 0, width, height, overflow: 'hidden' }, opacity]}
       >
-        <View style={{ width: left + width, transform: [{ translateX: -shift }] }}>
+        <View style={{ width: fullWidth, transform: [{ translateX: -shift }] }}>
           <Text size={size} color={color} style={style} numberOfLines={1} ellipsizeMode="clip">
             {text}
           </Text>
@@ -179,7 +182,8 @@ const LyricDissolve = memo(
     }, [])
 
     const style = sharedStyleOf({ size, lineHeight, textAlign, fontWeight, fontFamily })
-    const segW = box.width > 0 ? box.width / BLOCK_COUNT : 0
+    const segLeft = (index: number) => Math.round((index * box.width) / BLOCK_COUNT)
+    const segWidth = (index: number) => segLeft(index + 1) - segLeft(index)
     const boxHeight = box.height || lineHeight
 
     return (
@@ -196,13 +200,14 @@ const LyricDissolve = memo(
                 clock={clock}
                 lineEnd={lineEnd}
                 delay={delay}
-                left={index * segW}
-                width={segW}
+                left={segLeft(index)}
+                width={segWidth(index)}
                 height={boxHeight}
                 text={text}
                 color={color}
                 style={style}
-                shift={index * segW}
+                shift={segLeft(index)}
+                fullWidth={box.width}
                 size={size}
               />
             ))}
