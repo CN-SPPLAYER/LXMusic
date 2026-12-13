@@ -104,9 +104,9 @@ public class Lyric extends LyricPlayer {
   private int desktopOwnLineCount = 0;
 
   private void setCurrentLyric(String lyric, ArrayList<String> extendedLyrics, ArrayList<String> desktopLyrics,
-                               ArrayList<WordInfo> words, int lineTime, int ownLineCount) {
+                               ArrayList<WordInfo> words, int lineTime, int ownLineCount, int lineEnd) {
     if (isShowLyricView && !isScreenOff && lyricView != null) {
-      lyricView.setLyric(lyric, desktopLyrics, words, lineTime, ownLineCount);
+      lyricView.setLyric(lyric, desktopLyrics, words, lineTime, ownLineCount, lineEnd);
     }
     if (isSendLyricTextEvent) {
       WritableMap params = Arguments.createMap();
@@ -125,11 +125,18 @@ public class Lyric extends LyricPlayer {
         int lineTime = ((Integer) line.get("time")).intValue();
         ArrayList<WordInfo> words = WordLyricParser.fitToText(wordLines.get(lineTime), text);
         ArrayList<String> desktopLyrics = buildDesktopLyrics(lineNum);
-        setCurrentLyric(text, extendedLyrics, desktopLyrics, words, lineTime, desktopOwnLineCount);
+        int lineEnd = lineTime + 4000;
+        if (lineNum + 1 < lines.size()) {
+          HashMap nextLine = (HashMap) lines.get(lineNum + 1);
+          if (nextLine != null && nextLine.get("time") instanceof Integer) {
+            lineEnd = (Integer) nextLine.get("time");
+          }
+        }
+        setCurrentLyric(text, extendedLyrics, desktopLyrics, words, lineTime, desktopOwnLineCount, lineEnd);
         return;
       }
     }
-    setCurrentLyric("", new ArrayList<>(0), new ArrayList<>(0), null, 0, 0);
+    setCurrentLyric("", new ArrayList<>(0), new ArrayList<>(0), null, 0, 0, 0);
   }
 
   private ArrayList<String> buildDesktopLyrics(int lineNum) {

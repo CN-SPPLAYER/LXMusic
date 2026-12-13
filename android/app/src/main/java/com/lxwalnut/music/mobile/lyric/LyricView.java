@@ -83,6 +83,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
   private int currentLineTime = 0;
   private int currentOwnLineCount = 0;
   private int currentBlockEnd = 0;
+  private int currentLineEnd = 0;
 
   private int mLastRotation;
   private OrientationEventListener orientationEventListener = null;
@@ -356,6 +357,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     textView.setTextColor(parseTextColor(playedColor));
     textView.setWords(currentWords, currentLineTime);
     textView.setBlockEnd(currentBlockEnd);
+    textView.setLineEnd(currentLineEnd);
     textView.setShadowColor(parseColor(shadowColor));
     textView.setAlpha(alpha);
     textView.setTextSize(textSize);
@@ -447,7 +449,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     windowManager.addView(textView, layoutParams);
   }
 
-  public void setLyric(String text, ArrayList<String> extendedLyrics, ArrayList<WordInfo> words, int lineTime, int ownLineCount) {
+  public void setLyric(String text, ArrayList<String> extendedLyrics, ArrayList<WordInfo> words, int lineTime, int ownLineCount, int lineEnd) {
     int lineLimit = isSingleLine ? 0 : maxLineNum - 1;
     int own = Math.max(0, Math.min(ownLineCount, lineLimit));
     StringBuilder builder = new StringBuilder(text);
@@ -462,7 +464,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     }
     String display = builder.toString();
     if (display.equals(currentLyric) && extendedLyrics.equals(currentExtendedLyrics)
-      && lineTime == currentLineTime && ownEnd == currentBlockEnd) return;
+      && lineTime == currentLineTime && ownEnd == currentBlockEnd && lineEnd == currentLineEnd) return;
     currentLyric = display;
     currentMainText = text;
     currentExtendedLyrics = extendedLyrics;
@@ -470,8 +472,9 @@ public class LyricView extends Activity implements View.OnTouchListener {
     currentLineTime = lineTime;
     currentOwnLineCount = ownLineCount;
     currentBlockEnd = ownEnd;
+    currentLineEnd = lineEnd;
     if (textView == null) return;
-    textView.setLyricText(display, words, lineTime, currentBlockEnd);
+    textView.setLyricText(display, words, lineTime, currentBlockEnd, currentLineEnd);
   }
 
   public void setWordByWord(boolean enabled) {
@@ -484,6 +487,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     textView.setTextColor(parseTextColor(playedColor));
     textView.setWords(currentWords, currentLineTime);
     textView.setBlockEnd(currentBlockEnd);
+    textView.setLineEnd(currentLineEnd);
   }
 
   public void setWordColor(String unplayColor, String playedColor) {
@@ -515,7 +519,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
 
     windowManager.updateViewLayout(textView, layoutParams);
 
-    setLyric(currentMainText, currentExtendedLyrics, currentWords, currentLineTime, currentOwnLineCount);
+    setLyric(currentMainText, currentExtendedLyrics, currentWords, currentLineTime, currentOwnLineCount, currentLineEnd);
   }
 
   public void setWidth(int width) {
@@ -679,7 +683,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     if (isLock) lockView();
     else unlockView();
 
-    setLyric(currentMainText, currentExtendedLyrics, currentWords, currentLineTime, currentOwnLineCount);
+    setLyric(currentMainText, currentExtendedLyrics, currentWords, currentLineTime, currentOwnLineCount, currentLineEnd);
   }
 
   public void setShowToggleAnima(boolean showToggleAnima) {

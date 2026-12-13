@@ -32,6 +32,7 @@ public class LyricTextView extends TextView implements WordLyricView {
   private int wordPlayedColor = 0xFF07C556;
   private List<WordInfo> words = null;
   private int lineStartMs = 0;
+  private int lineEndMs = 0;
   private final Runnable mStartScrollRunnable;
   private final Runnable invalidateRunnable;
   public static final int startScrollDelay = 1500;
@@ -75,6 +76,12 @@ public class LyricTextView extends TextView implements WordLyricView {
 
   @Override
   public void setBlockEnd(int blockEnd) {}
+
+  @Override
+  public void setLineEnd(int lineEndMs) {
+    this.lineEndMs = lineEndMs;
+    postInvalidate();
+  }
 
   private void init() {
     xx = 0.0F;
@@ -166,7 +173,7 @@ public class LyricTextView extends TextView implements WordLyricView {
   protected void onDraw(Canvas canvas) {
     float mSpeed = speed;
     if (text != null) {
-      if (isWordMode && words != null && !words.isEmpty() && playTimeProvider != null) {
+      if (isWordMode && playTimeProvider != null) {
         drawWordText(canvas);
       } else if (isWordMode) {
         overlayPaint.setColor(wordPlayedColor);
@@ -194,8 +201,18 @@ public class LyricTextView extends TextView implements WordLyricView {
 
   private void drawWordText(Canvas canvas) {
     int elapsed = playTimeProvider.getCurrentPlayTime() - lineStartMs;
-    float progress = WordKaraoke.charProgressAt(words, elapsed);
-    if (elapsed >= WordKaraoke.wordsEnd(words)) progress = text.length();
+    boolean hasWords = words != null && !words.isEmpty();
+    int lineSpan = lineEndMs > lineStartMs ? lineEndMs - lineStartMs : 0;
+    float progress;
+    int endMs;
+    if (hasWords) {
+      endMs = WordKaraoke.wordsEnd(words);
+      progress = elapsed >= endMs ? text.length() : WordKaraoke.charProgressAt(words, elapsed);
+    } else {
+      endMs = lineSpan;
+      float ratio = lineSpan > 0 ? Math.max(0f, Math.min(1f, elapsed / (float) lineSpan)) : 0f;
+      progress = ratio * text.length();
+    }
     if (progress > text.length()) progress = text.length();
 
     overlayPaint.setColor(wordPlayedColor);
@@ -224,7 +241,7 @@ public class LyricTextView extends TextView implements WordLyricView {
       canvas.restore();
     }
 
-    if (playTimeProvider.isPlaying() && elapsed < WordKaraoke.wordsEnd(words)) {
+    if (playTimeProvider.isPlaying() && elapsed < endMs) {
       postInvalidateOnAnimation();
     }
   }

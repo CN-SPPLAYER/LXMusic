@@ -12,4 +12,6 @@ public interface WordLyricView {
   void setWords(List<WordInfo> words, int lineStartMs);
 
   void setBlockEnd(int blockEnd);
+
+  void setLineEnd(int lineEndMs);
 }

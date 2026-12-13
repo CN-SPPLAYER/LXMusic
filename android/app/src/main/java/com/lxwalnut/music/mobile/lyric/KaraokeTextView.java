@@ -16,6 +16,7 @@ public class KaraokeTextView extends TextView implements WordLyricView {
   private int wordPlayedColor = 0xFF07C556;
   private List<WordInfo> words = null;
   private int lineStartMs = 0;
+  private int lineEndMs = 0;
   private int blockEnd = 0;
   private final TextPaint basePaint = new TextPaint();
   private final TextPaint overlayPaint = new TextPaint();
@@ -67,6 +68,12 @@ public class KaraokeTextView extends TextView implements WordLyricView {
   }
 
   @Override
+  public void setLineEnd(int lineEndMs) {
+    this.lineEndMs = lineEndMs;
+    postInvalidate();
+  }
+
+  @Override
   protected void onDraw(Canvas canvas) {
     if (!isWordMode) {
       getPaint().setColor(textColor);
@@ -93,17 +100,18 @@ public class KaraokeTextView extends TextView implements WordLyricView {
     int ownEnd = blockEnd > 0 ? blockEnd : lineStart + currentLineLength;
 
     boolean hasWords = words != null && !words.isEmpty() && playTimeProvider != null;
-    int elapsed = 0;
+    int elapsed = playTimeProvider != null ? playTimeProvider.getCurrentPlayTime() - lineStartMs : 0;
+    int lineSpan = lineEndMs > lineStartMs ? lineEndMs - lineStartMs : 0;
     float progress;
     if (hasWords) {
-      elapsed = playTimeProvider.getCurrentPlayTime() - lineStartMs;
       if (elapsed >= WordKaraoke.wordsEnd(words)) {
         progress = currentLineLength;
       } else {
         progress = Math.min(WordKaraoke.charProgressAt(words, elapsed), currentLineLength);
       }
     } else {
-      progress = currentLineLength;
+      float ratio = lineSpan > 0 ? Math.max(0f, Math.min(1f, elapsed / (float) lineSpan)) : 0f;
+      progress = ratio * currentLineLength;
     }
 
     int paddingLeft = getTotalPaddingLeft();
@@ -144,6 +152,8 @@ public class KaraokeTextView extends TextView implements WordLyricView {
     }
 
     if (hasWords && playTimeProvider.isPlaying() && elapsed < WordKaraoke.wordsEnd(words)) {
+      postInvalidateOnAnimation();
+    } else if (!hasWords && playTimeProvider != null && playTimeProvider.isPlaying() && elapsed < lineSpan) {
       postInvalidateOnAnimation();
     }
   }

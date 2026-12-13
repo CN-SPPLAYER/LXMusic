@@ -30,9 +30,51 @@ const fitsText = (words: Word[], text: string) => {
   return length === text.length
 }
 
+const refitEdges = (words: Word[], text: string): Word[] | null => {
+  const joined = words.map((word) => word.text).join('')
+  if (joined === text) return words
+  if (joined.trim() !== text.trim()) return null
+  const lead = text.length - text.trimStart().length
+  const trail = text.length - text.trimEnd().length
+  if (!lead && !trail) return null
+  const out = words.map((word) => ({ ...word }))
+  if (lead) out[0].text = ' '.repeat(lead) + out[0].text
+  if (trail) out[out.length - 1].text += ' '.repeat(trail)
+  return out
+}
+
+const remapWords = (words: Word[], text: string): Word[] | null => {
+  const chars = Array.from(text)
+  if (!chars.length) return null
+  const timed: { start: number; end: number }[] = []
+  for (const word of words) {
+    const count = Array.from(word.text).length
+    if (!count) continue
+    for (let index = 0; index < count; index++) {
+      timed.push({
+        start: word.startTime + (index / count) * word.time,
+        end: word.startTime + ((index + 1) / count) * word.time,
+      })
+    }
+  }
+  if (!timed.length) return null
+  const total = timed.length
+  return chars.map((char, index) => {
+    const from = Math.min(total - 1, Math.floor((index / chars.length) * total))
+    const to = Math.min(total - 1, Math.floor(((index + 1) / chars.length) * total))
+    const start = timed[from].start
+    const end = to > from ? timed[to].start : timed[from].end
+    return { text: char, startTime: start, time: Math.max(1, end - start) }
+  })
+}
+
 const resolveWords = (words: Word[], text: string, duration: number): Word[] => {
   const filled = fillZeroDurations(words)
   if (fitsText(filled, text)) return filled
+  const refit = refitEdges(filled, text)
+  if (refit && fitsText(refit, text)) return refit
+  const remapped = remapWords(filled, text)
+  if (remapped) return remapped
   return spreadWords(text, duration) ?? filled
 }
 

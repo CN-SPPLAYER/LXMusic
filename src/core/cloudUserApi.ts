@@ -8,6 +8,7 @@ import {
   CLOUD_USER_API_MIN_INTERVAL,
   CLOUD_USER_API_RAW_BASE,
   CLOUD_USER_API_REQUEST_TIMEOUT,
+  CLOUD_USER_API_RETRY_DELAYS,
   CLOUD_USER_API_STARTUP_DELAY,
 } from '@/config/cloudUserApi'
 import {
@@ -128,9 +129,16 @@ const doSync = async (options: { autoSelect?: boolean } = {}): Promise<CloudSync
     }
   }
 
-  const selectCloudApiIfNeeded = () => {
+  const selectCloudApiIfNeeded = async () => {
     if (!shouldAutoSelect || settingState.setting['common.apiSource']) return
-    if (!isUserApiRuntimeReady(CLOUD_USER_API_ID)) return
+    if (!isUserApiRuntimeReady(CLOUD_USER_API_ID)) {
+      try {
+        await waitUserApiReady(CLOUD_USER_API_ID, 8000)
+      } catch {
+        return
+      }
+    }
+    if (settingState.setting['common.apiSource']) return
     const { setApiSource } = require('./apiSource') as typeof import('./apiSource')
     logInfo(`auto_select id=${CLOUD_USER_API_ID}`)
     setApiSource(CLOUD_USER_API_ID)
@@ -155,7 +163,7 @@ const doSync = async (options: { autoSelect?: boolean } = {}): Promise<CloudSync
     const existingScript = existing ? await getUserApiScript(CLOUD_USER_API_ID) : ''
     if (existing && existingScript && file.sha && existing.cloudFileSha === file.sha) {
       const ready = await loadCloudApi(false)
-      selectCloudApiIfNeeded()
+      void selectCloudApiIfNeeded()
       if (ready) logInfo(`sync_checked action=unchanged file=${file.name} sha=${file.sha}`)
       return { action: 'unchanged', id: CLOUD_USER_API_ID, file: file.name }
     }
@@ -167,7 +175,7 @@ const doSync = async (options: { autoSelect?: boolean } = {}): Promise<CloudSync
     setUserApiList(await getUserApiList())
 
     await loadCloudApi(changed)
-    selectCloudApiIfNeeded()
+    void selectCloudApiIfNeeded()
 
     const stale = await removeCloudUserApis(CLOUD_USER_API_ID)
     if (stale.length) logInfo(`removed_stale_cloud_api ids=${stale.join(',')}`)
@@ -209,8 +217,19 @@ export const initCloudUserApiSync = () => {
   if (schedulerStarted) return
   schedulerStarted = true
 
+  const ensureConfigured = (attempt: number) => {
+    void syncCloudUserApi({ force: true, autoSelect: true }).then(() => {
+      if (isCloudConfigured()) return
+      if (attempt >= CLOUD_USER_API_RETRY_DELAYS.length) return
+      BackgroundTimer.setTimeout(
+        () => ensureConfigured(attempt + 1),
+        CLOUD_USER_API_RETRY_DELAYS[attempt]
+      )
+    })
+  }
+
   BackgroundTimer.setTimeout(() => {
-    void syncCloudUserApi({ force: true, autoSelect: true })
+    ensureConfigured(0)
   }, CLOUD_USER_API_STARTUP_DELAY)
 
   BackgroundTimer.setInterval(() => {

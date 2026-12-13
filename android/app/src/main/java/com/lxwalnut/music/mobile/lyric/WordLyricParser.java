@@ -80,7 +80,24 @@ public final class WordLyricParser {
       result.add(word);
       builder.append(word.text);
     }
-    if (!builder.toString().trim().equals(text)) return null;
+    if (result.isEmpty()) return null;
+    if (!builder.toString().trim().equals(text.trim())) return null;
+
+    int lead = 0;
+    while (lead < text.length() && Character.isWhitespace(text.charAt(lead))) lead++;
+    int tail = text.length();
+    while (tail > lead && Character.isWhitespace(text.charAt(tail - 1))) tail--;
+    if (lead > 0) result.get(0).text = spaces(lead) + result.get(0).text;
+    if (tail < text.length()) {
+      WordInfo last = result.get(result.size() - 1);
+      last.text += spaces(text.length() - tail);
+    }
     return result;
+  }
+
+  private static String spaces(int count) {
+    StringBuilder builder = new StringBuilder(count);
+    for (int i = 0; i < count; i++) builder.append(' ');
+    return builder.toString();
   }
 }
