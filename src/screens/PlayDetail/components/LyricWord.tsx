@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, Component, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   View,
   type LayoutChangeEvent,
@@ -12,12 +12,10 @@ import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanima
 import Text from '@/components/common/Text'
 import { lyricAnimDriver } from './LyricAnimDriver'
 import KaraokeLine from './KaraokeLyric'
-import SkiaLyricLine from './SkiaLyricLine'
+import LyricDissolve from './LyricDissolve'
 import { type Word } from '@/plugins/lyric'
 import { useSettingValue } from '@/store/setting/hook'
-import { useLyricFontFamily, useLyricFontPath } from '@/core/lyricFont'
-import { useTheme } from '@/store/theme/hook'
-import { resolveLocalFontPath } from '@/core/theme/font'
+import { useLyricFontFamily } from '@/core/lyricFont'
 import { useIsPlay } from '@/store/player/hook'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
@@ -46,21 +44,6 @@ interface LineWordProps extends LyricWordProps {
 }
 
 const WIDTH_EPSILON = 0.5
-
-class SkiaLineGuard extends Component<
-  { fallback: ReactNode; children: ReactNode },
-  { failed: boolean }
-> {
-  state = { failed: false }
-
-  static getDerivedStateFromError() {
-    return { failed: true }
-  }
-
-  render() {
-    return this.state.failed ? this.props.fallback : this.props.children
-  }
-}
 
 const LineWord = memo(
   ({
@@ -250,11 +233,7 @@ const MeasuredLyricWord = ({
   const usedPlayedColor = isActive ? playedColor : unplayedColor
   const isPlay = useIsPlay()
   const dissolveEffect = !!useSettingValue('player.lyricDissolveEffect')
-  const lyricFontPath = useLyricFontPath()
   const fontFamily = useLyricFontFamily()
-  const theme = useTheme()
-  const skiaFontPath =
-    lyricFontPath || (theme['font-family'] ? resolveLocalFontPath(theme['font-family']) : '')
 
   const handleWrapLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
     const w = nativeEvent.layout.width
@@ -468,39 +447,7 @@ const MeasuredLyricWord = ({
   const renderScrollLine = () => {
     const skia = skiaLines?.[0]
     if (isActive && skia && skia.chars.length === text.length && skia.lineEnd > 0) {
-      if (dissolveEffect) {
-        return (
-          <SkiaLineGuard
-            fallback={
-              <KaraokeLine
-                text={text}
-                chars={skia.chars}
-                lineEnd={skia.lineEnd}
-                unplayedColor={unplayedColor}
-                playedColor={usedPlayedColor}
-                size={size}
-                textAlign={textAlign}
-                fontWeight={fontWeight}
-                lineHeight={lineHeight}
-              />
-            }
-          >
-            <SkiaLyricLine
-              text={text}
-              chars={skia.chars}
-              lineEnd={skia.lineEnd}
-              unplayedColor={unplayedColor}
-              playedColor={usedPlayedColor}
-              size={size}
-              lineHeight={lineHeight ?? size * 1.3}
-              textAlign={textAlign}
-              fontPath={skiaFontPath}
-              fontFamily={fontFamily}
-            />
-          </SkiaLineGuard>
-        )
-      }
-      return (
+      const line = (
         <KaraokeLine
           text={text}
           chars={skia.chars}
@@ -513,6 +460,18 @@ const MeasuredLyricWord = ({
           lineHeight={lineHeight}
         />
       )
+      if (dissolveEffect) {
+        return (
+          <LyricDissolve
+            lineEnd={skia.lineEnd}
+            lineHeight={lineHeight ?? size * 1.3}
+            color={usedPlayedColor}
+          >
+            {line}
+          </LyricDissolve>
+        )
+      }
+      return line
     }
     if (words?.length) {
       return (
@@ -546,49 +505,36 @@ const MeasuredLyricWord = ({
     )
   }
 
+  const withDissolve = (node: ReactNode, endMs: number | undefined, key: string) => {
+    if (!dissolveEffect || !endMs || endMs <= 0) return node
+    return (
+      <LyricDissolve
+        key={key}
+        lineEnd={endMs}
+        lineHeight={lineHeight ?? size * 1.3}
+        color={usedPlayedColor}
+      >
+        {node}
+      </LyricDissolve>
+    )
+  }
+
   if (numberOfLines === 1 && !scrollWhenOverflow) {
-    return <View onLayout={handleWrapLayout}>{renderScrollLine()}</View>
+    return (
+      <View onLayout={handleWrapLayout}>
+        {withDissolve(
+          renderScrollLine(),
+          skiaLines?.[0]?.lineEnd ?? lineTime + (total ?? wholeTotal ?? 4000),
+          'scroll'
+        )}
+      </View>
+    )
   }
 
   const renderLine = (line: TextLine, i: number) => {
     const skia = skiaLines?.[i]
     if (isActive && skia && skia.chars.length === line.text.length && skia.lineEnd > 0) {
-      if (dissolveEffect) {
-        return (
-          <SkiaLineGuard
-            key={`skia-${i}`}
-            fallback={
-              <KaraokeLine
-                key={i}
-                text={line.text}
-                chars={skia.chars}
-                lineEnd={skia.lineEnd}
-                unplayedColor={unplayedColor}
-                playedColor={usedPlayedColor}
-                size={size}
-                textAlign={textAlign}
-                fontWeight={fontWeight}
-                lineHeight={lineHeight}
-              />
-            }
-          >
-            <SkiaLyricLine
-              key={i}
-              text={line.text}
-              chars={skia.chars}
-              lineEnd={skia.lineEnd}
-              unplayedColor={unplayedColor}
-              playedColor={usedPlayedColor}
-              size={size}
-              lineHeight={lineHeight ?? size * 1.3}
-              textAlign={textAlign}
-              fontPath={skiaFontPath}
-              fontFamily={fontFamily}
-            />
-          </SkiaLineGuard>
-        )
-      }
-      return (
+      const content = (
         <KaraokeLine
           key={i}
           text={line.text}
@@ -602,8 +548,21 @@ const MeasuredLyricWord = ({
           lineHeight={lineHeight}
         />
       )
+      if (dissolveEffect) {
+        return (
+          <LyricDissolve
+            key={`dissolve-${i}`}
+            lineEnd={skia.lineEnd}
+            lineHeight={lineHeight ?? size * 1.3}
+            color={usedPlayedColor}
+          >
+            {content}
+          </LyricDissolve>
+        )
+      }
+      return content
     }
-    return (
+    return withDissolve(
       <LineWord
         key={i}
         text={line.text}
@@ -618,7 +577,9 @@ const MeasuredLyricWord = ({
         lineHeight={lineHeight}
         clipMode={true}
         isActive={isActive}
-      />
+      />,
+      skia?.lineEnd ?? lineTime + lineRanges[i].lineStartTime + lineRanges[i].total,
+      `line-${i}`
     )
   }
 
