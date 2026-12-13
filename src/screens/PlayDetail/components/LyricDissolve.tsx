@@ -22,6 +22,7 @@ interface LyricDissolveProps {
 }
 
 const DISSOLVE_MS = 20
+const LEAD_MS = 80
 const PARTICLE_MS = 160
 const BLOCK_DELAYS = [0.62, 0.08, 0.44, 0, 0.71, 0.28]
 const BLOCK_COUNT = BLOCK_DELAYS.length
@@ -79,7 +80,7 @@ const DissolveBlock = memo(
     const animated = useAnimatedStyle(() => {
       const elapsed = clock.value - start.value
       if (start.value <= 0 || elapsed < 0) {
-        return { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] }
+        return { opacity: 0, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] }
       }
       const raw = elapsed / DISSOLVE_MS
       const local = Math.max(0, Math.min(1, (raw - delay) / Math.max(0.1, 1 - delay)))
@@ -189,7 +190,7 @@ const LyricDissolve = memo(
     const [box, setBox] = useState({ width: 0, height: 0 })
 
     useAnimatedReaction(
-      () => clock.value >= lineEnd,
+      () => clock.value >= lineEnd - LEAD_MS,
       (hit, prev) => {
         if (prev == null) {
           runOnJS(setDissolving)(hit)
@@ -206,14 +207,16 @@ const LyricDissolve = memo(
         setCleared(false)
         return
       }
-      const age = clock.value - lineEnd
-      if (age > DISSOLVE_MS * 4) {
+      const anchor = lineEnd - DISSOLVE_MS
+      const now = clock.value
+      if (now - lineEnd > DISSOLVE_MS * 4) {
         setCleared(true)
         return
       }
-      start.value = clock.value
+      start.value = anchor
       setCleared(false)
-      const timer = setTimeout(() => setCleared(true), DISSOLVE_MS + 16)
+      const total = Math.max(0, anchor - now) + DISSOLVE_MS + 16
+      const timer = setTimeout(() => setCleared(true), total)
       return () => clearTimeout(timer)
     }, [dissolving, lineEnd, clock, start])
 
