@@ -672,8 +672,11 @@ public class LyricView extends Activity implements View.OnTouchListener {
     typefacePath = path == null ? "" : path;
     if (textView == null || windowManager == null) return;
     textView.setTypeface(loadTypeface());
-    if (textView.isAttachedToWindow()) {
+    if (!textView.isAttachedToWindow()) return;
+    try {
       windowManager.updateViewLayout(textView, layoutParams);
+    } catch (Exception e) {
+      Log.w("Lyric", "setTypeface updateViewLayout skipped: " + e.getMessage());
     }
   }
 

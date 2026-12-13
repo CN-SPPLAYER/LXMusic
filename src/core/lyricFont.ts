@@ -32,17 +32,18 @@ export const useLyricFontPath = () => {
 
 export const applyLyricFont = async (): Promise<void> => {
   const path = resolveLyricFontPath(settingState.setting['player.lyricFont'])
-  if (!path || !(await existsFile(path))) {
-    await setDesktopLyricTypeface('asset://fonts/Chinese.ttf')
-    return
+  const exists = path ? await existsFile(path) : false
+  if (exists) {
+    try {
+      await registerFont(LYRIC_FONT_FAMILY, path)
+    } catch {}
   }
-  try {
-    await registerFont(LYRIC_FONT_FAMILY, path)
-  } catch {
-    return
-  }
-  await setDesktopLyricTypeface(path)
+  if (!isDesktopLyricVisible()) return
+  await setDesktopLyricTypeface(exists ? path : 'asset://fonts/Chinese.ttf')
 }
+
+export const isDesktopLyricVisible = (): boolean =>
+  Boolean(settingState.setting['desktopLyric.enable'])
 
 export const copyLyricFont = async (srcPath: string): Promise<{ path: string; name: string }> => {
   if (!isSupportedFontFile(srcPath)) throw new Error('仅支持 ttf / otf 字体文件')
