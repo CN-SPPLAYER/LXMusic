@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { StyleSheet, TouchableOpacity, View } from 'react-native'
+import { PermissionsAndroid, Platform, StyleSheet, TouchableOpacity, View } from 'react-native'
 import Svg, { Rect } from 'react-native-svg'
 import { Skia, ImageFormat } from '@shopify/react-native-skia'
 import RNFS from 'react-native-fs'
@@ -41,6 +41,22 @@ export default ({ title, matrix, status, message, onRefresh, onClose }: QrLoginU
 
   const handleSave = useCallback(async () => {
     if (!matrix || !count) return
+    const osVersion = Number(Platform.Version ?? 0)
+    const needsLegacyPermission = osVersion < 30
+    if (needsLegacyPermission) {
+      const writeGranted = await PermissionsAndroid.check(
+        PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE
+      )
+      if (!writeGranted) {
+        const granted = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE
+        )
+        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+          toast('没有存储权限，无法保存二维码')
+          return
+        }
+      }
+    }
     try {
       const imgSize = 512
       const imgCell = imgSize / (count + QUIET_ZONE * 2)
@@ -65,14 +81,18 @@ export default ({ title, matrix, status, message, onRefresh, onClose }: QrLoginU
       const image = surface.makeImageSnapshot()
       const b64 = image.encodeToBase64(ImageFormat.PNG, 100)
       surface.dispose()
-      const dir = `${RNFS.PicturesDirectoryPath}/LXMusic`
-      await RNFS.mkdir(dir)
-      const filePath = `${dir}/qr_${Date.now()}.png`
+      const picBaseDir = RNFS.PicturesDirectoryPath || RNFS.DownloadDirectoryPath
+      const saveDir = `${picBaseDir}/LXMusic`
+      const exists = await RNFS.exists(saveDir).catch(() => false)
+      if (!exists) await RNFS.mkdir(saveDir).catch(() => {})
+      const inDir = await RNFS.exists(saveDir).catch(() => false)
+      const filePath = `${inDir ? saveDir : picBaseDir}/qr_${Date.now()}.png`
       await RNFS.writeFile(filePath, b64, 'base64')
-      await RNFS.scanFile(filePath)
-      toast('二维码已保存到相册')
-    } catch {
-      toast('保存二维码失败')
+      await RNFS.scanFile(filePath).catch(() => {})
+      toast(inDir ? '二维码已保存到相册' : `二维码已保存到 ${picBaseDir}`)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      toast(`保存二维码失败：${message.slice(0, 60)}`)
     }
   }, [matrix, count])
 
