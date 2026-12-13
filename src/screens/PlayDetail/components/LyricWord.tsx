@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, Component, type ReactNode } from 'react'
 import {
   View,
   type LayoutChangeEvent,
@@ -46,6 +46,21 @@ interface LineWordProps extends LyricWordProps {
 }
 
 const WIDTH_EPSILON = 0.5
+
+class SkiaLineGuard extends Component<
+  { fallback: ReactNode; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children
+  }
+}
 
 const LineWord = memo(
   ({
@@ -455,18 +470,34 @@ const MeasuredLyricWord = ({
     if (isActive && skia && skia.chars.length === text.length && skia.lineEnd > 0) {
       if (dissolveEffect) {
         return (
-          <SkiaLyricLine
-            text={text}
-            chars={skia.chars}
-            lineEnd={skia.lineEnd}
-            unplayedColor={unplayedColor}
-            playedColor={usedPlayedColor}
-            size={size}
-            lineHeight={lineHeight ?? size * 1.3}
-            textAlign={textAlign}
-            fontPath={skiaFontPath}
-            fontFamily={fontFamily}
-          />
+          <SkiaLineGuard
+            fallback={
+              <KaraokeLine
+                text={text}
+                chars={skia.chars}
+                lineEnd={skia.lineEnd}
+                unplayedColor={unplayedColor}
+                playedColor={usedPlayedColor}
+                size={size}
+                textAlign={textAlign}
+                fontWeight={fontWeight}
+                lineHeight={lineHeight}
+              />
+            }
+          >
+            <SkiaLyricLine
+              text={text}
+              chars={skia.chars}
+              lineEnd={skia.lineEnd}
+              unplayedColor={unplayedColor}
+              playedColor={usedPlayedColor}
+              size={size}
+              lineHeight={lineHeight ?? size * 1.3}
+              textAlign={textAlign}
+              fontPath={skiaFontPath}
+              fontFamily={fontFamily}
+            />
+          </SkiaLineGuard>
         )
       }
       return (
@@ -524,19 +555,37 @@ const MeasuredLyricWord = ({
     if (isActive && skia && skia.chars.length === line.text.length && skia.lineEnd > 0) {
       if (dissolveEffect) {
         return (
-          <SkiaLyricLine
-            key={i}
-            text={line.text}
-            chars={skia.chars}
-            lineEnd={skia.lineEnd}
-            unplayedColor={unplayedColor}
-            playedColor={usedPlayedColor}
-            size={size}
-            lineHeight={lineHeight ?? size * 1.3}
-            textAlign={textAlign}
-            fontPath={skiaFontPath}
-            fontFamily={fontFamily}
-          />
+          <SkiaLineGuard
+            key={`skia-${i}`}
+            fallback={
+              <KaraokeLine
+                key={i}
+                text={line.text}
+                chars={skia.chars}
+                lineEnd={skia.lineEnd}
+                unplayedColor={unplayedColor}
+                playedColor={usedPlayedColor}
+                size={size}
+                textAlign={textAlign}
+                fontWeight={fontWeight}
+                lineHeight={lineHeight}
+              />
+            }
+          >
+            <SkiaLyricLine
+              key={i}
+              text={line.text}
+              chars={skia.chars}
+              lineEnd={skia.lineEnd}
+              unplayedColor={unplayedColor}
+              playedColor={usedPlayedColor}
+              size={size}
+              lineHeight={lineHeight ?? size * 1.3}
+              textAlign={textAlign}
+              fontPath={skiaFontPath}
+              fontFamily={fontFamily}
+            />
+          </SkiaLineGuard>
         )
       }
       return (

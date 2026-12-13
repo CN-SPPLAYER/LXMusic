@@ -3,6 +3,7 @@ import { View, type LayoutChangeEvent } from 'react-native'
 import {
   Canvas,
   Circle,
+  FontStyle,
   Group,
   Skia,
   Text as SkiaText,
@@ -32,14 +33,18 @@ const CHAR_FADE_MS = 260
 const PARTICLE_COUNT = 3
 
 const measure = (font: SkFont, value: string) => {
-  const target = font as unknown as {
-    measureText?: (input: string) => number | { width: number }
-    getTextWidth?: (input: string) => number
+  try {
+    const target = font as unknown as {
+      measureText?: (input: string) => number | { width: number }
+      getTextWidth?: (input: string) => number
+    }
+    const measured = target.measureText?.(value)
+    if (typeof measured === 'number') return measured
+    if (measured) return measured.width
+    return target.getTextWidth?.(value) ?? 0
+  } catch {
+    return 0
   }
-  const measured = target.measureText?.(value)
-  if (typeof measured === 'number') return measured
-  if (measured) return measured.width
-  return target.getTextWidth?.(value) ?? 0
 }
 
 const SkiaParticle = memo(
@@ -197,11 +202,31 @@ const SkiaLyricLine = memo(
     }, [fontPath])
 
     const fontSize = useMemo(() => setSpText(size), [size])
-    const font = useMemo(() => Skia.Font(typeface ?? undefined, fontSize), [typeface, fontSize])
+    const systemTypeface = useMemo(() => {
+      try {
+        return Skia.FontMgr.System().matchFamilyStyle('sans-serif', FontStyle.Normal)
+      } catch {
+        return null
+      }
+    }, [])
+    const font = useMemo(() => {
+      try {
+        const face = typeface ?? systemTypeface
+        if (!face) return null
+        return Skia.Font(face, fontSize)
+      } catch {
+        return null
+      }
+    }, [typeface, systemTypeface, fontSize])
 
     const baseline = useMemo(() => {
-      const metrics = font.getMetrics()
-      return -metrics.ascent + Math.max(0, (lineHeight - fontSize * 1.3) / 2)
+      if (!font) return fontSize
+      try {
+        const metrics = font.getMetrics()
+        return -metrics.ascent + Math.max(0, (lineHeight - fontSize * 1.3) / 2)
+      } catch {
+        return fontSize
+      }
     }, [font, fontSize, lineHeight])
 
     const glyphs = useMemo(() => {
@@ -215,7 +240,7 @@ const SkiaLyricLine = memo(
     }, [text])
 
     const advances = useMemo(
-      () => glyphs.map((glyph) => measure(font, glyph.char)),
+      () => (font ? glyphs.map((glyph) => measure(font, glyph.char)) : []),
       [glyphs, font]
     )
     const offsets = useMemo(() => {
@@ -244,7 +269,7 @@ const SkiaLyricLine = memo(
           ? boxWidth - total
           : 0
 
-    if (chars.length !== text.length || total <= 0) {
+    if (!font || chars.length !== text.length || total <= 0) {
       return (
         <Text
           size={size}
