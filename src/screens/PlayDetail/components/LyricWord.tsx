@@ -37,6 +37,7 @@ interface LyricWordProps {
   rowLabel?: string
   style?: StyleProp<ViewStyle>
   allowDissolve?: boolean
+  dissolveAt?: number
 }
 
 interface LineWordProps extends LyricWordProps {
@@ -224,6 +225,7 @@ const MeasuredLyricWord = ({
   scrollWhenOverflow = false,
   style,
   allowDissolve = false,
+  dissolveAt,
 }: LyricWordProps) => {
   const [boxWidth, setBoxWidth] = useState(0)
   const [textLines, setTextLines] = useState<TextLine[]>([])
@@ -263,7 +265,7 @@ const MeasuredLyricWord = ({
     }
     if (boxWidth > 0) {
       const cached = measurementCache.get(
-        `${text}:${size}:${fontWeight}:${Math.round(boxWidth)}`
+        `${text}:${size}:${fontWeight}:${fontFamily ?? ''}:${Math.round(boxWidth)}`
       )
       if (cached) {
         setTextLines(cached)
@@ -300,7 +302,7 @@ const MeasuredLyricWord = ({
     if (scrollWhenOverflow) setTextWidth(lines[0]?.width ?? 0)
     if (boxWidth > 0) {
       measurementCache.set(
-        `${text}:${size}:${fontWeight}:${Math.round(boxWidth)}`,
+        `${text}:${size}:${fontWeight}:${fontFamily ?? ''}:${Math.round(boxWidth)}`,
         lines
       )
     }
@@ -524,7 +526,7 @@ const MeasuredLyricWord = ({
       <LyricDissolve
         key={key}
         text={text}
-        lineEnd={endMs}
+        lineEnd={dissolveAt ?? endMs}
         size={size}
         lineHeight={lineHeight ?? size * 1.3}
         color={playedColor}

@@ -119,10 +119,8 @@ const KaraokeLine = memo(
       return from + ((now - start) / (end - start)) * (to - from)
     }, [chars, lineEnd, boxWidth])
 
-    const playedStyle = useAnimatedStyle(() => ({ width: clip.value }))
-    const unplayedInsetStyle = useAnimatedStyle(() => ({ left: clip.value }))
     const unplayedShiftStyle = useAnimatedStyle(() => ({
-      transform: [{ translateX: -clip.value }],
+      transform: [{ translateX: clip.value }],
     }))
 
     const textStyle: TextStyle = {
@@ -150,19 +148,13 @@ const KaraokeLine = memo(
           size={size}
           color={unplayedColor}
           style={[textStyle, boxWidth > 0 ? { opacity: 0 } : null]}
-          numberOfLines={1}
-          ellipsizeMode="clip"
           textBreakStrategy="simple"
         >
           {text}
         </Text>
-        <Animated.View
+        <View
           pointerEvents="none"
-          renderToHardwareTextureAndroid
-          style={[
-            { position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden' },
-            playedStyle,
-          ]}
+          style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: 0, overflow: 'hidden' }}
         >
           <Text
             size={size}
@@ -174,19 +166,13 @@ const KaraokeLine = memo(
           >
             {text}
           </Text>
-        </Animated.View>
+        </View>
         {boxWidth > 0 ? (
           <Animated.View
             pointerEvents="none"
-            renderToHardwareTextureAndroid
-            style={[
-              { position: 'absolute', top: 0, bottom: 0, right: 0, overflow: 'hidden' },
-              unplayedInsetStyle,
-            ]}
+            style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: 0, overflow: 'hidden' }}
           >
-            <Animated.View
-              style={[{ position: 'absolute', left: 0, top: 0, width: boxWidth }, unplayedShiftStyle]}
-            >
+            <Animated.View style={[{ width: boxWidth }, unplayedShiftStyle]}>
               <Text
                 size={size}
                 color={unplayedColor}

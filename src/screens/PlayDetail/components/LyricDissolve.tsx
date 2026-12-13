@@ -23,10 +23,10 @@ interface LyricDissolveProps {
 
 const BLOCK_DELAYS = [0.42, 0.05, 0.55, 0.12, 0.38, 0.02]
 const BLOCK_COUNT = BLOCK_DELAYS.length
-const DISSOLVE_MS = 25
+const DISSOLVE_MS = 320
 const BLOCK_DURATION = 0.45
 const PARTICLE_COUNT = 12
-const PARTICLE_LIFE_MS = 220
+const PARTICLE_LIFE_MS = 420
 
 const sharedStyleOf = ({
   size,
@@ -161,9 +161,12 @@ const LyricDissolve = memo(
     const [box, setBox] = useState({ width: 0, height: 0 })
 
     useAnimatedReaction(
-      () => clock.value >= lineEnd - 150,
+      () => clock.value >= lineEnd,
       (hit, prev) => {
-        if (prev == null) return
+        if (prev == null) {
+          runOnJS(setDissolving)(hit)
+          return
+        }
         if (hit && !prev) runOnJS(setDissolving)(true)
         else if (!hit && prev) runOnJS(setDissolving)(false)
       },

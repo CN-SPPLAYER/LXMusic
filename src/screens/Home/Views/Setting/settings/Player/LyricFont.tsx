@@ -28,8 +28,8 @@ export default memo(() => {
         if (!path) return
         try {
           const font = await copyLyricFont(path)
-          updateSetting({ 'player.lyricFont': font.path, 'player.lyricFontName': font.name })
           await applyLyricFont()
+          updateSetting({ 'player.lyricFont': font.path, 'player.lyricFontName': font.name })
           toast(t('lyric_font_import_success'))
         } catch (error: any) {
           toast(t('lyric_font_import_failed', { msg: error.message }))
@@ -40,8 +40,8 @@ export default memo(() => {
 
   const handleRemove = useCallback(async () => {
     await removeLyricFont()
-    updateSetting({ 'player.lyricFont': '', 'player.lyricFontName': '' })
     await applyLyricFont()
+    updateSetting({ 'player.lyricFont': '', 'player.lyricFontName': '' })
     toast(t('lyric_font_remove'))
   }, [t])
 

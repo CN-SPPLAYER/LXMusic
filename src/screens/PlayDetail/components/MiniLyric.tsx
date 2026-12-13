@@ -152,7 +152,11 @@ const MiniLyric = ({
       : 4000
     const nextTime = lyricLines[index + 1]?.time ?? Infinity
     const total = Math.min(wordTotal, nextTime - (line?.time ?? 0))
-    return { lineTime: line?.time ?? 0, total: total > 0 ? total : 4000 }
+    return {
+      lineTime: line?.time ?? 0,
+      total: total > 0 ? total : 4000,
+      dissolveAt: Number.isFinite(nextTime) ? nextTime : 0,
+    }
   }
 
   const syncedTranslations = useMemo(
@@ -166,13 +170,12 @@ const MiniLyric = ({
   )
 
   const outgoingStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(handoff.value, [0, 0.4, 1], [1, 0, 0], Extrapolation.CLAMP),
     transform: [
       {
         translateY:
           -direction.value *
           slideMotion.value *
-          interpolate(handoff.value, [0, 0.4, 1], [0, SLIDE_OUT, SLIDE_OUT], Extrapolation.CLAMP),
+          interpolate(handoff.value, [0, 1], [0, SLIDE_OUT], Extrapolation.CLAMP),
       },
     ],
   }))
@@ -203,7 +206,8 @@ const MiniLyric = ({
             words={words}
             lineTime={timing.lineTime}
             total={timing.total}
-            unplayedColor={unplayedColor}
+            dissolveAt={timing.dissolveAt}
+            unplayedColor={opts.dim ? activeColor : unplayedColor}
             playedColor={activeColor}
             isActive={true}
             size={fontSize}
@@ -220,7 +224,8 @@ const MiniLyric = ({
               words={syncedTranslations[index]?.[0] ?? null}
               lineTime={timing.lineTime}
               total={timing.total}
-              unplayedColor={unplayedColor}
+              dissolveAt={timing.dissolveAt}
+              unplayedColor={opts.dim ? translationColor : unplayedColor}
               playedColor={translationColor}
               isActive={true}
               size={fontSize}
@@ -284,7 +289,7 @@ const MiniLyric = ({
         <View style={styles.stage}>
           {outgoingIndex != null && outgoingLyric ? (
             <Animated.View pointerEvents="none" style={[styles.layer, outgoingStyle]}>
-              {renderLine(outgoingIndex, { karaoke: false, dim: true })}
+              {renderLine(outgoingIndex, { karaoke: true, dim: true })}
             </Animated.View>
           ) : null}
           <Animated.View style={incomingStyle}>
