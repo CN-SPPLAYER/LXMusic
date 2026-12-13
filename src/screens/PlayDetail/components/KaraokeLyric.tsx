@@ -148,6 +148,8 @@ const KaraokeLine = memo(
           size={size}
           color={unplayedColor}
           style={[textStyle, boxWidth > 0 ? { opacity: 0 } : null]}
+          numberOfLines={1}
+          ellipsizeMode="clip"
           textBreakStrategy="simple"
         >
           {text}

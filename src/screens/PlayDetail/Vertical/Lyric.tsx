@@ -197,7 +197,7 @@ const LrcLine = memo(
           </AnimatedColorText>
         )}
         {line.extendedLyrics.map((lrc, index) =>
-          translationWords[index]?.length ? (
+          translationWords[index]?.[0]?.length ? (
             <LyricWord
               key={index}
               text={lrc}
