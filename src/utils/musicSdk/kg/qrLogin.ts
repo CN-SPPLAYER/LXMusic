@@ -4,6 +4,8 @@ import { httpFetch } from '../../request'
 const QR_KEY_URL = 'https://login-user.kugou.com/v2/qrcode'
 const QR_CHECK_URL = 'https://login-user.kugou.com/v2/get_userinfo_qrcode'
 const SALT_WEB = 'NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt'
+const UA_DESKTOP =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
 const QR_TEXT = 'https://h5.kugou.com/apps/loginQRCode/html/index.html?appid=3116&'
 const DFID_POOL = '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ'
@@ -21,8 +23,32 @@ const randomGuid = () =>
     GUID_POOL
   )}-${8 + Math.floor(Math.random() * 4)}${randomChars(3, GUID_POOL)}-${randomChars(12, GUID_POOL)}`
 
-const DFID = randomChars(24, DFID_POOL)
-const MID = stringMd5(randomGuid())
+const hexToDecimal = (hex: string): string => {
+  const digits: number[] = [0]
+  for (const char of hex) {
+    let carry = parseInt(char, 16)
+    for (let i = 0; i < digits.length; i++) {
+      const current = digits[i] * 16 + carry
+      digits[i] = current % 10
+      carry = Math.floor(current / 10)
+    }
+    while (carry > 0) {
+      digits.push(carry % 10)
+      carry = Math.floor(carry / 10)
+    }
+  }
+  while (digits.length > 1 && digits[digits.length - 1] === 0) digits.pop()
+  return digits.reverse().join('')
+}
+
+let deviceDfid = ''
+let deviceMid = ''
+
+const ensureDevice = () => {
+  if (deviceMid) return
+  deviceDfid = randomChars(24, DFID_POOL)
+  deviceMid = hexToDecimal(stringMd5(randomGuid()))
+}
 
 const signWeb = (params: Record<string, string>) => {
   const text = Object.keys(params)
@@ -33,10 +59,11 @@ const signWeb = (params: Record<string, string>) => {
 }
 
 const requestKugou = (base: string, custom: Record<string, string>) => {
+  ensureDevice()
   const clienttime = String(Math.floor(Date.now() / 1000))
   const params: Record<string, string> = {
-    dfid: DFID,
-    mid: MID,
+    dfid: deviceDfid,
+    mid: deviceMid,
     uuid: '-',
     appid: '1001',
     clientver: '20489',
@@ -50,8 +77,9 @@ const requestKugou = (base: string, custom: Record<string, string>) => {
   return httpFetch(`${base}?${query}`, {
     method: 'get',
     headers: {
-      dfid: DFID,
-      mid: MID,
+      'User-Agent': UA_DESKTOP,
+      dfid: deviceDfid,
+      mid: deviceMid,
       clienttime,
       'kg-rc': '1',
       'kg-thash': '5d816a0',
