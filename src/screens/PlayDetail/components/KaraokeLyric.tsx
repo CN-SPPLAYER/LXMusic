@@ -132,20 +132,21 @@ const KaraokeLine = memo(
       return from + ((now - start) / (end - start)) * (to - from)
     }, [chars, lineEnd, textWidth])
 
-    const playedStyle = useAnimatedStyle(() => {
-      const c = Math.round(clip.value)
-      return { width: c }
-    })
+    const playedClipStyle = useAnimatedStyle(() => ({
+      transform: [{ translateX: clip.value - textWidth }],
+    }))
 
-    const unplayedClipStyle = useAnimatedStyle(() => {
-      const c = Math.round(clip.value)
-      return { left: c }
-    })
+    const playedContentStyle = useAnimatedStyle(() => ({
+      transform: [{ translateX: textWidth - clip.value }],
+    }))
 
-    const unplayedContentStyle = useAnimatedStyle(() => {
-      const c = Math.round(clip.value)
-      return { transform: [{ translateX: -c }] }
-    })
+    const unplayedClipStyle = useAnimatedStyle(() => ({
+      transform: [{ translateX: clip.value }],
+    }))
+
+    const unplayedContentStyle = useAnimatedStyle(() => ({
+      transform: [{ translateX: -clip.value }],
+    }))
 
     const textStyle: TextStyle = {
       textAlign,
@@ -176,25 +177,41 @@ const KaraokeLine = memo(
             <Animated.View
               pointerEvents="none"
               style={[
-                { position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden' },
-                playedStyle,
+                {
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: textWidth,
+                  overflow: 'hidden',
+                },
+                playedClipStyle,
               ]}
             >
-              <Text
-                size={size}
-                color={playedColor}
-                style={[textStyle, { width: textWidth }]}
-                numberOfLines={1}
-                ellipsizeMode="clip"
-                textBreakStrategy="simple"
-              >
-                {text}
-              </Text>
+              <Animated.View style={[{ width: textWidth }, playedContentStyle]}>
+                <Text
+                  size={size}
+                  color={playedColor}
+                  style={[textStyle, { width: textWidth }]}
+                  numberOfLines={1}
+                  ellipsizeMode="clip"
+                  textBreakStrategy="simple"
+                >
+                  {text}
+                </Text>
+              </Animated.View>
             </Animated.View>
             <Animated.View
               pointerEvents="none"
               style={[
-                { position: 'absolute', top: 0, bottom: 0, right: 0, overflow: 'hidden' },
+                {
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: textWidth,
+                  overflow: 'hidden',
+                },
                 unplayedClipStyle,
               ]}
             >

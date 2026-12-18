@@ -26,6 +26,18 @@ jobs:
       - name: Setup Env
         uses: ./.github/actions/setup
 
+      - name: Get package version
+        id: package_version
+        shell: bash
+        run: |
+          PACKAGE_VERSION=$(TZ='Asia/Shanghai' date +'%Y.%m.%d-%H%M%S')
+          APPLICATION_NAME=$(node -p -e 'require("./package.json").name')
+          node -e 'const fs=require("fs");const p=require("./package.json");p.version=process.argv[1];fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")' "${PACKAGE_VERSION}"
+          echo "PACKAGE_VERSION=${PACKAGE_VERSION}" >> "$GITHUB_ENV"
+          echo "APPLICATION_NAME=${APPLICATION_NAME}" >> "$GITHUB_ENV"
+          echo "package_version=${PACKAGE_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "application_name=${APPLICATION_NAME}" >> "$GITHUB_OUTPUT"
+
       - name: Build Packages
         env:
           DISABLE_SVG: 1
@@ -38,33 +50,13 @@ jobs:
           ./gradlew assembleRelease -PMYAPP_UPLOAD_STORE_FILE='${{ secrets.MYAPP_UPLOAD_STORE_FILE }}' -PMYAPP_UPLOAD_KEY_ALIAS='${{ secrets.MYAPP_UPLOAD_KEY_ALIAS }}' -PMYAPP_UPLOAD_STORE_PASSWORD='${{ secrets.MYAPP_UPLOAD_STORE_PASSWORD }}' -PMYAPP_UPLOAD_KEY_PASSWORD='${{ secrets.MYAPP_UPLOAD_KEY_PASSWORD }}'
           rm -f app/${{ secrets.MYAPP_UPLOAD_STORE_FILE }}
 
-      - name: Get package version
-        id: package_version
-        shell: bash
-        run: |
-          PACKAGE_VERSION=$(node -p -e 'require("./package.json").version')
-          APPLICATION_NAME=$(node -p -e 'require("./package.json").name')
-          echo "PACKAGE_VERSION=${PACKAGE_VERSION}" >> "$GITHUB_ENV"
-          echo "APPLICATION_NAME=${APPLICATION_NAME}" >> "$GITHUB_ENV"
-          echo "package_version=${PACKAGE_VERSION}" >> "$GITHUB_OUTPUT"
-          echo "application_name=${APPLICATION_NAME}" >> "$GITHUB_OUTPUT"
-
       - name: Resolve release target
         id: release_target
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
-          BASE_TAG="v${PACKAGE_VERSION}"
-          if gh release view "${BASE_TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            RELEASE_TAG="${BASE_TAG}-test.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
-            RELEASE_NAME="${BASE_TAG} test ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
-            RELEASE_PRERELEASE="true"
-          else
-            RELEASE_TAG="${BASE_TAG}"
-            RELEASE_NAME="${BASE_TAG}"
-            RELEASE_PRERELEASE="false"
-          fi
+          RELEASE_TAG="v${PACKAGE_VERSION}"
+          RELEASE_NAME="${RELEASE_TAG}"
+          RELEASE_PRERELEASE="false"
 
           echo "RELEASE_TAG=${RELEASE_TAG}" >> "$GITHUB_ENV"
           echo "RELEASE_NAME=${RELEASE_NAME}" >> "$GITHUB_ENV"
