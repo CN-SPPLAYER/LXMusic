@@ -5,7 +5,7 @@ import MusicAddBtn from './MusicAddBtn'
 import DesktopLyricBtn from './DesktopLyricBtn'
 import CommentBtn from './CommentBtn'
 import { memo, useRef, useCallback } from 'react'
-import Btn from './Btn'
+import Btn, { BTN_WIDTH } from './Btn'
 import { type Position } from '@/screens/Home/Views/Mylist/MusicList/ListMenu'
 import PlayDetailMenu, {
   type PlayDetailMenuType,
@@ -22,7 +22,9 @@ import MusicDownloadModal, {
   type MusicDownloadModalType,
 } from '@/screens/Home/Views/Mylist/MusicList/MusicDownloadModal'
 import settingState from '@/store/setting/state'
-import { openMvFromMusicInfo } from '@/core/mv'
+import { openMvFromMusicInfo, hasMvFromMusicInfo } from '@/core/mv'
+import { usePlayerForeground } from '@/screens/PlayDetail/usePlayerInk'
+import MvBadge from '@/screens/PlayDetail/components/MvBadge'
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
 import DebugPlayModal, {
   type DebugPlayModalType,
@@ -55,7 +57,9 @@ export default memo(({ componentId }: { componentId: string }) => {
   const metadataEditRef = useRef<MetadataEditType>(null)
   const fileInfoModalRef = useRef<FileInfoModalType>(null)
   const playMusicInfo = usePlayMusicInfo()
+  const foreground = usePlayerForeground()
   const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo)
+  const hasMv = hasMvFromMusicInfo(playMusicInfo.musicInfo)
 
   const handleShowMenu = useCallback(() => {
     const musicInfo = playerState.playMusicInfo.musicInfo
@@ -89,6 +93,12 @@ export default memo(({ componentId }: { componentId: string }) => {
 
   const onPlayMv = useCallback((info: SelectInfo) => {
     void openMvFromMusicInfo(info.musicInfo)
+  }, [])
+
+  const handleMvPress = useCallback(() => {
+    const musicInfo = playerState.playMusicInfo.musicInfo
+    if (!musicInfo) return
+    void openMvFromMusicInfo('progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo)
   }, [])
 
   const onClearCache = (info: SelectInfo) => {
@@ -135,6 +145,15 @@ export default memo(({ componentId }: { componentId: string }) => {
         <MusicAddBtn />
         <PlayModeBtn />
         {isOneDrive ? null : <CommentBtn />}
+        {hasMv ? (
+          <TouchableOpacity
+            style={{ ...styles.mvBtn, width: BTN_WIDTH, height: BTN_WIDTH }}
+            activeOpacity={0.6}
+            onPress={handleMvPress}
+          >
+            <MvBadge color={foreground} />
+          </TouchableOpacity>
+        ) : null}
         <Btn icon="dots-vertical" onPress={handleShowMenu} ref={moreBtnRef} />
       </View>
 
@@ -167,5 +186,10 @@ const styles = createStyle({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
+  },
+  mvBtn: {
+    marginLeft: 5,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 })

@@ -26,6 +26,7 @@ import {
 } from '@/core/search/search'
 import { startMusicRecognition } from '@/core/musicRecognition'
 import { getList as getHotSearchList } from '@/core/hotSearch'
+import kwTipSearch from '@/utils/musicSdk/kw/tipSearch'
 
 import { createStyle } from '@/utils/tools'
 import { setSpText } from '@/utils/pixelRatio'
@@ -227,7 +228,7 @@ const Chip = memo(({ label, selected, onPress }: ChipProps) => {
   )
 })
 
-const SEARCH_DEBOUNCE_MS = 300
+const TIP_SEARCH_DEBOUNCE_MS = 250
 
 let hotCache: string[] = []
 
@@ -243,9 +244,13 @@ const SearchPage = memo(() => {
   const listRef = useRef<ListType>(null)
   const inputRef = useRef<RNTextInput>(null)
   const keywordRef = useRef('')
-  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const tipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const tipSeqRef = useRef(0)
 
   const [keyword, setKeyword] = useState('')
+  const [tipList, setTipList] = useState<string[]>([])
+  const [showTipList, setShowTipList] = useState(false)
+  const [hasSubmitted, setHasSubmitted] = useState(false)
   const [type, setType] = useState<SearchType>('music')
   const [source, setSource] = useState<PlatformId>('tx')
   const [curtainOpen, setCurtainOpen] = useState(false)
@@ -335,10 +340,11 @@ const SearchPage = memo(() => {
     loadHot()
   }, [loadHot, isShowHotSearch])
 
-  const cancelPendingSearch = useCallback(() => {
-    if (searchTimerRef.current) {
-      clearTimeout(searchTimerRef.current)
-      searchTimerRef.current = null
+  const cancelPendingTip = useCallback(() => {
+    tipSeqRef.current += 1
+    if (tipTimerRef.current) {
+      clearTimeout(tipTimerRef.current)
+      tipTimerRef.current = null
     }
   }, [])
 
@@ -350,75 +356,105 @@ const SearchPage = memo(() => {
     [source, type]
   )
 
-  const scheduleSearch = useCallback(() => {
-    cancelPendingSearch()
-    searchTimerRef.current = setTimeout(() => {
-      searchTimerRef.current = null
-      runSearch(keywordRef.current)
-    }, SEARCH_DEBOUNCE_MS)
-  }, [cancelPendingSearch, runSearch])
-
-  useEffect(() => cancelPendingSearch, [cancelPendingSearch])
+  useEffect(() => cancelPendingTip, [cancelPendingTip])
 
   useEffect(() => {
+    if (!hasSubmitted || showTipList) return
     runSearch(keywordRef.current)
-  }, [runSearch, searchSeq])
+  }, [hasSubmitted, runSearch, searchSeq, showTipList])
+
+  const handleChangeText = useCallback(
+    (text: string) => {
+      keywordRef.current = text
+      setKeyword(text)
+      cancelPendingTip()
+      setHasSubmitted(false)
+      const trimmed = text.trim()
+      if (!trimmed) {
+        setTipList([])
+        setShowTipList(false)
+        setSelectedList(null)
+        return
+      }
+      const seq = tipSeqRef.current
+      tipTimerRef.current = setTimeout(() => {
+        tipTimerRef.current = null
+        if (seq !== tipSeqRef.current) return
+        void kwTipSearch
+          .search(trimmed)
+          .then((list) => {
+            if (seq !== tipSeqRef.current) return
+            const nextList = (Array.isArray(list) ? list : []).filter(
+              (item) => typeof item === 'string' && item.trim().length > 0
+            )
+            setTipList(nextList)
+            setShowTipList(true)
+          })
+          .catch(() => {
+            if (seq !== tipSeqRef.current) return
+            setTipList([])
+            setShowTipList(true)
+          })
+      }, TIP_SEARCH_DEBOUNCE_MS)
+    },
+    [cancelPendingTip]
+  )
 
   const handleSubmit = useCallback(
     (text: string) => {
       const trimmed = text.trim()
-      cancelPendingSearch()
+      cancelPendingTip()
       inputRef.current?.blur()
       setSelectedList(null)
+      setShowTipList(false)
+      setTipList([])
       keywordRef.current = trimmed
       if (!trimmed) {
         setKeyword('')
+        setHasSubmitted(false)
         return
       }
       setKeyword(trimmed)
+      setHasSubmitted(true)
       setSearchSeq((seq) => seq + 1)
       void addHistoryWord(trimmed).then(() => {
         setHistory([...searchState.historyList])
       })
     },
-    [cancelPendingSearch]
+    [cancelPendingTip]
   )
 
   const handlePickWord = useCallback(
     (word: string) => {
-      cancelPendingSearch()
+      cancelPendingTip()
+      inputRef.current?.blur()
       setCurtainOpen(false)
       setSelectedList(null)
+      setShowTipList(false)
+      setTipList([])
       keywordRef.current = word
       setKeyword(word)
+      setHasSubmitted(true)
       setSearchSeq((seq) => seq + 1)
       void addHistoryWord(word).then(() => {
         setHistory([...searchState.historyList])
       })
     },
-    [cancelPendingSearch]
+    [cancelPendingTip]
   )
 
-  const handleTypeChange = useCallback(
-    (next: SearchType) => {
-      cancelPendingSearch()
-      setCurtainOpen(false)
-      setType(next)
-      setSelectedList(null)
-    },
-    [cancelPendingSearch]
-  )
+  const handleTypeChange = useCallback((next: SearchType) => {
+    setCurtainOpen(false)
+    setType(next)
+    setSelectedList(null)
+  }, [])
 
-  const handleSourceChange = useCallback(
-    (next: PlatformId) => {
-      cancelPendingSearch()
-      setSource(next)
-      const supported = typesForPlatform(next)
-      setType((current) => (supported.includes(current) ? current : supported[0]))
-      setSelectedList(null)
-    },
-    [cancelPendingSearch]
-  )
+  const handleSourceChange = useCallback((next: PlatformId) => {
+    setSource(next)
+    const supported = typesForPlatform(next)
+    setType((current) => (supported.includes(current) ? current : supported[0]))
+    setSelectedList(null)
+  }, [])
 
   const handleClearHistory = useCallback(() => {
     clearHistoryList()
@@ -433,14 +469,18 @@ const SearchPage = memo(() => {
   }, [])
 
   const handleClearInput = useCallback(() => {
-    cancelPendingSearch()
+    cancelPendingTip()
     keywordRef.current = ''
     setKeyword('')
+    setTipList([])
+    setShowTipList(false)
+    setHasSubmitted(false)
     setSelectedList(null)
     setCurtainOpen(false)
-  }, [cancelPendingSearch])
+  }, [cancelPendingTip])
 
-  const showDiscovery = keyword.length === 0
+  const showDiscovery = keyword.trim().length === 0
+  const showSuggestionList = showTipList && keyword.trim().length > 0 && tipList.length > 0
   const boardHostWidth =
     windowWidth -
     S.pagePaddingH * 2 -
@@ -489,16 +529,7 @@ const SearchPage = memo(() => {
               placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
               value={keyword}
               returnKeyType="search"
-              onChangeText={(text) => {
-                keywordRef.current = text
-                setKeyword(text)
-                if (!text) {
-                  cancelPendingSearch()
-                  setSelectedList(null)
-                  return
-                }
-                scheduleSearch()
-              }}
+              onChangeText={handleChangeText}
               onSubmitEditing={({ nativeEvent }) => handleSubmit(nativeEvent.text)}
             />
             {keyword ? (
@@ -689,6 +720,45 @@ const SearchPage = memo(() => {
               </>
             ) : null}
           </ScrollView>
+        ) : showSuggestionList ? (
+          <ScrollView
+            style={styles.content}
+            contentContainerStyle={[styles.tipListContent, { paddingBottom: safeBottom }]}
+            keyboardShouldPersistTaps="always"
+            showsVerticalScrollIndicator={false}
+          >
+            <View
+              style={[
+                styles.tipBox,
+                {
+                  backgroundColor: surface.surface,
+                  borderColor: surface.border,
+                },
+              ]}
+            >
+              {tipList.map((item, index) => (
+                <TouchableOpacity
+                  key={`${item}_${index}`}
+                  activeOpacity={0.7}
+                  onPress={() => handlePickWord(item)}
+                  style={[
+                    styles.tipRow,
+                    index > 0
+                      ? {
+                          borderTopColor: surface.border,
+                          borderTopWidth: StyleSheet.hairlineWidth,
+                        }
+                      : null,
+                  ]}
+                >
+                  <Icon name="search-2" size={16} color={theme['c-font-label']} />
+                  <Text size={14} color={theme['c-font']} style={styles.tipText} numberOfLines={1}>
+                    {item}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </ScrollView>
         ) : (
           <View style={styles.content}>
             <SearchList
@@ -847,6 +917,25 @@ const styles = createStyle({
   },
   boardWord: {
     flexShrink: 0,
+  },
+  tipListContent: {
+    paddingHorizontal: S.pagePaddingH,
+    paddingTop: 6,
+  },
+  tipBox: {
+    borderRadius: S.boardBoxRadius,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
+  tipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 46,
+    paddingHorizontal: 12,
+  },
+  tipText: {
+    flex: 1,
   },
   detailOverlay: {
     ...StyleSheet.absoluteFillObject,

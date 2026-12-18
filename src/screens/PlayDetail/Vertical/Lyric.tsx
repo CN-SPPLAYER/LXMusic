@@ -91,9 +91,9 @@ const LrcLine = memo(
     const isActive = activeLine == lineNum
     const displaySize = fontSize
     const lyricFontFamily = useLyricFontFamily()
-    const activeScale = useSharedValue(isActive ? 1.02 : 1)
+    const activeScale = useSharedValue(isActive ? 1.15 : 1)
     useEffect(() => {
-      activeScale.value = withTiming(isActive ? 1.02 : 1, {
+      activeScale.value = withTiming(isActive ? 1.15 : 1, {
         duration: 640,
         easing: Easing.inOut(Easing.cubic),
       })
@@ -438,9 +438,12 @@ export default ({ active = true }: { active?: boolean }) => {
             if (!Number.isFinite(distance)) return
             lastDistanceRef.current = distance
 
-            const scale = distance / initialDistanceRef.current
-            let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
-            newSize = Math.max(100, Math.min(newSize, 300))
+            const deltaScale = distance / initialDistanceRef.current
+            const amplified = 1 + (deltaScale - 1) * 1.45
+            const newSize = Math.min(
+              420,
+              Math.max(80, Math.round((initialFontSizeRef.current * amplified) / 2) * 2)
+            )
             if (newSize !== lastPreviewRef.current) {
               lastPreviewRef.current = newSize
               setPreviewFontSize(newSize)
@@ -449,9 +452,12 @@ export default ({ active = true }: { active?: boolean }) => {
         },
         onPanResponderRelease: () => {
           if (lastDistanceRef.current > 0 && initialDistanceRef.current > 0) {
-            const scale = lastDistanceRef.current / initialDistanceRef.current
-            let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
-            newSize = Math.max(100, Math.min(newSize, 300))
+            const deltaScale = lastDistanceRef.current / initialDistanceRef.current
+            const amplified = 1 + (deltaScale - 1) * 1.45
+            const newSize = Math.min(
+              420,
+              Math.max(80, Math.round((initialFontSizeRef.current * amplified) / 2) * 2)
+            )
             if (
               Number.isFinite(newSize) &&
               settingState.setting['playDetail.vertical.style.lrcFontSize'] !== newSize
@@ -466,9 +472,12 @@ export default ({ active = true }: { active?: boolean }) => {
         },
         onPanResponderTerminate: () => {
           if (lastDistanceRef.current > 0 && initialDistanceRef.current > 0) {
-            const scale = lastDistanceRef.current / initialDistanceRef.current
-            let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
-            newSize = Math.max(100, Math.min(newSize, 300))
+            const deltaScale = lastDistanceRef.current / initialDistanceRef.current
+            const amplified = 1 + (deltaScale - 1) * 1.45
+            const newSize = Math.min(
+              420,
+              Math.max(80, Math.round((initialFontSizeRef.current * amplified) / 2) * 2)
+            )
             if (
               Number.isFinite(newSize) &&
               settingState.setting['playDetail.vertical.style.lrcFontSize'] !== newSize

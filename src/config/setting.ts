@@ -13,6 +13,9 @@ import { migrateMetaData, migrateListData } from './migrate'
 import { exitApp, tipDialog } from '@/utils/tools'
 import { compareVer } from '@/utils'
 
+const DEFAULT_TUNE_REV = 1
+const DEFAULT_TUNE_REV_KEY = 'common.defaultTuneRev'
+
 const primitiveType = ['string', 'boolean', 'number']
 const checkPrimitiveType = (val: any): boolean => val === null || primitiveType.includes(typeof val)
 
@@ -246,6 +249,21 @@ export const initSetting = async () => {
     setting['playDetail.bgTuneRev'] = BG_TUNE_REV
   }
 
+  if (setting) {
+    const settingRecord = setting as unknown as Record<string, unknown>
+    if (settingRecord[DEFAULT_TUNE_REV_KEY] !== DEFAULT_TUNE_REV) {
+      setting['player.isEnableAudioPreload'] = true
+      setting['player.isShowLyricTranslation'] = true
+      setting['player.isLyricBold'] = true
+      setting['player.lyricDissolveEffect'] = true
+      setting['playDetail.isDelayScroll'] = true
+      setting['player.isOldPlayerStyle'] = true
+      setting['player.wordLyricPlayedColor'] = '#ef6976'
+      setting['player.wordLyricUnplayColor'] = '#d0d0d0'
+      settingRecord[DEFAULT_TUNE_REV_KEY] = DEFAULT_TUNE_REV
+    }
+  }
+
   if (setting && setting.version === '2.1') {
     const restoreOpacity = (value: unknown): number | undefined =>
       typeof value === 'number' && Number.isFinite(value)
@@ -373,6 +391,8 @@ export const initSetting = async () => {
   }
 
   const updatedSetting = updateSetting(setting, true)
+  const updatedSettingRecord = updatedSetting.setting as unknown as Record<string, unknown>
+  updatedSettingRecord[DEFAULT_TUNE_REV_KEY] = DEFAULT_TUNE_REV
   void saveData(storageDataPrefix.setting, updatedSetting.setting)
 
   void removeData(storageDataPrefix.hotSearchRotation)

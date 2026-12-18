@@ -18,6 +18,7 @@ import IsLyricDissolveEffect from './IsLyricDissolveEffect'
 import IsDelayScroll from './IsDelayScroll'
 import IsProgressSpectrum from './IsProgressSpectrum'
 import LyricFont from './LyricFont'
+import LyricAlign from './LyricAlign'
 import WordLyricColor from './WordLyricColor'
 import PlayHighQuality from './PlayHighQuality'
 import LiquidGlassSettings from './LiquidGlassSettings'
@@ -48,6 +49,7 @@ export const PlayerStyleSettings = () => {
       <IsDelayScroll />
       <IsProgressSpectrum />
       <LyricFont />
+      <LyricAlign />
       <WordLyricColor />
       <IsS2T />
       <PlayHighQuality />

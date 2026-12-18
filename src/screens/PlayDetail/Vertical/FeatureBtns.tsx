@@ -39,7 +39,8 @@ import FileInfoModal, {
   type FileInfoModalType,
 } from '@/screens/Home/Views/LocalMusic/components/FileInfoModal'
 import type { LocalSong } from '@/screens/Home/Views/LocalMusic/types'
-import { openMvFromMusicInfo } from '@/core/mv'
+import { openMvFromMusicInfo, hasMvFromMusicInfo } from '@/core/mv'
+import MvBadge from '@/screens/PlayDetail/components/MvBadge'
 import { useWindowDimensions } from 'react-native'
 
 const BTN_SIZE = scaleSizeW(42)
@@ -71,6 +72,10 @@ export default memo(({ componentId }: { componentId: string }) => {
   const moreBtnRef = useRef<TouchableOpacity>(null)
   const playMusicInfo = usePlayMusicInfo()
   const enabledLyric = useSettingValue('desktopLyric.enable')
+  const rawMusicInfo = playMusicInfo.musicInfo
+  const resolvedMusicInfo =
+    rawMusicInfo && 'progress' in rawMusicInfo ? rawMusicInfo.metadata.musicInfo : rawMusicInfo
+  const hasMv = hasMvFromMusicInfo(rawMusicInfo)
 
   const handleLyricPress = useCallback(() => {
     desktopLyricEnableRef.current?.setEnabled(!enabledLyric)
@@ -99,6 +104,11 @@ export default memo(({ componentId }: { componentId: string }) => {
   const handleCommentPress = useCallback(() => {
     navigations.pushCommentScreen(componentId)
   }, [componentId])
+
+  const handleMvPress = useCallback(() => {
+    if (!resolvedMusicInfo) return
+    void openMvFromMusicInfo(resolvedMusicInfo)
+  }, [resolvedMusicInfo])
 
   const handleShowMenu = useCallback(() => {
     const musicInfo = playerState.playMusicInfo.musicInfo
@@ -198,6 +208,11 @@ export default memo(({ componentId }: { componentId: string }) => {
       <TouchableOpacity style={styles.btnItem} onPress={handleCommentPress} activeOpacity={0.6}>
         <Icon name="comment" color={foreground} rawSize={BTN_SIZE * 0.6} />
       </TouchableOpacity>
+      {hasMv && (
+        <TouchableOpacity style={styles.btnItem} onPress={handleMvPress} activeOpacity={0.6}>
+          <MvBadge color={foreground} />
+        </TouchableOpacity>
+      )}
       <TouchableOpacity
         ref={moreBtnRef}
         style={styles.btnItem}

@@ -88,6 +88,7 @@ declare global {
     showTxLoginChoice: () => void
     showTxWebLogin: () => void
     showKgWebLogin: () => void
+    showKgCookieLogin: () => void
     showKgQrLogin: () => void
     showXiaomiWebLogin: () => void
     showVideoPlayer: (request: string | MvPlaybackRequest) => void

@@ -290,7 +290,7 @@ export default memo(
     const handleAvatarLogin = (id: MyPageSource) => {
       if (id === 'local') return
       const event =
-        id === 'wy' ? 'showWyLoginChoice' : id === 'tx' ? 'showTxLoginChoice' : 'showKgWebLogin'
+        id === 'wy' ? 'showWebLogin' : id === 'tx' ? 'showTxLoginChoice' : 'showKgCookieLogin'
       setPlatformSheetOpen(false)
       if (loginTimerRef.current) clearTimeout(loginTimerRef.current)
       loginTimerRef.current = setTimeout(() => {

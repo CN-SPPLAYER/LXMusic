@@ -99,6 +99,9 @@ export const withGlobalPlayDetailProfileUpdate = (
   if (activeProfile) return setting
 
   const profilePatch: Partial<LX.PlayDetailProfile> = {}
+  if (setting['playDetail.style.align'] !== undefined) {
+    profilePatch.lyricAlign = setting['playDetail.style.align']
+  }
   if (setting['playDetail.isShowQuality'] !== undefined) {
     profilePatch.showQuality = setting['playDetail.isShowQuality']
   }

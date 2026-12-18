@@ -145,6 +145,16 @@ const getMvTargetFromMusicInfo = (musicInfo: LX.Music.MusicInfo): MvTarget | nul
   }
 }
 
+export const hasMvFromMusicInfo = (
+  musicInfo: LX.Music.MusicInfo | LX.Download.ListItem | null | undefined
+): boolean =>
+  Boolean(
+    musicInfo &&
+      getMvTargetFromMusicInfo(
+        'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
+      )
+  )
+
 interface MvPlayMeta {
   title?: string
   artist?: string
