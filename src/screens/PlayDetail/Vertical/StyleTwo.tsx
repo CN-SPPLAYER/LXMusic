@@ -252,7 +252,11 @@ const LyricPage = ({
   activeIndex: number
   lyricPageIndex: number
 }) => {
-  return <Lyric active={activeIndex === lyricPageIndex} />
+  const initedRef = useRef(false)
+  const active = activeIndex === lyricPageIndex
+  if (!active && !initedRef.current) return null
+  if (active) initedRef.current = true
+  return <Lyric active={active} />
 }
 
 const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {

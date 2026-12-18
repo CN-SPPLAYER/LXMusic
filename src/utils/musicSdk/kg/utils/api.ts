@@ -5,6 +5,7 @@ import {
   generateSidEdt,
   cryptoAesEncrypt,
   cryptoRSAEncrypt,
+  LITE_RSA_PUBLIC_KEY,
   cryptoAesDecrypt,
   rsaEncrypt2,
   playlistAesEncrypt,
@@ -633,7 +634,10 @@ export async function getUserInfo(cookie: string): Promise<{
     let lastError = '酷狗账号接口失败(unknown)'
     for (const cfg of attempts) {
       const data = {
-        p: cryptoRSAEncrypt({ clienttime, token }).toUpperCase(),
+        p: (cfg.appid === KG_CONFIG.liteAppid
+          ? cryptoRSAEncrypt({ clienttime, token }, LITE_RSA_PUBLIC_KEY)
+          : cryptoRSAEncrypt({ clienttime, token })
+        ).toUpperCase(),
         appid: cfg.appid,
         mid,
         clientver: cfg.clientver,

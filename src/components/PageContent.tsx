@@ -68,7 +68,7 @@ export default ({
 
   const BLUR_RADIUS = blur
 
-  const contentComponent = useMemo(() => {
+  const background = useMemo(() => {
     const isLandscape = windowSize.width > windowSize.height
     const portraitBg = theme['bg-image']
     const landscapeBg = theme['bg-image-landscape']
@@ -152,36 +152,22 @@ export default ({
         </View>
       )
 
-    return (
-      <View style={{ flex: 1, overflow: 'hidden' }}>
-        {glassSourceNativeId == null || bgLayer == null ? (
-          bgLayer
-        ) : (
-          <View
-            style={StyleSheet.absoluteFill}
-            pointerEvents="none"
-            nativeID={glassSourceNativeId}
-            collapsable={false}
-          >
-            {bgLayer}
-          </View>
-        )}
+    const layer =
+      glassSourceNativeId == null || bgLayer == null ? (
+        bgLayer
+      ) : (
         <View
-          style={{
-            flex: 1,
-            flexDirection: 'column',
-
-            backgroundColor: isPresetThemeBg
-              ? (contentBackgroundColor ?? theme['c-main-background'])
-              : undefined,
-          }}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+          nativeID={glassSourceNativeId}
+          collapsable={false}
         >
-          {children}
+          {bgLayer}
         </View>
-      </View>
-    )
+      )
+
+    return { layer, isPresetThemeBg }
   }, [
-    children,
     pic,
     theme,
     forceDynamicBg,
@@ -192,7 +178,6 @@ export default ({
     disableBackground,
     plainBlurBackground,
     immersiveCover,
-    contentBackgroundColor,
     glassSourceNativeId,
     isDarkMode,
   ])
@@ -200,7 +185,21 @@ export default ({
   return (
     <>
       <SizeView />
-      {contentComponent}
+      <View style={{ flex: 1, overflow: 'hidden' }}>
+        {background.layer}
+        <View
+          style={{
+            flex: 1,
+            flexDirection: 'column',
+
+            backgroundColor: background.isPresetThemeBg
+              ? (contentBackgroundColor ?? theme['c-main-background'])
+              : undefined,
+          }}
+        >
+          {children}
+        </View>
+      </View>
     </>
   )
 }

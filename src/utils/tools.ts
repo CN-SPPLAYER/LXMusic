@@ -56,7 +56,6 @@ export const checkStoragePermissions = async () => {
   const readGranted = await PermissionsAndroid.check(
     PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE
   )
-  console.log('checkStoragePermissions', { writeGranted, readGranted })
   return writeGranted && readGranted
 }
 
@@ -69,9 +68,6 @@ export const requestStoragePermission = async () => {
       PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
       PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
     ])
-    console.log(granted)
-    console.log(Object.values(granted).every((r) => r === PermissionsAndroid.RESULTS.GRANTED))
-    console.log(PermissionsAndroid.RESULTS)
     const granteds = Object.values(granted)
     return granteds.every((r) => r === PermissionsAndroid.RESULTS.GRANTED)
       ? true

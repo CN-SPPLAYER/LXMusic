@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { PermissionsAndroid, Platform, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import Svg, { Rect } from 'react-native-svg'
 import { Skia, ImageFormat } from '@shopify/react-native-skia'
 import RNFS from 'react-native-fs'
@@ -8,7 +8,7 @@ import { LoginButton, LoginPage, LoginScroll, LoginTip } from '@/components/logi
 import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
-import { toast } from '@/utils/tools'
+import { requestStoragePermission, toast } from '@/utils/tools'
 
 export type QrLoginStatus = 'loading' | 'waiting' | 'scanned' | 'expired' | 'error'
 
@@ -41,21 +41,15 @@ export default ({ title, matrix, status, message, onRefresh, onClose }: QrLoginU
 
   const handleSave = useCallback(async () => {
     if (!matrix || !count) return
-    const osVersion = Number(Platform.Version ?? 0)
-    const needsLegacyPermission = osVersion < 30
-    if (needsLegacyPermission) {
-      const writeGranted = await PermissionsAndroid.check(
-        PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE
+    const granted = await requestStoragePermission()
+    if (granted !== true) {
+      toast(
+        granted === null
+          ? '存储权限已被禁止，请前往系统设置开启存储权限后重试'
+          : '没有存储权限，无法保存二维码',
+        'long'
       )
-      if (!writeGranted) {
-        const granted = await PermissionsAndroid.request(
-          PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE
-        )
-        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-          toast('没有存储权限，无法保存二维码')
-          return
-        }
-      }
+      return
     }
     try {
       const imgSize = 512

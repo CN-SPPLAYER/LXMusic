@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { View, PanResponder } from 'react-native'
 import Animated, {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
@@ -16,10 +17,10 @@ import { useIsPlay } from '@/store/player/hook'
 const BAR_HEIGHT = 18
 const WAVE_HEIGHT = BAR_HEIGHT - 4
 const LINE_HEIGHT = 2
-const BAR_WIDTH = 2
-const BAR_GAP = 2
+const BAR_WIDTH = 3
+const BAR_GAP = 3
 const BAR_STEP = BAR_WIDTH + BAR_GAP
-const BAR_COUNT = 64
+const BAR_COUNT = 36
 
 const WaveBar = memo(
   ({
@@ -159,8 +160,12 @@ export default ({
   const inactiveColor = theme['c-primary-light-300-alpha-800']
 
   useEffect(() => {
-    phase.value = withRepeat(withTiming(1, { duration: 2200, easing: Easing.linear }), -1, false)
-  }, [phase])
+    if (isPlay) {
+      phase.value = withRepeat(withTiming(1, { duration: 2200, easing: Easing.linear }), -1, false)
+    } else {
+      cancelAnimation(phase)
+    }
+  }, [isPlay, phase])
 
   useEffect(() => {
     level.value = withTiming(isPlay ? 1 : 0, {

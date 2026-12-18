@@ -4,8 +4,7 @@ import {
   FlatList,
   FlatListProps,
   LayoutChangeEvent,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
+  Platform,
   TouchableOpacity,
   PanResponder,
 } from 'react-native'
@@ -401,7 +400,6 @@ export default ({ active = true }: { active?: boolean }) => {
   const initialScrollIndex = useRef(
     line >= 0 && line < lyricLines.length ? line : undefined
   ).current
-  const scrollInfoRef = useRef<NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null>(null)
   const listLayoutInfoRef = useRef<ListLayoutInfo>({
     spaceHeight: estimatedSpaceHeight,
     lineHeights: [],
@@ -495,9 +493,6 @@ export default ({ active = true }: { active?: boolean }) => {
     } catch {}
   }
 
-  const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrollInfoRef.current = nativeEvent
-  }
   const handleScrollBeginDrag = () => {
     isPauseScrollRef.current = true
     if (lyricDelayScrollTimer.current) {
@@ -755,8 +750,9 @@ export default ({ active = true }: { active?: boolean }) => {
         onScrollBeginDrag={handleScrollBeginDrag}
         onScrollEndDrag={onScrollEndDrag}
         fadingEdgeLength={100}
-        initialNumToRender={12}
-        windowSize={8}
+        initialNumToRender={8}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
         initialScrollIndex={initialScrollIndex}
         getItemLayout={(_, index) => {
           const infos = listLayoutInfoRef.current
@@ -765,7 +761,6 @@ export default ({ active = true }: { active?: boolean }) => {
           return { length, offset, index }
         }}
         onScrollToIndexFailed={handleScrollToIndexFailed}
-        onScroll={handleScroll}
       />
       {isShowPlayerOnLyric ? null : (
         <TouchableOpacity

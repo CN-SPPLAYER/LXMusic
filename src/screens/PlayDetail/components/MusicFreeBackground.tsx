@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import { Image, StyleSheet, useWindowDimensions, View } from 'react-native'
 import MaskedView from '@react-native-masked-view/masked-view'
 import LinearGradient from 'react-native-linear-gradient'
@@ -18,7 +18,7 @@ interface IBackgroundProps {
   renderBase?: boolean
 }
 
-export default function MusicFreeBackground(props: IBackgroundProps) {
+function MusicFreeBackground(props: IBackgroundProps) {
   const {
     pic,
     immersiveCoverEnabled = false,
@@ -144,6 +144,8 @@ export default function MusicFreeBackground(props: IBackgroundProps) {
     </>
   )
 }
+
+export default memo(MusicFreeBackground)
 
 const style = StyleSheet.create({
   background: {
