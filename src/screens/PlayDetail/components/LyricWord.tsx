@@ -259,7 +259,8 @@ const MeasuredLyricWord = ({
   const singleLineKey = `${text}|${size}|${fontWeight}|${fontFamily ?? ''}`
   useEffect(() => {
     setSingleLineWidth(0)
-  }, [singleLineKey])
+    if (scrollWhenOverflow) setTextWidth(0)
+  }, [singleLineKey, scrollWhenOverflow])
 
   const handleSingleLineTextLayout = useCallback(
     (e: NativeSyntheticEvent<TextLayoutEventData>) => {
@@ -278,7 +279,6 @@ const MeasuredLyricWord = ({
       setTextLines([{ text, start: 0, end: text.length }])
       setMeasured(true)
       measureTextRef.current = text
-      if (scrollWhenOverflow) setTextWidth(0)
       return
     }
     if (boxWidth > 0) {
@@ -295,7 +295,7 @@ const MeasuredLyricWord = ({
     setTextLines([])
     setMeasured(false)
     measureTextRef.current = ''
-  }, [text, size, fontWeight, boxWidth, numberOfLines, scrollWhenOverflow])
+  }, [text, size, fontWeight, fontFamily, boxWidth, numberOfLines, scrollWhenOverflow])
 
   const handleTextLayout = (e: NativeSyntheticEvent<TextLayoutEventData>) => {
     if (measureTextRef.current === text) return
@@ -654,7 +654,7 @@ const MeasuredLyricWord = ({
             pointerEvents="none"
           >
             <Text
-              key={text}
+              key={`${text}|${size}|${fontWeight}|${fontFamily ?? ''}`}
               size={size}
               style={sharedStyle}
               textBreakStrategy="simple"

@@ -21,7 +21,7 @@ export default function useLyricColors(): LyricColors | null {
       return {
         active: customPlayed || '#08e664',
         inactive: 'rgba(255,255,255,0.7)',
-        activeTranslation: 'rgba(255,255,255,0.8)',
+        activeTranslation: customPlayed || '#08e664',
         inactiveTranslation: 'rgba(255,255,255,0.6)',
         wordUnplayed: customUnplay || 'rgba(255,255,255,0.45)',
       }
@@ -32,7 +32,7 @@ export default function useLyricColors(): LyricColors | null {
     return {
       active: customPlayed || ink,
       inactive: rgba(isLightText ? 0.8 : 0.74),
-      activeTranslation: rgba(isLightText ? 0.82 : 0.76),
+      activeTranslation: customPlayed || ink,
       inactiveTranslation: rgba(isLightText ? 0.62 : 0.56),
       wordUnplayed: customUnplay || rgba(isLightText ? 0.44 : 0.38),
     }

@@ -42,7 +42,7 @@ export default forwardRef<WyQrLoginModalType, object>((_, ref) => {
     if (!key || pollingRef.current) return
     pollingRef.current = true
     try {
-      const { code, cookie } = await checkWyQrStatus(key)
+      const { code, cookie, message: serverMessage } = await checkWyQrStatus(key)
       if (!activeRef.current || keyRef.current !== key) return
       if (code === 800) {
         stopPoll()
@@ -57,6 +57,12 @@ export default forwardRef<WyQrLoginModalType, object>((_, ref) => {
         global.app_event.emit('wy-cookie-set', cookie)
         toast('网易云登录成功')
         handleClose()
+      } else {
+        stopPoll()
+        const errMsg = serverMessage || `登录失败(${code})`
+        setStatus('error')
+        setMessage(errMsg)
+        toast(errMsg)
       }
     } catch (error) {
       if (!activeRef.current || keyRef.current !== key) return

@@ -37,7 +37,7 @@ const MiniLyricFontSize = () => {
         </Text>
         <Slider
           minimumValue={80}
-          maximumValue={250}
+          maximumValue={300}
           onSlidingComplete={handleSlidingComplete}
           onValueChange={handleValueChange}
           onSlidingStart={handleSlidingStart}

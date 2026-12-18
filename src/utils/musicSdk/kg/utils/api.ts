@@ -28,6 +28,7 @@ let cachedDevice: { headers: Record<string, string>; defaultParams: Record<strin
   null
 
 const ANDROID_SIGN_SALT = 'OIlwieks28dk2k092lksi2UIkp'
+const LITE_SIGN_SALT = 'LnT6xpN3khm36zse0QzvmgTZ3waWdRSA'
 
 const KG_LOGIN_AES_KEY = '90b8382a1bb4ccdcf063102053fd75b8'
 const KG_LOGIN_AES_IV = 'f063102053fd75b8'
@@ -622,44 +623,53 @@ export async function getUserInfo(cookie: string): Promise<{
   if (!userid || !token) return { success: false, message: '缺少 userid 或 token' }
 
   try {
-    const clienttime = Date.now()
+    const clienttime = Math.floor(Date.now() / 1000)
     const mid = cookieObj.mid || generateMid()
-    const data = {
-      p: cryptoRSAEncrypt({ clienttime, token }).toUpperCase(),
-      appid: KG_CONFIG.appid,
-      mid,
-      clientver: KG_CONFIG.clientver,
-      source: 0,
-      clienttime,
-      uuid: '-',
-      userid: Number(userid),
-      key: signParamsKey(String(clienttime)),
-    }
-    const response = await axios({
-      baseURL: 'http://relation.user.kugou.com',
-      url: '/v1/get_my_userinfo',
-      method: 'POST',
-      data,
-      headers: {
-        Host: 'relation.user.kugou.com',
-        Cookie: `userid=${userid}; token=${token}; mid=${mid}`,
-      },
-      timeout: 10000,
-    })
-    if (response.data?.status !== 1 && response.data?.error_code !== 0) {
+    const dfid = cookieObj.dfid || '-'
+    const attempts = [
+      { appid: KG_CONFIG.liteAppid, clientver: KG_CONFIG.liteClientver, salt: LITE_SIGN_SALT },
+      { appid: KG_CONFIG.appid, clientver: KG_CONFIG.clientver, salt: ANDROID_SIGN_SALT },
+    ]
+    let lastError = '酷狗账号接口失败(unknown)'
+    for (const cfg of attempts) {
+      const data = {
+        p: cryptoRSAEncrypt({ clienttime, token }).toUpperCase(),
+        appid: cfg.appid,
+        mid,
+        clientver: cfg.clientver,
+        source: 0,
+        clienttime,
+        uuid: '-',
+        userid: Number(userid),
+        key: stringMd5(`${cfg.appid}${cfg.salt}${cfg.clientver}${clienttime}`),
+      }
+      const response = await axios({
+        baseURL: 'http://relation.user.kugou.com',
+        url: '/v1/get_my_userinfo',
+        method: 'POST',
+        data,
+        headers: {
+          Host: 'relation.user.kugou.com',
+          Cookie: `userid=${userid}; token=${token}; mid=${mid}; dfid=${dfid}`,
+        },
+        timeout: 10000,
+      })
+      if (response.data?.status === 1 || response.data?.error_code === 0) {
+        const info = extractAccountInfo(response.data)
+        return {
+          success: true,
+          data: {
+            name: info.name || cookieName || `酷狗音乐用户 ${userid}`,
+            avatar: info.avatar || normalizeAccountAvatar(cookieAvatar),
+            userId: info.userId || userid,
+          },
+          message: '获取成功',
+        }
+      }
       const code = response.data?.error_code
-      throw new Error(response.data?.msg || `酷狗账号接口失败(${code ?? 'unknown'})`)
+      lastError = response.data?.msg || `酷狗账号接口失败(${code ?? 'unknown'})`
     }
-    const info = extractAccountInfo(response.data)
-    return {
-      success: true,
-      data: {
-        name: info.name || cookieName || `酷狗音乐用户 ${userid}`,
-        avatar: info.avatar || normalizeAccountAvatar(cookieAvatar),
-        userId: info.userId || userid,
-      },
-      message: '获取成功',
-    }
+    throw new Error(lastError)
   } catch (error: unknown) {
     return { success: false, message: error instanceof Error ? error.message : '网络错误' }
   }

@@ -62,12 +62,14 @@ interface AnimatedColorTextProps extends _AnimatedTextProps {
   size?: number
   color?: string
   opacity?: number
+  opacityDuration?: number
   animate?: boolean
 }
 export const AnimatedColorText = ({
   style,
   size = 15,
   opacity: _opacity,
+  opacityDuration = DEFAULT_DURATION,
   color: _color,
   animate = true,
   children,
@@ -78,7 +80,7 @@ export const AnimatedColorText = ({
   const customFontFamily = useCustomFontFamily()
 
   const [animColor] = useAnimateColor(_color ?? theme['c-font'], animate)
-  const [animOpacity] = useAnimateNumber(_opacity ?? 1, DEFAULT_DURATION, false, animate)
+  const [animOpacity] = useAnimateNumber(_opacity ?? 1, opacityDuration, false, animate)
 
   style = StyleSheet.compose(
     textShadow

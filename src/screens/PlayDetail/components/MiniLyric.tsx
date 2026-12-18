@@ -134,16 +134,24 @@ const MiniLyric = ({
 
   const rows: MiniRow[] | null = useMemo(() => {
     if (!availableHeight || availableHeight <= 0) return null
+    const maxRows = Math.max(
+      1,
+      Math.floor((availableHeight - CONTAINER_PADDING_VERTICAL * 2) / rowLineHeight)
+    )
     const out: MiniRow[] = []
+    let usedRows = 0
     for (let i = displayIndex < 0 ? 0 : displayIndex; i < lyricLines.length; i++) {
       if (out.length >= MAX_PREVIEW_LINES) break
       const line = lyricLines[i]
       if (!line) break
       const trans = line.extendedLyrics.length > 0 ? line.extendedLyrics[0] : null
+      const need = trans ? 2 : 1
+      if (out.length > 0 && usedRows + need > maxRows) break
       out.push({ index: i, text: line.text, trans, active: i === displayIndex })
+      usedRows += need
     }
     return out
-  }, [availableHeight, displayIndex, lyricLines])
+  }, [availableHeight, displayIndex, lyricLines, rowLineHeight])
 
   const timingFor = (index: number) => {
     const line = lyricLines[index]
@@ -319,6 +327,7 @@ const MiniLyric = ({
 
 const styles = createStyle({
   container: {
+    width: '100%',
     paddingVertical: CONTAINER_PADDING_VERTICAL,
     paddingLeft: 20,
     paddingRight: 20,

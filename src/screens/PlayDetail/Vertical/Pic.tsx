@@ -6,7 +6,6 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated'
 import { useIsPlay, usePlayMusicInfo, usePlayerMusicInfo } from '@/store/player/hook'
@@ -72,12 +71,11 @@ export default memo(
     const style = useSettingValue('playDetail.style.newUI')
     const isNewUI = style !== 'v1' && style !== false
     const spin = useSharedValue(0)
-    const coverScale = useSharedValue(isPlay ? 1 : 0.86)
+    const coverScale = useSharedValue(isPlay ? 1 : 0.84)
     useEffect(() => {
-      coverScale.value = withSpring(isPlay ? 1 : 0.86, {
-        damping: 16,
-        stiffness: 130,
-        mass: 0.8,
+      coverScale.value = withTiming(isPlay ? 1 : 0.84, {
+        duration: 320,
+        easing: Easing.bezier(0.2, 0.04, 0, 1.64),
       })
     }, [isPlay, coverScale])
     const coverScaleStyle = useAnimatedStyle(() => ({

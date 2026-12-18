@@ -1,3 +1,4 @@
+import TrackPlayer, { State as TPState } from 'react-native-track-player'
 import {
   isInitialized,
   initial as playerInitial,
@@ -1282,7 +1283,16 @@ export const play = () => {
     return
   }
   setStatusText('')
-  void setPlay()
+  void TrackPlayer.getState()
+    .then((state) => {
+      if (state === TPState.Playing) {
+        global.app_event.playerPlaying()
+        global.app_event.play()
+        return
+      }
+      return setPlay()
+    })
+    .catch(() => setPlay())
 }
 
 export const pause = async () => {

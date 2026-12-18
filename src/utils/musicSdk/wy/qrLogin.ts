@@ -1,44 +1,53 @@
-import { httpFetch } from '../../request'
-import { weapi } from './utils/crypto'
+const QR_KEY_URL = 'https://interface.music.163.com/api/login/qrcode/unikey?type=3'
+const QR_CHECK_URL = 'https://interface.music.163.com/api/login/qrcode/client/login'
+const USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
-const QR_KEY_URL = 'https://music.163.com/weapi/login/qrcode/unikey'
-const QR_CHECK_URL = 'https://music.163.com/weapi/login/qrcode/client/login'
+const REQUEST_HEADERS = {
+  Accept: 'application/json',
+  'Accept-Encoding': 'identity',
+  'User-Agent': USER_AGENT,
+}
 
-const parseSetCookie = (raw: unknown): string => {
-  const text = Array.isArray(raw) ? raw.join(', ') : typeof raw === 'string' ? raw : ''
-  if (!text) return ''
-  return text
-    .split(/,(?=[^;,]+=)/)
-    .map((item) => item.split(';')[0].trim())
-    .filter((item) => item && !/^httponly$/i.test(item))
-    .join('; ')
+const extractCookie = (rawSetCookie: string | null, bodyCookie: string): string => {
+  const source = [rawSetCookie ?? '', bodyCookie].filter(Boolean).join('; ')
+  if (!source) return ''
+  const musicU = source.match(/(?:^|[,;\s])MUSIC_U=([^;,\s]+)/)?.[1] ?? ''
+  const csrf = source.match(/(?:^|[,;\s])__csrf=([^;,\s]+)/)?.[1] ?? ''
+  const parts: string[] = []
+  if (musicU) parts.push(`MUSIC_U=${musicU}`)
+  if (csrf) parts.push(`__csrf=${csrf}`)
+  if (parts.length > 0) return parts.join('; ')
+  return bodyCookie
 }
 
 export const getWyQrKey = async () => {
-  const resp = await httpFetch(QR_KEY_URL, {
-    method: 'post',
-    headers: { Referer: 'https://music.163.com' },
-    form: weapi({ type: 1 }),
-  }).promise
-  const body = resp.body as any
+  const resp = await global.fetch(QR_KEY_URL, {
+    method: 'GET',
+    headers: REQUEST_HEADERS,
+  })
+  const body = (await resp.json()) as any
   const unikey = String(body?.unikey ?? '')
-  if (!unikey) throw new Error(body?.message || '获取二维码失败')
+  if (!unikey) throw new Error(body?.message || body?.msg || '获取二维码失败')
   return { unikey, qrurl: `https://music.163.com/login?codekey=${unikey}` }
 }
 
 export const checkWyQrStatus = async (unikey: string) => {
-  const resp = await httpFetch(QR_CHECK_URL, {
-    method: 'post',
-    headers: { Referer: 'https://music.163.com' },
-    form: weapi({ key: unikey, type: 1 }),
-    skipBusinessCheck: true,
-  }).promise
-  const body = resp.body as any
-  const headers = (resp.headers ?? {}) as Record<string, unknown>
-  const headerCookie = parseSetCookie(headers['set-cookie'] ?? headers['Set-Cookie'])
+  const url = `${QR_CHECK_URL}?key=${encodeURIComponent(unikey)}&type=3`
+  const resp = await global.fetch(url, {
+    method: 'GET',
+    headers: REQUEST_HEADERS,
+  })
+  const body = (await resp.json()) as any
+  const code = Number(body?.code)
+  const message = String(body?.message ?? body?.msg ?? body?.nickname ?? '')
+  if (code === 803) {
+    const cookie = extractCookie(resp.headers.get('set-cookie'), String(body?.cookie ?? ''))
+    return { code, message, cookie }
+  }
   return {
-    code: Number(body.code),
-    message: String(body.message ?? body.nickname ?? ''),
-    cookie: String(body.cookie ?? '') || headerCookie,
+    code,
+    message,
+    cookie: '',
   }
 }

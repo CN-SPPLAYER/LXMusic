@@ -18,6 +18,7 @@ export function getCurrentPositionMsShared(): SharedValue<number> {
 const CLOCK_RUNWAY_MS = 60_000
 const CLOCK_RESYNC_INTERVAL_MS = 5_000
 const CLOCK_MAX_DRIFT_MS = 160
+const CLOCK_SNAP_DRIFT_MS = 500
 const CLOCK_CORRECTION_MS = 2_000
 
 let isClockRunning = false
@@ -32,6 +33,15 @@ export function stopLyricClock(positionMs: number) {
   isClockRunning = false
   lastSyncTime = 0
   correctionUntil = 0
+}
+
+export function forceResyncLyricClock(positionMs: number, isPlay: boolean, rate: number) {
+  if (!isPlay) {
+    stopLyricClock(positionMs)
+    return
+  }
+  stopLyricClock(positionMs)
+  syncLyricClock(positionMs, isPlay, rate)
 }
 
 export function syncLyricClock(positionMs: number, isPlay: boolean, rate: number) {
@@ -75,6 +85,10 @@ export function syncLyricClock(positionMs: number, isPlay: boolean, rate: number
   if (!shouldResync) return
 
   const drift = positionMs - positionShared.value
+  if (Math.abs(drift) > CLOCK_SNAP_DRIFT_MS) {
+    forceResyncLyricClock(positionMs, isPlay, rate)
+    return
+  }
   if (Math.abs(drift) > CLOCK_MAX_DRIFT_MS) {
     positionShared.value = withTiming(positionMs + CLOCK_CORRECTION_MS * rate, {
       duration: CLOCK_CORRECTION_MS,

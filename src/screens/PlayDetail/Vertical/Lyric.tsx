@@ -92,11 +92,11 @@ const LrcLine = memo(
     const isActive = activeLine == lineNum
     const displaySize = fontSize
     const lyricFontFamily = useLyricFontFamily()
-    const activeScale = useSharedValue(isActive ? 1.06 : 1)
+    const activeScale = useSharedValue(isActive ? 1.02 : 1)
     useEffect(() => {
-      activeScale.value = withTiming(isActive ? 1.06 : 1, {
-        duration: 220,
-        easing: Easing.out(Easing.cubic),
+      activeScale.value = withTiming(isActive ? 1.02 : 1, {
+        duration: 640,
+        easing: Easing.inOut(Easing.cubic),
       })
     }, [isActive, activeScale])
     const activeScaleStyle = useAnimatedStyle(() => ({
@@ -107,15 +107,15 @@ const LrcLine = memo(
       if (lyricColors) {
         return isActive
           ? ([lyricColors.active, lyricColors.activeTranslation, 1] as const)
-          : ([lyricColors.inactive, lyricColors.inactiveTranslation, 0.32] as const)
+          : ([lyricColors.inactive, lyricColors.inactiveTranslation, 0.26] as const)
       }
       return isActive
         ? ([
             theme.isDark ? theme['c-font'] : theme['c-primary-font-active'],
-            theme['c-primary-alpha-200'],
+            theme['c-primary'],
             1,
           ] as const)
-        : ([theme['c-450'], theme['c-400'], 0.42] as const)
+        : ([theme['c-450'], theme['c-400'], 0.26] as const)
     }, [isActive, theme, lyricColors])
     const wordPlayedColor = colors[0]
     const wordUnplayedColor = lyricColors?.wordUnplayed ?? theme['c-450']
@@ -190,6 +190,7 @@ const LrcLine = memo(
             textBreakStrategy="simple"
             color={colors[0]}
             opacity={colors[2]}
+            opacityDuration={320}
             size={displaySize}
             animate={isActive}
           >
@@ -228,6 +229,7 @@ const LrcLine = memo(
               textBreakStrategy="simple"
               color={colors[1]}
               opacity={colors[2]}
+              opacityDuration={320}
               size={displaySize * 0.75}
               animate={isActive}
             >
@@ -238,7 +240,7 @@ const LrcLine = memo(
       </View>
     )
     const animatedBody = (
-      <Animated.View style={activeScaleStyle} renderToHardwareTextureAndroid>
+      <Animated.View style={activeScaleStyle}>
         {lineBody}
       </Animated.View>
     )
@@ -371,8 +373,10 @@ export default ({ active = true }: { active?: boolean }) => {
   const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
   const isLyricBold = useSettingValue('player.isLyricBold')
   const isDelayScroll = useSettingValue('playDetail.isDelayScroll')
-  const lrcFontSizeValue = lrcFontSize / 10
-  const lrcLineHeight = setSpText(lrcFontSizeValue) * 1.3
+  const [previewFontSize, setPreviewFontSize] = useState<number | null>(null)
+  const activeLrcFontSize = previewFontSize ?? lrcFontSize
+  const lrcFontSizeValue = activeLrcFontSize / 10
+  const lrcLineHeight = Math.round(setSpText(lrcFontSizeValue) * 1.3)
   const lrcFontWeight = isLyricBold ? ('700' as const) : ('400' as const)
   const hasTranslationLine = !!lyricLines[0]?.extendedLyrics.length
   const estimatedLineHeight =
@@ -411,6 +415,7 @@ export default ({ active = true }: { active?: boolean }) => {
   const initialDistanceRef = useRef(0)
   const lastDistanceRef = useRef(0)
   const initialFontSizeRef = useRef(0)
+  const lastPreviewRef = useRef<number | null>(null)
 
   const panResponder = useMemo(
     () =>
@@ -438,12 +443,15 @@ export default ({ active = true }: { active?: boolean }) => {
             const scale = distance / initialDistanceRef.current
             let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
             newSize = Math.max(100, Math.min(newSize, 300))
+            if (newSize !== lastPreviewRef.current) {
+              lastPreviewRef.current = newSize
+              setPreviewFontSize(newSize)
+            }
           }
         },
         onPanResponderRelease: () => {
-          if (initialDistanceRef.current > 0 && Number.isFinite(lastDistanceRef.current)) {
-            const distance = lastDistanceRef.current
-            const scale = distance / initialDistanceRef.current
+          if (lastDistanceRef.current > 0 && initialDistanceRef.current > 0) {
+            const scale = lastDistanceRef.current / initialDistanceRef.current
             let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
             newSize = Math.max(100, Math.min(newSize, 300))
             if (
@@ -453,10 +461,25 @@ export default ({ active = true }: { active?: boolean }) => {
               updateSetting({ 'playDetail.vertical.style.lrcFontSize': newSize })
             }
           }
+          setPreviewFontSize(null)
+          lastPreviewRef.current = null
           initialDistanceRef.current = 0
           lastDistanceRef.current = 0
         },
         onPanResponderTerminate: () => {
+          if (lastDistanceRef.current > 0 && initialDistanceRef.current > 0) {
+            const scale = lastDistanceRef.current / initialDistanceRef.current
+            let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
+            newSize = Math.max(100, Math.min(newSize, 300))
+            if (
+              Number.isFinite(newSize) &&
+              settingState.setting['playDetail.vertical.style.lrcFontSize'] !== newSize
+            ) {
+              updateSetting({ 'playDetail.vertical.style.lrcFontSize': newSize })
+            }
+          }
+          setPreviewFontSize(null)
+          lastPreviewRef.current = null
           initialDistanceRef.current = 0
           lastDistanceRef.current = 0
         },

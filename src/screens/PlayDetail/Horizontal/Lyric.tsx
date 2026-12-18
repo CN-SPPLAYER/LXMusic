@@ -1,4 +1,4 @@
-import { memo, useMemo, useEffect, useRef, useCallback } from 'react'
+import { memo, useMemo, useEffect, useRef, useCallback, useState } from 'react'
 import {
   View,
   FlatList,
@@ -9,6 +9,12 @@ import {
   TouchableOpacity,
   PanResponder,
 } from 'react-native'
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import {
   type Line,
   type WordLines,
@@ -44,6 +50,7 @@ interface LineProps {
   onLayout: (lineNum: number, height: number, width: number) => void
   onPress: (index: number) => void
   lyricColors?: LyricColors | null
+  previewFontSize?: number | null
 }
 const LrcLine = memo(
   ({
@@ -55,6 +62,7 @@ const LrcLine = memo(
     onLayout,
     onPress,
     lyricColors,
+    previewFontSize,
   }: LineProps) => {
     const theme = useTheme()
     const lrcFontSize = usePlayDetailProfileValue('playDetail.horizontal.style.lrcFontSize')
@@ -62,19 +70,30 @@ const LrcLine = memo(
     const { s } = usePageScale()
     const isActive = activeLine == lineNum
     const isPlayed = lineNum < activeLine
-    const size = lrcFontSize / 10
-    const lineHeight = setSpText(size) * 1.3
+    const size = (previewFontSize ?? lrcFontSize) / 10
+    const lineHeight = Math.round(setSpText(size) * 1.3)
     const lyricFontFamily = useLyricFontFamily()
+    const activeScale = useSharedValue(isActive ? 1.02 : 1)
+
+    useEffect(() => {
+      activeScale.value = withTiming(isActive ? 1.02 : 1, {
+        duration: 640,
+        easing: Easing.inOut(Easing.cubic),
+      })
+    }, [isActive, activeScale])
+    const activeScaleStyle = useAnimatedStyle(() => ({
+      transform: [{ scale: activeScale.value }],
+    }))
 
     const colors = useMemo(() => {
       if (lyricColors) {
         return isActive
           ? ([lyricColors.active, lyricColors.activeTranslation, 1] as const)
-          : ([lyricColors.inactive, lyricColors.inactiveTranslation, 1] as const)
+          : ([lyricColors.inactive, lyricColors.inactiveTranslation, 0.26] as const)
       }
       return isActive
-        ? ([theme['c-primary'], theme['c-primary-alpha-200'], 1] as const)
-        : ([theme['c-350'], theme['c-300'], 0.8] as const)
+        ? ([theme['c-primary'], theme['c-primary'], 1] as const)
+        : ([theme['c-350'], theme['c-300'], 0.26] as const)
     }, [isActive, theme, lyricColors])
 
     const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
@@ -106,6 +125,7 @@ const LrcLine = memo(
     }, [onPress, lineNum])
     return (
       <TouchableOpacity activeOpacity={0.7} onPress={handlePress}>
+        <Animated.View style={activeScaleStyle} renderToHardwareTextureAndroid>
         <View
           style={{
             ...styles.line,
@@ -144,6 +164,7 @@ const LrcLine = memo(
               textBreakStrategy="simple"
               color={colors[0]}
               opacity={colors[2]}
+              opacityDuration={320}
               size={size}
               animate={isActive}
             >
@@ -183,6 +204,7 @@ const LrcLine = memo(
                 textBreakStrategy="simple"
                 color={colors[1]}
                 opacity={colors[2]}
+                opacityDuration={320}
                 size={size * 0.8}
                 animate={isActive}
               >
@@ -191,6 +213,7 @@ const LrcLine = memo(
             )
           )}
         </View>
+        </Animated.View>
       </TouchableOpacity>
     )
   },
@@ -202,7 +225,8 @@ const LrcLine = memo(
       prevProps.activeLine != nextProps.lineNum &&
       nextProps.activeLine != nextProps.lineNum &&
       prevProps.onPress === nextProps.onPress &&
-      prevProps.lyricColors === nextProps.lyricColors
+      prevProps.lyricColors === nextProps.lyricColors &&
+      prevProps.previewFontSize === nextProps.previewFontSize
     )
   }
 )
@@ -257,6 +281,8 @@ export default () => {
   const initialDistanceRef = useRef(0)
   const lastDistanceRef = useRef(0)
   const initialFontSizeRef = useRef(0)
+  const lastPreviewRef = useRef<number | null>(null)
+  const [previewFontSize, setPreviewFontSize] = useState<number | null>(null)
 
   const panResponder = useMemo(
     () =>
@@ -284,12 +310,15 @@ export default () => {
             const scale = distance / initialDistanceRef.current
             let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
             newSize = Math.max(100, Math.min(newSize, 300))
+            if (newSize !== lastPreviewRef.current) {
+              lastPreviewRef.current = newSize
+              setPreviewFontSize(newSize)
+            }
           }
         },
         onPanResponderRelease: () => {
-          if (initialDistanceRef.current > 0 && Number.isFinite(lastDistanceRef.current)) {
-            const distance = lastDistanceRef.current
-            const scale = distance / initialDistanceRef.current
+          if (lastDistanceRef.current > 0 && initialDistanceRef.current > 0) {
+            const scale = lastDistanceRef.current / initialDistanceRef.current
             let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
             newSize = Math.max(100, Math.min(newSize, 300))
             if (
@@ -299,10 +328,25 @@ export default () => {
               updateSetting({ 'playDetail.horizontal.style.lrcFontSize': newSize })
             }
           }
+          setPreviewFontSize(null)
+          lastPreviewRef.current = null
           initialDistanceRef.current = 0
           lastDistanceRef.current = 0
         },
         onPanResponderTerminate: () => {
+          if (lastDistanceRef.current > 0 && initialDistanceRef.current > 0) {
+            const scale = lastDistanceRef.current / initialDistanceRef.current
+            let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
+            newSize = Math.max(100, Math.min(newSize, 300))
+            if (
+              Number.isFinite(newSize) &&
+              settingState.setting['playDetail.horizontal.style.lrcFontSize'] !== newSize
+            ) {
+              updateSetting({ 'playDetail.horizontal.style.lrcFontSize': newSize })
+            }
+          }
+          setPreviewFontSize(null)
+          lastPreviewRef.current = null
           initialDistanceRef.current = 0
           lastDistanceRef.current = 0
         },
@@ -488,10 +532,11 @@ export default () => {
           onLayout={handleLineLayout}
           onPress={handleLinePress}
           lyricColors={lyricColors}
+          previewFontSize={previewFontSize}
         />
       )
     },
-    [line, wordLines, lyricLines, handleLineLayout, handleLinePress, lyricColors]
+    [line, wordLines, lyricLines, handleLineLayout, handleLinePress, lyricColors, previewFontSize]
   )
   const getkey: FlatListType['keyExtractor'] = (item, index) => `${index}${item.text}`
 

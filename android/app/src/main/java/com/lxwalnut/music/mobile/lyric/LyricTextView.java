@@ -44,7 +44,6 @@ public class LyricTextView extends TextView implements WordLyricView {
     invalidateRunnable = LyricTextView.this::invalidate;
     mPaint = getPaint();
     overlayPaint = new TextPaint(mPaint);
-    overlayPaint.setShadowLayer(0, 0, 0, 0);
     unplayPaint = new TextPaint(mPaint);
     speed = SPEED_LIMIT * getTextSize();
   }
@@ -114,6 +113,7 @@ public class LyricTextView extends TextView implements WordLyricView {
   @Override
   public void setShadowLayer(float radius, float dx, float dy, int shadowColor) {
     if (mPaint != null) mPaint.setShadowLayer(radius, dx, dy, shadowColor);
+    if (overlayPaint != null) overlayPaint.setShadowLayer(radius, dx, dy, shadowColor);
     post(mStartScrollRunnable);
   }
 

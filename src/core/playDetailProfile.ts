@@ -5,7 +5,7 @@ const createProfile = (lrcFontSize: number, coverSize: number): LX.PlayDetailPro
   lyricProgressEnabled: true,
   lrcFontSize,
   lyricAlign: 'center',
-  miniLyricFontSize: 130,
+  miniLyricFontSize: 180,
   miniLyricAlign: 'center',
   coverSize,
   coverRadius: 16,

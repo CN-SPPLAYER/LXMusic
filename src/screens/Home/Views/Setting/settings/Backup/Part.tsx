@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { View } from 'react-native'
 
 import SubTitle from '../../components/SubTitle'
 import Button from '../../components/Button'
@@ -8,7 +8,7 @@ import CheckBoxItem from '../../components/CheckBoxItem'
 import { useI18n } from '@/lang'
 import type { Message } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
-import { toast } from '@/utils/tools'
+import { createStyle, toast } from '@/utils/tools'
 import { getData, saveData } from '@/plugins/storage'
 import ListImportExport, { type ListImportExportType } from './ListImportExport'
 
@@ -39,31 +39,38 @@ const OPTIONS: Array<{
   { key: 'webAccounts', label: 'setting_backup_option_web_accounts' },
 ]
 
+const OPTION_ROWS: Array<typeof OPTIONS> = []
+for (let i = 0; i < OPTIONS.length; i += 2) OPTION_ROWS.push(OPTIONS.slice(i, i + 2))
+
 let cachedSelection: LX.ConfigFile.BackupSelection | null = null
 const selectionReady = getData<LX.ConfigFile.BackupSelection>(SELECTION_STORAGE_KEY)
-  .then((saved) => (cachedSelection = { ...INITIAL_SELECTION, ...(saved ?? {}) }))
-  .catch(() => (cachedSelection = { ...INITIAL_SELECTION }))
+  .then((saved) => {
+    if (!cachedSelection) cachedSelection = { ...INITIAL_SELECTION, ...(saved ?? {}) }
+  })
+  .catch(() => {
+    if (!cachedSelection) cachedSelection = { ...INITIAL_SELECTION }
+  })
 
 export default memo(() => {
   const t = useI18n()
   const theme = useTheme()
   const listImportExportRef = useRef<ListImportExportType>(null)
-  const [selection, setSelection] = useState(cachedSelection)
+  const changedRef = useRef(false)
+  const [selection, setSelection] = useState(cachedSelection ?? INITIAL_SELECTION)
 
   useEffect(() => {
-    if (selection) return
+    if (cachedSelection) return
     let canceled = false
     void selectionReady.then(() => {
-      if (!canceled) setSelection(cachedSelection)
+      if (!canceled && !changedRef.current && cachedSelection) setSelection(cachedSelection)
     })
     return () => {
       canceled = true
     }
-  }, [selection])
-
-  if (!selection) return null
+  }, [])
 
   const toggle = (key: keyof LX.ConfigFile.BackupSelection, check: boolean) => {
+    changedRef.current = true
     const next = { ...selection, [key]: check }
     cachedSelection = next
     setSelection(next)
@@ -81,16 +88,20 @@ export default memo(() => {
     <>
       <SubTitle title={t('setting_backup_part')}>
         <View style={styles.options}>
-          {OPTIONS.map((option, index) => (
-            <View key={option.key} style={[styles.option, index % 2 === 1 && styles.optionSecond]}>
-              <CheckBoxItem
-                check={selection[option.key]}
-                onChange={(check) => toggle(option.key, check)}
-              >
-                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.optionLabel}>
-                  {t(option.label)}
-                </Text>
-              </CheckBoxItem>
+          {OPTION_ROWS.map((row, rowIndex) => (
+            <View key={rowIndex} style={styles.optionRow}>
+              {row.map((option) => (
+                <View key={option.key} style={styles.option}>
+                  <CheckBoxItem
+                    check={selection[option.key]}
+                    onChange={(check) => toggle(option.key, check)}
+                  >
+                    <Text numberOfLines={1} ellipsizeMode="tail" style={styles.optionLabel}>
+                      {t(option.label)}
+                    </Text>
+                  </CheckBoxItem>
+                </View>
+              ))}
             </View>
           ))}
         </View>
@@ -107,31 +118,32 @@ export default memo(() => {
   )
 })
 
-const styles = StyleSheet.create({
+const styles = createStyle({
   options: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginLeft: -25,
     marginBottom: 2,
   },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   option: {
-    width: '50%',
+    flex: 1,
+    minWidth: 0,
     minHeight: 30,
     justifyContent: 'center',
     overflow: 'hidden',
-  },
-  optionSecond: {
-    width: '70%',
-    marginLeft: '-20%',
   },
   optionLabel: {
     flexShrink: 1,
   },
   tip: {
+    marginTop: 4,
     marginBottom: 12,
   },
   actions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    gap: 8,
   },
 })

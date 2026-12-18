@@ -33,6 +33,14 @@ export default memo(({ componentId }: { componentId: string }) => {
   const coverSize = typeof coverSizeRaw === 'number' && !isNaN(coverSizeRaw) ? coverSizeRaw : 100
   const coverRadius = usePlayDetailProfileValue('playDetail.style.coverRadius')
   const spin = useSharedValue(0)
+  const coverScale = useSharedValue(isPlay ? 1 : 0.84)
+
+  useEffect(() => {
+    coverScale.value = withTiming(isPlay ? 1 : 0.84, {
+      duration: 320,
+      easing: Easing.bezier(0.2, 0.04, 0, 1.64),
+    })
+  }, [isPlay, coverScale])
 
   useEffect(() => {
     if (isPlay && isCoverSpin) {
@@ -88,6 +96,10 @@ export default memo(({ componentId }: { componentId: string }) => {
     [imageContainerStyle.borderRadius]
   )
 
+  const coverScaleStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: coverScale.value }],
+  }))
+
   const spinStyle = useAnimatedStyle(() => ({
     position: 'absolute',
     top: 0,
@@ -103,7 +115,7 @@ export default memo(({ componentId }: { componentId: string }) => {
 
   return (
     <View style={{ ...styles.container, height: contentHeight }}>
-      <View style={[styles.content, imageContainerStyle, { overflow: 'hidden' }]}>
+      <Animated.View style={[styles.content, imageContainerStyle, coverScaleStyle, { overflow: 'hidden' }]}>
         <Animated.View style={spinStyle}>
           <Image
             url={musicInfo.pic}
@@ -111,7 +123,7 @@ export default memo(({ componentId }: { componentId: string }) => {
             style={imageStyle}
           />
         </Animated.View>
-      </View>
+      </Animated.View>
     </View>
   )
 })

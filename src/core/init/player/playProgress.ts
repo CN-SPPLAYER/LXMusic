@@ -12,7 +12,11 @@ import { AppState } from 'react-native'
 import { updateScrobblePlayTime, updateScrobbleTotalTime } from '@/core/player/scrobble'
 import { LIST_IDS } from '@/config/constant.ts'
 import listState from '@/store/list/state'
-import { syncLyricClock, stopLyricClock } from '@/core/player/lyricClock'
+import {
+  forceResyncLyricClock,
+  syncLyricClock,
+  stopLyricClock,
+} from '@/core/player/lyricClock'
 import { addPlayHistory } from '@/core/player/playHistory'
 import { handleSongTransitionProgress } from '@/core/player/songTransition'
 import { syncPlayTime } from '@/core/lyric'
@@ -80,7 +84,7 @@ export default () => {
   let updateTimeout: number | null = null
   let isScreenOn = true
 
-  const getCurrentTime = () => {
+  const getCurrentTime = (forceResync = false) => {
     let id = playerState.musicInfo.id
     void getPosition().then((position) => {
       if (!position || id != playerState.musicInfo.id) return
@@ -88,11 +92,12 @@ export default () => {
       snapshotPlayHistory(position)
       updateScrobblePlayTime(position)
 
-      syncLyricClock(
-        position * 1000,
-        playerState.isPlay,
-        settingState.setting['player.playbackRate'] || 1
-      )
+      const rate = settingState.setting['player.playbackRate'] || 1
+      if (forceResync) {
+        forceResyncLyricClock(position * 1000, playerState.isPlay, rate)
+      } else {
+        syncLyricClock(position * 1000, playerState.isPlay, rate)
+      }
       syncPlayTime(position * 1000)
 
       if (!playerState.isPlay) return
@@ -133,13 +138,13 @@ export default () => {
     updateTimeout = null
   }
 
-  const startUpdateTimeout = () => {
+  const startUpdateTimeout = (forceResync = false) => {
     if (!isScreenOn) return
     clearUpdateTimeout()
     updateTimeout = BackgroundTimer.setInterval(() => {
       getCurrentTime()
     }, 200 / settingState.setting['player.playbackRate'])
-    getCurrentTime()
+    getCurrentTime(forceResync)
   }
 
   const setProgress = (time: number, maxTime?: number) => {
@@ -216,8 +221,13 @@ export default () => {
   }
 
   AppState.addEventListener('change', (state) => {
-    if (state == 'active' && !isScreenOn) handleScreenStateChanged('ON')
-    if (state == 'background') flushPlayHistory()
+    if (state == 'active') {
+      isScreenOn = true
+      if (playerState.isPlay) startUpdateTimeout(true)
+      else getCurrentTime(true)
+    } else if (state == 'background') {
+      flushPlayHistory()
+    }
   })
 
   global.app_event.on('play', handlePlay)

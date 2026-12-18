@@ -144,6 +144,6 @@ export const checkKgQrStatus = async (qrcode: string) => {
   const vipType = Number(data.vip_type ?? 0)
   return {
     status,
-    cookie: `token=${token}; userid=${userid}; vip_token=${vipToken}; vip_type=${vipType}`,
+    cookie: `token=${token}; userid=${userid}; KugooID=${userid}; t=${token}; mid=${deviceMid}; dfid=${deviceDfid}; vip_token=${vipToken}; vip_type=${vipType}`,
   }
 }

@@ -242,7 +242,11 @@ const registerPlaybackService = async () => {
       stateOscillation.lastCheckTime = now
     }
 
-    if (global.lx.gettingUrlId || isTempId()) return
+    if (info.state !== TPState.Playing && (global.lx.gettingUrlId || isTempId())) return
+    if (info.state === TPState.Playing && isTempId()) {
+      global.lx.playerTrackId = await getCurrentTrackId()
+      if (isTempId()) return
+    }
 
     switch (info.state) {
       case TPState.None:

@@ -121,7 +121,6 @@ public class KaraokeTextView extends TextView implements WordLyricView {
     basePaint.setColor(wordUnplayColor);
     overlayPaint.set(getPaint());
     overlayPaint.setColor(wordPlayedColor);
-    overlayPaint.setShadowLayer(0, 0, 0, 0);
 
     float ratio = currentLineLength > 0 ? Math.min(1f, progress / currentLineLength) : 0f;
 
