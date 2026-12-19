@@ -483,7 +483,11 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
       const { getUserPlaylists, getPlaylistSongs } = await import('@/utils/musicSdk/kg/utils/api')
       const playlistsResult = await getUserPlaylists(cookie)
       if (!playlistsResult.success || !playlistsResult.data) {
-        toast(global.i18n.t('playlist_list_fetch_failed'))
+        toast(
+          global.i18n.t('op_failed_with_message', {
+            message: playlistsResult.message || global.i18n.t('playlist_list_fetch_failed'),
+          })
+        )
         return
       }
 
@@ -512,7 +516,11 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
       const { getUserPlaylists, getPlaylistSongs } = await import('@/utils/musicSdk/kg/utils/api')
       const playlistsResult = await getUserPlaylists(cookie)
       if (!playlistsResult.success || !playlistsResult.data) {
-        toast(global.i18n.t('playlist_list_fetch_failed'))
+        toast(
+          global.i18n.t('op_failed_with_message', {
+            message: playlistsResult.message || global.i18n.t('playlist_list_fetch_failed'),
+          })
+        )
         return
       }
 

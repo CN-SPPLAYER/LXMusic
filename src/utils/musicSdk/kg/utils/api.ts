@@ -32,6 +32,7 @@ const ANDROID_SIGN_SALT = 'OIlwieks28dk2k092lksi2UIkp'
 const LITE_SIGN_SALT = 'LnT6xpN3khm36zse0QzvmgTZ3waWdRSA'
 const KG_WEB_APPIDS = new Set(['1010', '1014'])
 const WEB_SIGN_SALT = 'NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt'
+const LEGACY_WEB_LOGIN_MESSAGE = '酷狗网页登录已过期，请重新扫码登录'
 
 const KG_LOGIN_AES_KEY = '90b8382a1bb4ccdcf063102053fd75b8'
 const KG_LOGIN_AES_IV = 'f063102053fd75b8'
@@ -68,7 +69,8 @@ function generateMid(): string {
 export function signAndroidParams(
   params: Record<string, any>,
   data?: string,
-  onLog?: LogCallback
+  onLog?: LogCallback,
+  salt: string = ANDROID_SIGN_SALT
 ): string {
   const sortedKeys = Object.keys(params).sort()
   const paramsString = sortedKeys
@@ -79,7 +81,7 @@ export function signAndroidParams(
     .join('')
 
   const dataStr = data || ''
-  const signStr = `${ANDROID_SIGN_SALT}${paramsString}${dataStr}${ANDROID_SIGN_SALT}`
+  const signStr = `${salt}${paramsString}${dataStr}${salt}`
 
   const signature = md5(signStr)
   return signature
@@ -129,7 +131,7 @@ async function requestKugouWeb(
   return response.data
 }
 
-function generateHeadersAndParams(): {
+function generateHeadersAndParams(config: { appid: string; clientver: string } = KG_CONFIG): {
   headers: Record<string, string>
   defaultParams: Record<string, any>
 } {
@@ -153,8 +155,8 @@ function generateHeadersAndParams(): {
     dfid,
     mid,
     uuid: '-',
-    appid: KG_CONFIG.appid,
-    clientver: KG_CONFIG.clientver,
+    appid: config.appid,
+    clientver: config.clientver,
     clienttime,
   }
 
@@ -657,6 +659,31 @@ function cookieToJson(cookie: string): Record<string, string> {
   })
   return result
 }
+
+function resolveSignConfig(cookie: string): {
+  appid: string
+  clientver: string
+  salt: string
+} {
+  const cookieObj = cookieToJson(cookie)
+  const aid = cookieObj.a_id || cookieObj.appid || ''
+  if (aid === KG_CONFIG.liteAppid) {
+    return {
+      appid: KG_CONFIG.liteAppid,
+      clientver: KG_CONFIG.liteClientver,
+      salt: LITE_SIGN_SALT,
+    }
+  }
+  return {
+    appid: KG_CONFIG.appid,
+    clientver: KG_CONFIG.clientver,
+    salt: ANDROID_SIGN_SALT,
+  }
+}
+
+function isLegacyWebLogin(cookieObj: Record<string, string>) {
+  return KG_WEB_APPIDS.has(cookieObj.a_id || cookieObj.appid || '')
+}
 export async function getUserInfo(cookie: string): Promise<{
   success: boolean
   data?: { name: string; avatar: string; userId: string; nickname?: string; userid?: string }
@@ -667,8 +694,8 @@ export async function getUserInfo(cookie: string): Promise<{
   const token = cookieObj.token || cookieObj.t || ''
   const cookieName = cookieObj.lx_nickname ? decodeURIComponent(cookieObj.lx_nickname) : ''
   const cookieAvatar = cookieObj.lx_avatar ? decodeURIComponent(cookieObj.lx_avatar) : ''
-  const aid = cookieObj.a_id || cookieObj.appid || ''
   if (!userid || !token) return { success: false, message: '缺少 userid 或 token' }
+  if (isLegacyWebLogin(cookieObj)) return { success: false, message: LEGACY_WEB_LOGIN_MESSAGE }
 
   try {
     const mid = cookieObj.mid || generateMid()
@@ -695,7 +722,6 @@ export async function getUserInfo(cookie: string): Promise<{
         message: result?.msg || `酷狗账号接口失败(${result?.error_code ?? 'unknown'})`,
       }
     }
-    if (KG_WEB_APPIDS.has(aid)) return await verifyWeb(aid)
 
     const clienttime = Math.floor(Date.now() / 1000)
     const attempts = [
@@ -764,64 +790,49 @@ export async function getUserPlaylists(
   const cookieObj = cookieToJson(cookie)
   const userid = cookieObj.userid || cookieObj.KugooID || ''
   const token = cookieObj.token || cookieObj.t || ''
-  const aid = cookieObj.a_id || cookieObj.appid || ''
 
   if (!userid || !token) {
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
     return { success: false, message: '缺少 userid 或 token' }
   }
+  if (isLegacyWebLogin(cookieObj)) return { success: false, message: LEGACY_WEB_LOGIN_MESSAGE }
 
   try {
-    let result: any
-    if (KG_WEB_APPIDS.has(aid)) {
-      result = await requestKugouWeb(
-        'https://gateway.kugou.com/v7/get_all_list',
-        'cloudlist.service.kugou.com',
-        { userid, token, total_ver: 979, type: 2, page: 1, pagesize: 100 },
-        {
-          appid: aid,
-          userid,
-          token,
-          mid: cookieObj.mid || generateMid(),
-          dfid: cookieObj.dfid || '-',
-        }
-      )
-    } else {
-      const { headers, defaultParams } = generateHeadersAndParams()
-      if (cookieObj.dfid) defaultParams.dfid = cookieObj.dfid
-      if (cookieObj.mid) defaultParams.mid = cookieObj.mid
+    const signConfig = resolveSignConfig(cookie)
+    const { headers, defaultParams } = generateHeadersAndParams(signConfig)
+    if (cookieObj.dfid) defaultParams.dfid = cookieObj.dfid
+    if (cookieObj.mid) defaultParams.mid = cookieObj.mid
 
-      const dataMap = {
-        userid,
-        token,
-        total_ver: 979,
-        type: 2,
-        page: 1,
-        pagesize: 100,
-      }
-
-      const dataStr = JSON.stringify(dataMap)
-      const queryParams = { ...defaultParams, plat: 1, userid: Number(userid), token }
-      const signature = signAndroidParams(queryParams, dataStr, log)
-
-      const response = await axios({
-        baseURL: 'https://gateway.kugou.com',
-        url: '/v7/get_all_list',
-        method: 'POST',
-        data: dataMap,
-        params: { ...queryParams, signature },
-        headers: {
-          ...headers,
-          dfid: cookieObj.dfid || headers.dfid,
-          mid: cookieObj.mid || headers.mid,
-          'x-router': 'cloudlist.service.kugou.com',
-          Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
-          'Content-Type': undefined,
-        },
-        timeout: 10000,
-      })
-      result = response.data
+    const dataMap = {
+      userid,
+      token,
+      total_ver: 979,
+      type: 2,
+      page: 1,
+      pagesize: 100,
     }
+
+    const dataStr = JSON.stringify(dataMap)
+    const queryParams = { ...defaultParams, plat: 1, userid: Number(userid), token }
+    const signature = signAndroidParams(queryParams, dataStr, log, signConfig.salt)
+
+    const response = await axios({
+      baseURL: 'https://gateway.kugou.com',
+      url: '/v7/get_all_list',
+      method: 'POST',
+      data: dataMap,
+      params: { ...queryParams, signature },
+      headers: {
+        ...headers,
+        dfid: cookieObj.dfid || headers.dfid,
+        mid: cookieObj.mid || headers.mid,
+        'x-router': 'cloudlist.service.kugou.com',
+        Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
+        'Content-Type': undefined,
+      },
+      timeout: 10000,
+    })
+    const result = response.data
 
     if (result.status === 1 && result.data) {
       const myUserId = Number(userid)
@@ -897,8 +908,15 @@ export async function getUserPlaylists(
   }
 }
 
-function signParamsKey(data: string): string {
-  const result = stringMd5(`${KG_CONFIG.appid}${ANDROID_SIGN_SALT}${KG_CONFIG.clientver}${data}`)
+function signParamsKey(
+  data: string,
+  config: { appid: string; clientver: string; salt: string } = {
+    appid: KG_CONFIG.appid,
+    clientver: KG_CONFIG.clientver,
+    salt: ANDROID_SIGN_SALT,
+  }
+): string {
+  const result = stringMd5(`${config.appid}${config.salt}${config.clientver}${data}`)
   return result
 }
 
@@ -924,11 +942,13 @@ export async function subscribePlaylist(
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
     return { success: false, message: '缺少 userid 或 token' }
   }
+  if (isLegacyWebLogin(cookieObj)) return { success: false, message: LEGACY_WEB_LOGIN_MESSAGE }
 
   const type = playlistInfo.type ?? 1
 
   try {
-    const { headers, defaultParams } = generateHeadersAndParams()
+    const signConfig = resolveSignConfig(cookie)
+    const { headers, defaultParams } = generateHeadersAndParams(signConfig)
     const clienttime = Math.floor(Date.now() / 1000)
 
     const dataMap: any = {
@@ -956,7 +976,7 @@ export async function subscribePlaylist(
             token,
           }
         : { ...defaultParams }
-    const signature = signAndroidParams(queryParams, dataStr, log)
+    const signature = signAndroidParams(queryParams, dataStr, log, signConfig.salt)
 
     const fullUrl = 'https://gateway.kugou.com/cloudlist.service/v5/add_list'
     const fullHeaders: Record<string, string> = {
@@ -1007,6 +1027,7 @@ export async function unsubscribePlaylist(
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
     return { success: false, message: '缺少 userid 或 token' }
   }
+  if (isLegacyWebLogin(cookieObj)) return { success: false, message: LEGACY_WEB_LOGIN_MESSAGE }
 
   try {
     const clienttime = Math.floor(Date.now() / 1000)
@@ -1021,7 +1042,8 @@ export async function unsubscribePlaylist(
     const rsaData = { aes: aesEncrypt.key, uid: userid, token }
     const p = rsaEncrypt2(JSON.stringify(rsaData)).toUpperCase()
 
-    const { headers, defaultParams } = generateHeadersAndParams()
+    const signConfig = resolveSignConfig(cookie)
+    const { headers, defaultParams } = generateHeadersAndParams(signConfig)
 
     if (cookieObj.dfid) defaultParams.dfid = cookieObj.dfid
     if (cookieObj.mid) defaultParams.mid = cookieObj.mid
@@ -1029,7 +1051,7 @@ export async function unsubscribePlaylist(
     const paramsMap: Record<string, any> = {
       ...defaultParams,
       clienttime,
-      key: signParamsKey(clienttime.toString()),
+      key: signParamsKey(clienttime.toString(), signConfig),
       last_area: 'gztx',
       last_time: clienttime,
       p,
@@ -1037,7 +1059,7 @@ export async function unsubscribePlaylist(
     if (token) paramsMap['token'] = token
     if (userid && userid !== '0') paramsMap['userid'] = userid
 
-    const signature = signAndroidParams(paramsMap, aesEncrypt.str, log)
+    const signature = signAndroidParams(paramsMap, aesEncrypt.str, log, signConfig.salt)
 
     const fullUrl = 'https://gateway.kugou.com/v2/delete_list'
     const fullHeaders: Record<string, string> = {
@@ -1104,9 +1126,11 @@ export async function removeSongsFromPlaylist(
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
     return { success: false, message: '缺少 userid 或 token' }
   }
+  if (isLegacyWebLogin(cookieObj)) return { success: false, message: LEGACY_WEB_LOGIN_MESSAGE }
 
   try {
-    const { headers, defaultParams } = generateHeadersAndParams()
+    const signConfig = resolveSignConfig(cookie)
+    const { headers, defaultParams } = generateHeadersAndParams(signConfig)
 
     const resource = fileids.map((id) => ({ fileid: Number(id) }))
 
@@ -1120,7 +1144,7 @@ export async function removeSongsFromPlaylist(
     }
 
     const dataStr = JSON.stringify(dataMap)
-    const signature = signAndroidParams(defaultParams, dataStr, log)
+    const signature = signAndroidParams(defaultParams, dataStr, log, signConfig.salt)
 
     const fullUrl = 'https://gateway.kugou.com/v4/delete_songs'
     const fullHeaders: Record<string, string> = {
@@ -1173,9 +1197,11 @@ export async function addSongToPlaylist(
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
     return { success: false, message: '缺少 userid 或 token' }
   }
+  if (isLegacyWebLogin(cookieObj)) return { success: false, message: LEGACY_WEB_LOGIN_MESSAGE }
 
   try {
-    const { headers, defaultParams } = generateHeadersAndParams()
+    const signConfig = resolveSignConfig(cookie)
+    const { headers, defaultParams } = generateHeadersAndParams(signConfig)
     const clienttime = Math.floor(Date.now() / 1000)
 
     const resource = [
@@ -1213,9 +1239,12 @@ export async function addSongToPlaylist(
       token,
     }
 
-    const signature = signAndroidParams(queryParams, dataStr, log)
+    const signature = signAndroidParams(queryParams, dataStr, log, signConfig.salt)
 
-    const fullUrl = 'https://gateway.kugou.com/cloudlist.service/v6/add_song'
+    const fullUrl =
+      signConfig.appid === KG_CONFIG.liteAppid
+        ? 'https://gateway.kugou.com/cloudlist.service/v4/add_song'
+        : 'https://gateway.kugou.com/cloudlist.service/v6/add_song'
     const fullHeaders: Record<string, string> = {
       ...headers,
       dfid: cookieObj.dfid || headers.dfid,
@@ -1268,13 +1297,16 @@ export async function addSongsToPlaylist(
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
     return { success: false, message: '缺少 userid 或 token', addedCount: 0 }
   }
+  if (isLegacyWebLogin(cookieObj))
+    return { success: false, message: LEGACY_WEB_LOGIN_MESSAGE, addedCount: 0 }
 
   if (!songsInfo.length) {
     return { success: true, message: '无歌曲需要添加', addedCount: 0 }
   }
 
   try {
-    const { headers, defaultParams } = generateHeadersAndParams()
+    const signConfig = resolveSignConfig(cookie)
+    const { headers, defaultParams } = generateHeadersAndParams(signConfig)
     const clienttime = Math.floor(Date.now() / 1000)
 
     const resource = songsInfo.map((song, index) => ({
@@ -1310,9 +1342,12 @@ export async function addSongsToPlaylist(
       token,
     }
 
-    const signature = signAndroidParams(queryParams, dataStr, log)
+    const signature = signAndroidParams(queryParams, dataStr, log, signConfig.salt)
 
-    const fullUrl = 'https://gateway.kugou.com/cloudlist.service/v6/add_song'
+    const fullUrl =
+      signConfig.appid === KG_CONFIG.liteAppid
+        ? 'https://gateway.kugou.com/cloudlist.service/v4/add_song'
+        : 'https://gateway.kugou.com/cloudlist.service/v6/add_song'
     const fullHeaders: Record<string, string> = {
       ...headers,
       dfid: cookieObj.dfid || headers.dfid,
