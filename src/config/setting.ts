@@ -13,7 +13,7 @@ import { migrateMetaData, migrateListData } from './migrate'
 import { exitApp, tipDialog } from '@/utils/tools'
 import { compareVer } from '@/utils'
 
-const DEFAULT_TUNE_REV = 1
+const DEFAULT_TUNE_REV = 2
 const DEFAULT_TUNE_REV_KEY = 'common.defaultTuneRev'
 
 const primitiveType = ['string', 'boolean', 'number']
@@ -251,18 +251,21 @@ export const initSetting = async () => {
 
   if (setting) {
     const settingRecord = setting as unknown as Record<string, unknown>
-    if (settingRecord[DEFAULT_TUNE_REV_KEY] !== DEFAULT_TUNE_REV) {
+    const tuneRev = Number(settingRecord[DEFAULT_TUNE_REV_KEY] ?? 0)
+    if (tuneRev < 1) {
       setting['player.isEnableAudioPreload'] = true
       setting['player.isShowLyricTranslation'] = true
       setting['player.isLyricBold'] = true
       setting['player.lyricDissolveEffect'] = true
       setting['playDetail.isDelayScroll'] = true
-      setting['player.isOldPlayerStyle'] = true
-      setting['player.isFixedBottomPlayer'] = true
       setting['player.wordLyricPlayedColor'] = '#ef6976'
       setting['player.wordLyricUnplayColor'] = '#d0d0d0'
-      settingRecord[DEFAULT_TUNE_REV_KEY] = DEFAULT_TUNE_REV
     }
+    if (tuneRev < 2) {
+      setting['player.isOldPlayerStyle'] = true
+      setting['player.isFixedBottomPlayer'] = false
+    }
+    if (tuneRev < DEFAULT_TUNE_REV) settingRecord[DEFAULT_TUNE_REV_KEY] = DEFAULT_TUNE_REV
   }
 
   if (setting && setting.version === '2.1') {
@@ -384,8 +387,6 @@ export const initSetting = async () => {
     if (typeof bgOpacity === 'number' && (bgOpacity < 30 || bgOpacity > 100)) {
       setting['theme.bottomPlayerBgOpacity'] = Math.min(100, Math.max(30, Math.round(bgOpacity)))
     }
-    if (setting['player.isFixedBottomPlayer'] !== true) setting['player.isFixedBottomPlayer'] = true
-    if (setting['player.isOldPlayerStyle'] !== true) setting['player.isOldPlayerStyle'] = true
     if (setting['playDetail.isShowSource'] !== true) setting['playDetail.isShowSource'] = true
     if (setting['playDetail.isShowQuality'] !== true) setting['playDetail.isShowQuality'] = true
     if (setting['playDetail.isShowAlbumName'] !== false) {

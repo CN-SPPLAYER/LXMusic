@@ -43,6 +43,8 @@ import {
   type MvQuality,
 } from '@/core/mv'
 import { toast } from '@/utils/tools'
+import { pause as pauseMusic, play as playMusic } from '@/core/player/player'
+import playerState from '@/store/player/state'
 
 export interface VideoPlayerModalType {
   show: (request: MvPlaybackRequest | string) => void
@@ -138,6 +140,7 @@ export default forwardRef<VideoPlayerModalType, {}>((_props, ref) => {
   const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastTapRef = useRef(0)
   const holdingRef = useRef(false)
+  const resumeMusicRef = useRef(false)
 
   const statusBarHeight = useStatusbarHeight()
   const bottomInset = useBottomInset()
@@ -182,21 +185,21 @@ export default forwardRef<VideoPlayerModalType, {}>((_props, ref) => {
   const restoreScreen = useCallback(() => {
     if (!landscapeRef.current) return
     landscapeRef.current = false
-    setLandscape(false)
     setScreenOrientation(previousOrientationRef.current)
     setSystemBarsVisibility(
       settingState.setting['common.hideNavigationBar'] === true,
       settingState.setting['common.hideStatusBar'] === true
     )
+    setLandscape(false)
   }, [])
 
   const enterLandscape = useCallback(() => {
     const { width, height } = Dimensions.get('window')
     previousOrientationRef.current = width > height ? 'landscape' : 'portrait'
     landscapeRef.current = true
-    setLandscape(true)
     setScreenOrientation('landscape')
     setSystemBarsHidden(true)
+    setLandscape(true)
     setControlsVisible(true)
   }, [])
 
@@ -233,6 +236,10 @@ export default forwardRef<VideoPlayerModalType, {}>((_props, ref) => {
     setBuffering(true)
     setSwitching(false)
     restoreScreen()
+    if (resumeMusicRef.current) {
+      resumeMusicRef.current = false
+      playMusic()
+    }
   }, [restoreScreen])
 
   useImperativeHandle(
@@ -240,6 +247,10 @@ export default forwardRef<VideoPlayerModalType, {}>((_props, ref) => {
     () => ({
       show(next) {
         const normalized: MvPlaybackRequest = typeof next === 'string' ? { url: next } : next
+        if (!resumeMusicRef.current && playerState.isPlay) {
+          resumeMusicRef.current = true
+          void pauseMusic()
+        }
         requestRef.current = normalized
         setRequest(normalized)
         setUrl(normalized.url)
@@ -281,6 +292,10 @@ export default forwardRef<VideoPlayerModalType, {}>((_props, ref) => {
           settingState.setting['common.hideNavigationBar'] === true,
           settingState.setting['common.hideStatusBar'] === true
         )
+      }
+      if (resumeMusicRef.current) {
+        resumeMusicRef.current = false
+        playMusic()
       }
     },
     []
@@ -402,6 +417,8 @@ export default forwardRef<VideoPlayerModalType, {}>((_props, ref) => {
       transparent
       statusBarTranslucent
       hardwareAccelerated
+      presentationStyle="fullScreen"
+      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}
       visible
       onRequestClose={handleRequestClose}
     >
@@ -412,6 +429,13 @@ export default forwardRef<VideoPlayerModalType, {}>((_props, ref) => {
             source={source}
             style={[styles.video, { left: -cutoutLeft, right: -cutoutLeft }]}
             resizeMode="contain"
+            useTextureView
+            bufferConfig={{
+              minBufferMs: 15000,
+              maxBufferMs: 50000,
+              bufferForPlaybackMs: 2500,
+              bufferForPlaybackAfterRebufferMs: 5000,
+            }}
             paused={paused}
             rate={effectiveRate}
             progressUpdateInterval={250}

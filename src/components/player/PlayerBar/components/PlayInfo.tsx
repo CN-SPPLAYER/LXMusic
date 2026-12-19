@@ -1,7 +1,6 @@
 import { memo, useCallback, useState } from 'react'
 import { View, StyleSheet } from 'react-native'
 
-import Progress from '@/components/player/ProgressBar'
 import Status from './Status'
 import { useProgress } from '@/store/player/hook'
 import { useTheme } from '@/store/theme/hook'
@@ -9,15 +8,12 @@ import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { COMPONENT_IDS } from '@/config/constant'
 import { usePageVisible } from '@/store/common/hook'
-import { scaleSizeH, scaleSizeW, scaleSizeWR } from '@/utils/pixelRatio'
-import { useBufferProgress } from '@/plugins/player'
+import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import { useSettingValue } from '@/store/setting/hook'
 
 const FONT_SIZE = 13
 const PADDING_TOP_RAW = 1.8
-const PADDING_TOP = Math.round(scaleSizeWR(PADDING_TOP_RAW))
-const MARGIN_TOP = Math.round(scaleSizeH(2))
-const PADDING_TOP_PROGRESS = PADDING_TOP + MARGIN_TOP
+const PADDING_TOP = Math.round(scaleSizeH(PADDING_TOP_RAW))
 
 const PlayTimeCurrent = ({ timeStr }: { timeStr: string }) => {
   const theme = useTheme()
@@ -40,8 +36,7 @@ const PlayTimeMax = memo(({ timeStr }: { timeStr: string }) => {
 export default ({ isHome }: { isHome: boolean }) => {
   const theme = useTheme()
   const [autoUpdate, setAutoUpdate] = useState(true)
-  const { maxPlayTimeStr, nowPlayTimeStr, progress, maxPlayTime } = useProgress(autoUpdate)
-  const buffered = useBufferProgress()
+  const { maxPlayTimeStr, nowPlayTimeStr } = useProgress(autoUpdate)
   const isOldPlayerStyle = useSettingValue('player.isOldPlayerStyle')
 
   usePageVisible(
@@ -69,15 +64,6 @@ export default ({ isHome }: { isHome: boolean }) => {
             /{' '}
           </Text>
           <PlayTimeMax timeStr={maxPlayTimeStr} />
-        </View>
-        <View style={[StyleSheet.absoluteFill, stylesRaw.progress]}>
-          <Progress
-            progress={progress}
-            duration={maxPlayTime}
-            buffered={buffered}
-            paddingTop={PADDING_TOP_PROGRESS}
-            variant="old"
-          />
         </View>
       </View>
     )
@@ -114,9 +100,5 @@ const stylesRaw = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  progress: {
-    marginBottom: MARGIN_TOP,
-    zIndex: 100,
   },
 })

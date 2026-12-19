@@ -243,18 +243,18 @@ const MeasuredLyricWord = ({
       wasActiveRef.current = true
       setKeepHighlight(true)
       highlightOpacity.value = withTiming(1, {
-        duration: 360,
-        easing: Easing.inOut(Easing.cubic),
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
       })
       return
     }
     if (wasActiveRef.current) {
       wasActiveRef.current = false
       highlightOpacity.value = withTiming(0, {
-        duration: 360,
-        easing: Easing.inOut(Easing.cubic),
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
       })
-      const timer = setTimeout(() => setKeepHighlight(false), 380)
+      const timer = setTimeout(() => setKeepHighlight(false), 200)
       return () => clearTimeout(timer)
     }
     setKeepHighlight(false)

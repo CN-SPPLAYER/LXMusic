@@ -80,7 +80,7 @@ const LrcLine = memo(
       }
       if (wasActiveRef.current) {
         wasActiveRef.current = false
-        const timer = setTimeout(() => setAnimateColor(false), 380)
+        const timer = setTimeout(() => setAnimateColor(false), 220)
         return () => clearTimeout(timer)
       }
       setAnimateColor(false)
@@ -182,7 +182,7 @@ const LrcLine = memo(
               textBreakStrategy="simple"
               color={colors[0]}
               opacity={colors[2]}
-              opacityDuration={320}
+              opacityDuration={200}
               size={size}
               animate={isActive || animateColor}
             >
@@ -222,7 +222,7 @@ const LrcLine = memo(
                 textBreakStrategy="simple"
                 color={colors[1]}
                 opacity={colors[2]}
-                opacityDuration={320}
+                opacityDuration={200}
                 size={size * 0.8}
                 animate={isActive || animateColor}
               >
