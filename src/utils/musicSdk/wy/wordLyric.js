@@ -344,15 +344,32 @@ const mergeDiffWords = (words, flatText, diff) => {
 }
 
 const mergeSegments = (segments) => {
+  if (!segments.length) return []
+  const baseTime = segments[0].time
   const words = []
-  let offset = 0
+  let prevStart = 0
   for (const segment of segments) {
+    const segmentOffset = Math.max(0, segment.time - baseTime)
     for (const word of segment.words) {
-      words.push({ text: word.text, startTime: word.startTime + offset, time: word.time })
+      const startTime = Math.max(prevStart, segmentOffset + Math.max(0, word.startTime))
+      words.push({
+        text: word.text,
+        startTime,
+        time: Math.max(0, word.time),
+      })
+      prevStart = startTime
     }
-    offset += segment.words.reduce((sum, word) => sum + word.time, 0)
   }
   return words
+}
+
+const shiftWordTimings = (words, delta) => {
+  let prevStart = 0
+  return words.map((word) => {
+    const startTime = Math.max(prevStart, Math.max(0, word.startTime + delta))
+    prevStart = startTime
+    return { ...word, startTime, time: Math.max(0, word.time) }
+  })
 }
 
 const splitSegmentToText = (segment, text) => {
@@ -417,12 +434,12 @@ const splitWordsByChars = (words, charCount) => {
   return chunks
 }
 
-const takePrefixSegment = (segment, text, lineTime) => {
+const takePrefixSegment = (segment, text) => {
   const key = normalizeLineText(text)
   if (!key) return null
   const prefix = splitWordsByChars(segment.words, key.length)
   if (prefix.length !== 1 || joinWords(prefix[0]) !== key) return null
-  return [{ time: lineTime, words: prefix[0] }]
+  return [{ time: segment.time, words: prefix[0] }]
 }
 
 const resolveLineFit = (segment, text) => {
@@ -431,10 +448,48 @@ const resolveLineFit = (segment, text) => {
   const key = normalizeLineText(text)
   const full = normalizeLineText(joinWords(alignWordBounds(segment.words)))
   if (full.startsWith(key) && key.length < full.length) {
-    const sliced = takePrefixSegment(segment, text, segment.time)
+    const sliced = takePrefixSegment(segment, text)
     if (sliced) return sliced
   }
   return splitSegmentShape(segment, text)
+}
+
+const remapWordsToText = (words, text) => {
+  const chars = Array.from(text)
+  if (!chars.length) return null
+  const timed = []
+  for (const word of alignWordBounds(words)) {
+    const count = Array.from(word.text).length
+    if (!count) continue
+    for (let index = 0; index < count; index++) {
+      timed.push({
+        start: word.startTime + (index / count) * word.time,
+        end: word.startTime + ((index + 1) / count) * word.time,
+      })
+    }
+  }
+  if (!timed.length) return null
+  const total = timed.length
+  let prevStart = 0
+  return chars.map((char, index) => {
+    const from = Math.min(total - 1, Math.floor((index / chars.length) * total))
+    const to = Math.min(total - 1, Math.floor(((index + 1) / chars.length) * total))
+    const startTime = Math.max(prevStart, Math.max(0, timed[from].start))
+    prevStart = startTime
+    const end = to > from ? timed[to].start : timed[from].end
+    return { text: char, startTime, time: Math.max(1, end - startTime) }
+  })
+}
+
+export const fitWordsToText = (words, text) => {
+  const aligned = alignWordBounds(words)
+  if (!aligned.length || !text) return null
+  const fit = resolveLineFit({ time: 0, words: aligned }, text)
+  if (fit?.length) {
+    const merged = fit.flatMap((segment) => segment.words)
+    if (merged.length) return merged
+  }
+  return remapWordsToText(aligned, text)
 }
 
 const pickLineSegments = (lines, wordMap) => {
@@ -497,7 +552,7 @@ const pickLineSegments = (lines, wordMap) => {
       }
       if (exact) found = group
       else if (similar && !found && !similarFound) {
-        similarFound = takePrefixSegment(first, key, line.time) ?? group
+        similarFound = takePrefixSegment(first, key) ?? group
       }
     }
     const chosen = found ?? similarFound
@@ -532,13 +587,6 @@ const retimeLyric = (lyric, changes) => {
     .join('\n')
 }
 
-const spreadWordsByLine = (text, duration) => {
-  const chars = Array.from(text)
-  if (!chars.length) return null
-  const step = Math.max(1, duration / chars.length)
-  return chars.map((char, index) => ({ text: char, startTime: index * step, time: step }))
-}
-
 const buildWordLyric = (lyric, lxlyric) => {
   if (!lyric || !lxlyric) return emptyResult()
 
@@ -554,24 +602,20 @@ const buildWordLyric = (lyric, lxlyric) => {
   result.total = aligned.length
 
   aligned.forEach((line, index) => {
-    const nextTime = aligned[index + 1]?.time
-    const duration = nextTime == null ? 4000 : Math.max(200, nextTime - line.time)
-    const spread = () => {
-      const words = spreadWordsByLine(line.text, duration)
-      if (words?.length) result.matched.push({ time: line.time, words })
-    }
     const segments = picks[index]
     if (!segments) {
       result.dropped.push({ reason: 'no_line_at_time', time: line.time, text: line.text })
-      spread()
       return
     }
+    const baseTime = segments[0]?.time ?? line.time
     const merged = mergeSegments(segments)
     const fit = resolveLineFit({ time: line.time, words: merged }, line.text)
     if (fit?.length) {
-      for (const segment of fit) {
-        result.matched.push({ time: line.time, words: segment.words })
-      }
+      const words = shiftWordTimings(
+        fit.flatMap((segment) => segment.words),
+        baseTime - line.time
+      )
+      if (words.length) result.matched.push({ time: line.time, words })
       return
     }
     result.dropped.push({
@@ -580,7 +624,6 @@ const buildWordLyric = (lyric, lxlyric) => {
       text: line.text,
       wordText: joinWords(merged),
     })
-    spread()
   })
 
   result.lxlyric = [...new Map(result.matched.map((line) => [line.time, line])).values()]

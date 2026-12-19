@@ -88,17 +88,27 @@ const LrcLine = memo(
     const size = (previewFontSize ?? lrcFontSize) / 10
     const lineHeight = Math.round(setSpText(size) * 1.3)
     const lyricFontFamily = useLyricFontFamily()
-    const activeScale = useSharedValue(isActive ? 1.15 : 1)
+    const activeScale = useSharedValue(isActive ? 1.12 : 1)
+    const rowWidth = useSharedValue(0)
 
     useEffect(() => {
-      activeScale.value = withTiming(isActive ? 1.15 : 1, {
+      activeScale.value = withTiming(isActive ? 1.12 : 1, {
         duration: 640,
         easing: Easing.inOut(Easing.cubic),
       })
     }, [isActive, activeScale])
-    const activeScaleStyle = useAnimatedStyle(() => ({
-      transform: [{ scale: activeScale.value }],
-    }))
+    const activeScaleStyle = useAnimatedStyle(() => {
+      const scale = activeScale.value
+      const alignFactor = textAlign === 'left' ? 1 : textAlign === 'right' ? -1 : 0
+      const offset = (scale - 1) * rowWidth.value * 0.5 * alignFactor
+      return { transform: [{ translateX: offset }, { scale }] }
+    })
+    const handleRowLayout = useCallback(
+      (event: LayoutChangeEvent) => {
+        rowWidth.value = event.nativeEvent.layout.width
+      },
+      [rowWidth]
+    )
 
     const colors = useMemo(() => {
       if (lyricColors) {
@@ -143,14 +153,13 @@ const LrcLine = memo(
     }, [onPress, lineNum])
     return (
       <TouchableOpacity activeOpacity={0.7} onPress={handlePress}>
-        <Animated.View style={activeScaleStyle}>
+        <View style={styles.lineWrap}>
+          <Animated.View onLayout={handleRowLayout} style={[{ width: '100%' }, activeScaleStyle]}>
         <View
           style={{
             ...styles.line,
             paddingTop: s(10),
             paddingBottom: s(10),
-            paddingLeft: s(20),
-            paddingRight: s(20),
           }}
           onLayout={handleLayout}
         >
@@ -231,7 +240,8 @@ const LrcLine = memo(
             )
           )}
         </View>
-        </Animated.View>
+          </Animated.View>
+        </View>
       </TouchableOpacity>
     )
   },
@@ -608,14 +618,16 @@ const styles = createStyle({
   container: {
     flex: 1,
   },
+  lineWrap: {
+    width: '100%',
+    paddingHorizontal: '10%',
+  },
   space: {
     paddingTop: '100%',
   },
   line: {
     paddingTop: 10,
     paddingBottom: 10,
-    paddingLeft: 20,
-    paddingRight: 20,
   },
   lineText: {
     textAlign: 'center',

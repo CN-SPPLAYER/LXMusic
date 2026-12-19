@@ -59,10 +59,12 @@ const remapWords = (words: Word[], text: string): Word[] | null => {
   }
   if (!timed.length) return null
   const total = timed.length
+  let prevStart = 0
   return chars.map((char, index) => {
     const from = Math.min(total - 1, Math.floor((index / chars.length) * total))
     const to = Math.min(total - 1, Math.floor(((index + 1) / chars.length) * total))
-    const start = timed[from].start
+    const start = Math.max(prevStart, timed[from].start)
+    prevStart = start
     const end = to > from ? timed[to].start : timed[from].end
     return { text: char, startTime: start, time: Math.max(1, end - start) }
   })
@@ -116,20 +118,20 @@ export const buildWordLineTable = (
   parsed: { time: number; words: Word[] }[]
 ): WordLines => {
   const table: WordLines = lines.map(() => null)
-  if (!lines.length || !parsed.length) return table
+  if (!lines.length) return table
 
-  const sorted = [...parsed].sort((a, b) => a.time - b.time)
-  matchByTime(lines, sorted, table)
-  if (!table.some((words) => words?.length)) matchByIndex(lines, sorted, table)
-  if (!table.some((words) => words?.length)) return table
+  if (parsed.length) {
+    const sorted = [...parsed].sort((a, b) => a.time - b.time)
+    matchByTime(lines, sorted, table)
+    if (!table.some((words) => words?.length)) matchByIndex(lines, sorted, table)
+  }
 
   for (let index = 0; index < lines.length; index++) {
-    const line = lines[index]
-    const text = line.text
+    const text = lines[index].text
     if (!text.trim()) continue
     const nextTime = lines[index + 1]?.time
     const duration =
-      nextTime == null ? FALLBACK_DURATION_MS : Math.max(MIN_DURATION_MS, nextTime - line.time)
+      nextTime == null ? FALLBACK_DURATION_MS : Math.max(MIN_DURATION_MS, nextTime - lines[index].time)
     const words = table[index]
     table[index] = words?.length ? resolveWords(words, text, duration) : spreadWords(text, duration)
   }

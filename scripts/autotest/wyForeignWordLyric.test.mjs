@@ -39,7 +39,7 @@ const foreignSource = require('fs')
   .replace("import { getLogFilter } from '@/utils/debugLog'", 'const getLogFilter = () => false')
   .replace(
     /import \{[\s\S]*?\} from '\.\/wordLyric'/,
-    'const { alignWordBounds, formatWordLine, isSameLineTextKey, lineTextKey, parseDisplayLines, parseExistingWordLyric, parseYrcWordLyric } = require("./wordLyric")'
+    'const { alignWordBounds, fitWordsToText, formatWordLine, isSameLineTextKey, lineTextKey, parseDisplayLines, parseExistingWordLyric, parseYrcWordLyric } = require("./wordLyric")'
   )
 const foreignCode = babel.transformSync(foreignSource, {
   filename: 'foreignWordLyric.js',

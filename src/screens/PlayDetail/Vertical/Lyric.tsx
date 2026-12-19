@@ -106,16 +106,26 @@ const LrcLine = memo(
     }, [isActive])
     const displaySize = fontSize
     const lyricFontFamily = useLyricFontFamily()
-    const activeScale = useSharedValue(isActive ? 1.15 : 1)
+    const activeScale = useSharedValue(isActive ? 1.12 : 1)
+    const rowWidth = useSharedValue(0)
     useEffect(() => {
-      activeScale.value = withTiming(isActive ? 1.15 : 1, {
+      activeScale.value = withTiming(isActive ? 1.12 : 1, {
         duration: 640,
         easing: Easing.inOut(Easing.cubic),
       })
     }, [isActive, activeScale])
-    const activeScaleStyle = useAnimatedStyle(() => ({
-      transform: [{ scale: activeScale.value }],
-    }))
+    const activeScaleStyle = useAnimatedStyle(() => {
+      const scale = activeScale.value
+      const alignFactor = textAlign === 'left' ? 1 : textAlign === 'right' ? -1 : 0
+      const offset = (scale - 1) * rowWidth.value * 0.5 * alignFactor
+      return { transform: [{ translateX: offset }, { scale }] }
+    })
+    const handleRowLayout = useCallback(
+      (event: LayoutChangeEvent) => {
+        rowWidth.value = event.nativeEvent.layout.width
+      },
+      [rowWidth]
+    )
 
     const colors = useMemo(() => {
       if (lyricColors) {
@@ -261,9 +271,11 @@ const LrcLine = memo(
       </View>
     )
     const animatedBody = (
-      <Animated.View style={activeScaleStyle}>
-        {lineBody}
-      </Animated.View>
+      <View style={styles.lineWrap}>
+        <Animated.View onLayout={handleRowLayout} style={[{ width: '100%' }, activeScaleStyle]}>
+          {lineBody}
+        </Animated.View>
+      </View>
     )
     return enablePress ? (
       <TouchableOpacity activeOpacity={0.7} onPress={handlePress}>
@@ -876,11 +888,13 @@ const styles = createStyle({
   space: {
     paddingTop: '100%',
   },
+  lineWrap: {
+    width: '100%',
+    paddingHorizontal: '10%',
+  },
   line: {
     paddingTop: 10,
     paddingBottom: 10,
-    paddingLeft: 20,
-    paddingRight: 20,
   },
   lineText: {
     textAlign: 'center',

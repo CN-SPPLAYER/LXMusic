@@ -378,11 +378,17 @@ const MeasuredLyricWord = ({
   const charStartMs = useMemo(() => {
     if (!isWordsForThisText || !words?.length) return null
     const arr: number[] = []
+    let prevStart = 0
     for (const w of words) {
       const len = w.text.length
-      for (let i = 0; i < len; i++) arr.push(w.startTime + (i / len) * w.time)
+      if (!len) continue
+      for (let i = 0; i < len; i++) {
+        const time = Math.max(prevStart, w.startTime + (i / len) * w.time)
+        prevStart = time
+        arr.push(time)
+      }
     }
-    return arr
+    return arr.length ? arr : null
   }, [words, isWordsForThisText])
 
   const skiaLines = useMemo(() => {
@@ -397,7 +403,8 @@ const MeasuredLyricWord = ({
           lineEnd = Math.max(lineEnd, r.word.startTime + r.word.time)
         }
       }
-      return { chars, lineEnd: lineEnd + lineTime }
+      const lastChar = chars.length ? chars[chars.length - 1] : 0
+      return { chars, lineEnd: Math.max(lineEnd + lineTime, lastChar) }
     })
   }, [textLines, wordRanges, charStartMs, lineTime])
 

@@ -182,7 +182,7 @@ test('跨平台逐字补全必须用真实歌词接口，并按整行文本匹�
 
 test('歌词缓存版本必须升级，清掉历史假逐字数据', () => {
   const src = read('utils/data.ts')
-  assert.match(src, /LYRIC_CACHE_VERSION = 7/)
+  assert.match(src, /LYRIC_CACHE_VERSION = 8/)
 })
 
 test('单行逐字渲染不得被提前 return 挡掉（封面页假逐字的根因）', () => {

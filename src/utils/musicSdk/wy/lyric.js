@@ -73,16 +73,12 @@ const parseTools = {
     str = str.replace(/\r/g, '')
     if (!str) return null
     const lines = str.split('\n')
-    return lines.map((line) => {
-      if (!this.rxps.info.test(line)) return line
-      try {
-        const info = JSON.parse(line)
-        const timeTag = this.msFormat(info.t)
-        return timeTag ? `${timeTag}${info.c.map((t) => t.tx).join('')}` : ''
-      } catch {
-        return ''
-      }
-    })
+    const result = []
+    for (const line of lines) {
+      if (this.rxps.info.test(line)) continue
+      result.push(line)
+    }
+    return result
   },
   getIntv(interval) {
     if (!interval) return 0

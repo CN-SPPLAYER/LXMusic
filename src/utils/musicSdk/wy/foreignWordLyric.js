@@ -1,6 +1,7 @@
 import { getLogFilter } from '@/utils/debugLog'
 import {
   alignWordBounds,
+  fitWordsToText,
   formatWordLine,
   isSameLineTextKey,
   lineTextKey,
@@ -74,11 +75,64 @@ const loadMusicSdk = () => {
   }
 }
 
+const buildForeignSegments = (lxlyric) => {
+  const parsed = parseExistingWordLyric(lxlyric)
+  const source = parsed.size ? parsed : parseYrcWordLyric(lxlyric)
+  const segments = []
+  for (const [time, words] of source.entries()) {
+    const aligned = alignWordBounds(words)
+    const text = aligned.map((word) => word.text).join('')
+    if (!text || !aligned.length) continue
+    segments.push({ time, text, words: aligned })
+  }
+  segments.sort((a, b) => a.time - b.time)
+  return segments
+}
+
+const consumeMatchedSegment = (segments, consumed, words, lineTime) => {
+  const targetText = wordsText(words)
+  let best = null
+  let bestDelta = Infinity
+  for (const segment of segments) {
+    if (consumed.has(segment) || segment.text !== targetText) continue
+    const delta = Math.abs(segment.time - lineTime)
+    if (delta < bestDelta) {
+      bestDelta = delta
+      best = segment
+    }
+  }
+  if (best) consumed.add(best)
+}
+
+const findNearestSegment = (segments, consumed, lineTime) => {
+  let best = null
+  let bestDelta = Infinity
+  for (const segment of segments) {
+    if (consumed.has(segment)) continue
+    const delta = Math.abs(segment.time - lineTime)
+    if (delta < bestDelta) {
+      bestDelta = delta
+      best = segment
+    }
+  }
+  return best && bestDelta <= 6000 ? best : null
+}
+
 export const fetchForeignWordLyric = async (songInfo, lyric, baseLxlyric) => {
   if (!songInfo?.name) return baseLxlyric
 
   const lines = parseDisplayLines(lyric)
   if (!lines.length) return baseLxlyric
+
+  const baseWords = parseExistingWordLyric(baseLxlyric)
+  if (baseWords.size) {
+    const baseComplete = lines.every((line) => {
+      if (!line.text.trim()) return true
+      const base = baseWords.get(line.time)
+      return !!base && wordsText(base) === line.text
+    })
+    if (baseComplete) return baseLxlyric
+  }
 
   let musicSdk
   try {
@@ -104,8 +158,7 @@ export const fetchForeignWordLyric = async (songInfo, lyric, baseLxlyric) => {
   }
   if (!Array.isArray(candidates) || !candidates.length) return baseLxlyric
 
-  const baseWords = parseExistingWordLyric(baseLxlyric)
-
+  let bestResult = null
   for (const candidate of candidates.slice(0, CANDIDATE_LIMIT)) {
     if (!candidate?.source || candidate.source === 'wy') continue
     const sourceSdk = musicSdk.sources?.[candidate.source]
@@ -119,35 +172,62 @@ export const fetchForeignWordLyric = async (songInfo, lyric, baseLxlyric) => {
     }
     if (!foreign?.lxlyric) continue
 
+    const foreignSegments = buildForeignSegments(foreign.lxlyric)
     const foreignMap = buildForeignMap(foreign.lxlyric)
-    if (!foreignMap.size) continue
+    if (!foreignSegments.length || !foreignMap.size) continue
 
+    const consumed = new Set()
     const out = []
     let matched = 0
+    let covered = 0
     for (const line of lines) {
       if (line.text.includes('<')) continue
       const base = baseWords.get(line.time)
       if (base && wordsText(base) === line.text) {
         out.push(formatWordLine(line.time, base))
+        covered++
         continue
       }
-      const words = pickWords(foreignMap, line.text)
-      if (words) {
-        out.push(formatWordLine(line.time, words))
+      const picked = pickWords(foreignMap, line.text)
+      if (picked?.length) {
+        consumeMatchedSegment(foreignSegments, consumed, picked, line.time)
+        out.push(formatWordLine(line.time, picked))
         matched++
+        covered++
         continue
       }
-      if (base) out.push(formatWordLine(line.time, base))
+      const segment = findNearestSegment(foreignSegments, consumed, line.time)
+      const fitted = segment ? fitWordsToText(segment.words, line.text) : null
+      if (fitted?.length) {
+        consumed.add(segment)
+        out.push(formatWordLine(line.time, fitted))
+        matched++
+        covered++
+        continue
+      }
+      if (base) {
+        out.push(formatWordLine(line.time, base))
+        covered++
+      }
     }
 
-    if (matched >= 3 && matched >= Math.floor(lines.length * MIN_MATCH_RATIO)) {
-      if (getLogFilter('lyric')) {
-        console.log(
-          `[LYRIC][word] wy foreign_used source=${candidate.source} lines=${lines.length} matched=${matched}`
-        )
-      }
-      return out.join('\n')
+    if (!bestResult || covered > bestResult.covered) {
+      bestResult = { covered, matched, out, source: candidate.source }
     }
+    if (covered >= lines.length) break
+  }
+
+  if (
+    bestResult &&
+    bestResult.covered >= 3 &&
+    bestResult.covered >= Math.floor(lines.length * MIN_MATCH_RATIO)
+  ) {
+    if (getLogFilter('lyric')) {
+      console.log(
+        `[LYRIC][word] wy foreign_used source=${bestResult.source} lines=${lines.length} covered=${bestResult.covered} matched=${bestResult.matched}`
+      )
+    }
+    return bestResult.out.join('\n')
   }
 
   return baseLxlyric
