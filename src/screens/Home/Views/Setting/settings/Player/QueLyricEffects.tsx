@@ -31,7 +31,6 @@ export default memo(() => {
   const theme = useTheme()
   const flowStyle = useSettingValue('player.queLyricFlowStyle')
   const springValue = useSettingValue('player.queSpringValue')
-  const waveDisplay = useSettingValue('player.queWaveDisplay')
   const maskBlur = useSettingValue('player.queLyricMaskBlur')
   const playFade = useSettingValue('player.isEnablePlayFade')
   const { width } = useWindowSize()
@@ -80,11 +79,6 @@ export default memo(() => {
           {t('setting_que_lyric_flow_style_tip')}
         </Text>
       </View>
-      <CheckBoxItem
-        check={waveDisplay}
-        label={t('setting_que_wave_display')}
-        onChange={(value) => updateSetting({ 'player.queWaveDisplay': value })}
-      />
       <CheckBoxItem
         check={maskBlur}
         label={t('setting_que_lyric_mask_blur')}

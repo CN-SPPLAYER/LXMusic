@@ -26,7 +26,6 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated'
-import MaskedView from '@react-native-masked-view/masked-view'
 import LinearGradient from 'react-native-linear-gradient'
 import { useLyricFontFamily } from '@/core/lyricFont'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
@@ -144,26 +143,29 @@ const QueLyricLine = memo(
         delay,
         withSpring(targetY, {
           duration,
-          dampingRatio: Math.max(0.35, 1 - bounce),
+          dampingRatio: Math.max(0.3, 0.75 - bounce * 0.9),
         })
       )
     }, [targetY, animVersion, animate, delay, duration, bounce, y])
 
     useEffect(() => {
-      scale.value = withTiming(isCurrent && !waiting ? 1.02 : 1, {
-        duration: 640,
-        easing: Easing.inOut(Easing.cubic),
-      })
-      opacityAnime.value = withTiming(isCurrent && !waiting ? 1 : 0, {
-        duration: 320,
-      })
+      const nextScale = isCurrent && !waiting ? 1.02 : 1
+      if (scale.value !== nextScale) {
+        scale.value = withTiming(nextScale, {
+          duration: 640,
+          easing: Easing.inOut(Easing.cubic),
+        })
+      }
+      const nextOpacity = isCurrent && !waiting ? 1 : 0
+      if (opacityAnime.value !== nextOpacity) {
+        opacityAnime.value = withTiming(nextOpacity, {
+          duration: 320,
+        })
+      }
     }, [isCurrent, waiting, scale, opacityAnime])
 
     const rowStyle = useAnimatedStyle(() => ({
-      transform: [{ translateY: y.value }],
-    }))
-    const scaleStyle = useAnimatedStyle(() => ({
-      transform: [{ scale: scale.value }],
+      transform: [{ translateY: y.value }, { scale: scale.value }],
     }))
 
     const isBlank = line.text.trim() === ''
@@ -176,7 +178,7 @@ const QueLyricLine = memo(
     const showFlow = hasWord && isCurrent
 
     const textOpacityStyle = useAnimatedStyle(() => ({
-      opacity: hasWord ? 0.26 : 0.26 + opacityAnime.value * 0.74,
+      opacity: showFlow ? 1 : 0.26 + opacityAnime.value * 0.74,
     }))
     const transOpacityStyle = useAnimatedStyle(() => ({
       opacity: 0.3 + opacityAnime.value * 0.12,
@@ -238,7 +240,7 @@ const QueLyricLine = memo(
     } as const
 
     const body = (
-      <Animated.View style={[{ width: '100%' }, scaleStyle]}>
+      <View style={{ width: '100%' }}>
         <View style={{ paddingBottom: lineSpacing }} onLayout={handleLayout}>
           {showFlow ? (
             <QueWordLine
@@ -268,11 +270,12 @@ const QueLyricLine = memo(
             </Animated.Text>
           ) : null}
         </View>
-      </Animated.View>
+      </View>
     )
 
     return (
       <Animated.View
+        renderToHardwareTextureAndroid
         style={[
           styles.lineRow,
           {
@@ -750,23 +753,6 @@ export default function QueLyricList({
     )
   }
 
-  const fadeMask = useMemo(
-    () => (
-      <View style={{ width: '100%', height: viewport.height }}>
-        <LinearGradient
-          colors={['rgba(0,0,0,0)', 'rgba(0,0,0,1)']}
-          style={{ height: viewport.height * FADE_TOP }}
-        />
-        <View style={{ flex: 1, backgroundColor: '#000000' }} />
-        <LinearGradient
-          colors={['rgba(0,0,0,1)', 'rgba(0,0,0,0)']}
-          style={{ height: viewport.height * FADE_BOTTOM }}
-        />
-      </View>
-    ),
-    [viewport.height]
-  )
-
   const content = renderRows()
 
   return (
@@ -775,19 +761,20 @@ export default function QueLyricList({
       onLayout={handleLayout}
       {...panResponder.panHandlers}
     >
-      {ready ? (
-        maskBlur ? (
-          <MaskedView
-            style={StyleSheet.absoluteFill}
-            androidRenderingMode="hardware"
-            collapsable={false}
-            maskElement={fadeMask}
-          >
-            {content}
-          </MaskedView>
-        ) : (
-          content
-        )
+      {ready ? content : null}
+      {ready && maskBlur ? (
+        <>
+          <LinearGradient
+            pointerEvents="none"
+            colors={['rgba(0,0,0,0.9)', 'rgba(0,0,0,0)']}
+            style={[styles.fadeTop, { height: viewport.height * FADE_TOP }]}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.9)']}
+            style={[styles.fadeBottom, { height: viewport.height * FADE_BOTTOM }]}
+          />
+        </>
       ) : null}
     </View>
   )
@@ -810,5 +797,17 @@ const styles = StyleSheet.create({
     top: 0,
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  fadeTop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+  },
+  fadeBottom: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
   },
 })

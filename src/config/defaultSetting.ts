@@ -146,7 +146,6 @@ const defaultSetting: LX.AppSetting = {
   'player.isLyricBold': true,
   'player.lyricDissolveEffect': true,
   'player.queLyricFlowStyle': 1,
-  'player.queWaveDisplay': true,
   'player.queLyricMaskBlur': false,
   'player.queSpringValue': 2,
   'player.isEnablePlayFade': true,

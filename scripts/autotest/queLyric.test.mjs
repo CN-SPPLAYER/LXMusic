@@ -11,7 +11,6 @@ test('Que 歌词动画设置项默认值与类型齐全', () => {
   const types = read('src/types/app_setting.d.ts')
   for (const key of [
     'player.queLyricFlowStyle',
-    'player.queWaveDisplay',
     'player.queLyricMaskBlur',
     'player.queSpringValue',
     'player.isEnablePlayFade',
@@ -52,7 +51,7 @@ test('Que 逐字行复用 RN 字体裁切与逐字时间轴', () => {
   assert.doesNotMatch(list, /ImageShader/)
 })
 
-test('Que 背景、音波与暂停淡入淡出接线完整', () => {
+test('Que 背景与暂停淡入淡出接线完整', () => {
   const page = read('src/components/PageContent.tsx')
   assert.match(page, /<QueMeshBackground pic=\{pic\} \/>/)
   const bg = read('src/screens/PlayDetail/components/QueMeshBackground.tsx')
@@ -60,21 +59,6 @@ test('Que 背景、音波与暂停淡入淡出接线完整', () => {
   assert.match(bg, /blurRadius=\{50\}/)
   assert.match(bg, /theme\['c-primary'\]/)
   assert.doesNotMatch(bg, /useFrameCallback|RuntimeEffect/)
-  const wave = read('src/screens/PlayDetail/components/QueWave.tsx')
-  assert.match(wave, /const BANDS = 96/)
-  assert.match(wave, /const WAVE_HEIGHT = 80/)
-  assert.match(wave, /const WAVE_BOTTOM = 78/)
-  assert.match(wave, /BlurMask/)
-  assert.match(wave, /const WAVE_INTERVAL_MS = 100/)
-  const java = read('android/app/src/main/java/com/lxwalnut/music/mobile/wave/QueWaveModule.java')
-  assert.match(java, /FFT_SIZE = 1024/)
-  assert.match(java, /MIN_FREQ = 30\.0/)
-  assert.match(java, /DB_FLOOR = -62\.0/)
-  assert.match(java, /DB_RANGE = 56\.0/)
-  assert.match(java, /ATTACK = 0\.6/)
-  assert.match(java, /RELEASE = 0\.3/)
-  const mainApp = read('android/app/src/main/java/com/lxwalnut/music/mobile/MainApplication.java')
-  assert.match(mainApp, /packages\.add\(new QueWavePackage\(\)\)/)
   const player = read('src/core/player/player.ts')
   assert.match(player, /fadeOutForPause/)
   assert.match(player, /preparePlayFade/)

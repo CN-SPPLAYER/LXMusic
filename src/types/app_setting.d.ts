@@ -220,8 +220,6 @@ declare global {
 
       'player.queLyricFlowStyle': 0 | 1 | 2
 
-      'player.queWaveDisplay': boolean
-
       'player.queLyricMaskBlur': boolean
 
       'player.queSpringValue': number

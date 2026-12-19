@@ -28,7 +28,6 @@ export default () => {
   const t = useI18n()
   const theme = useTheme()
   const flowStyle = useSettingValue('player.queLyricFlowStyle')
-  const waveDisplay = useSettingValue('player.queWaveDisplay')
   const maskBlur = useSettingValue('player.queLyricMaskBlur')
   const playFade = useSettingValue('player.isEnablePlayFade')
   const springValue = useSettingValue('player.queSpringValue')
@@ -61,14 +60,6 @@ export default () => {
           updateSetting({ 'player.queLyricFlowStyle': Number(id) as FlowStyle })
         }}
       />
-      <View style={styles.content}>
-        <CheckBox
-          marginBottom={3}
-          check={waveDisplay}
-          label={t('setting_que_wave_display')}
-          onChange={(value) => updateSetting({ 'player.queWaveDisplay': value })}
-        />
-      </View>
       <View style={styles.content}>
         <CheckBox
           marginBottom={3}

@@ -22,8 +22,6 @@
 
 -keep class com.lxwalnut.music.mobile.audiofx.AudioFxModule { *; }
 -keep class com.lxwalnut.music.mobile.audiofx.AudioFxPackage { *; }
--keep class com.lxwalnut.music.mobile.wave.QueWaveModule { *; }
--keep class com.lxwalnut.music.mobile.wave.QueWavePackage { *; }
 
 -keep class com.shopify.reactnative.skia.** { *; }
 -keep class com.facebook.jni.** { *; }

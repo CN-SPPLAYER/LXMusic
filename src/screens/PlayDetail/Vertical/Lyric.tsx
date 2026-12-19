@@ -30,7 +30,6 @@ import LiquidGlass, {
 import usePlayerInk from '../usePlayerInk'
 import { parseColor, toCssRgba } from '@/utils/color'
 import QueLyricList from '../components/QueLyricList'
-import QueWave from '../components/QueWave'
 
 const LyricHeader = memo(() => {
   const musicInfo = usePlayerMusicInfo()
@@ -220,7 +219,6 @@ export default ({ active = true }: { active?: boolean }) => {
           enablePress={isShowLyricProgressSetting}
           onPressLine={handleLinePress}
         />
-        <QueWave active={active} />
       </View>
       {isShowPlayerOnLyric ? null : (
         <TouchableOpacity

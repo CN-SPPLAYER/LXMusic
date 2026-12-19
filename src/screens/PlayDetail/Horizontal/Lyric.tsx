@@ -14,7 +14,6 @@ import { setSpText } from '@/utils/pixelRatio'
 import settingState from '@/store/setting/state'
 import PlayLine, { type PlayLineType } from '../components/PlayLine'
 import QueLyricList from '../components/QueLyricList'
-import QueWave from '../components/QueWave'
 
 export default () => {
   const lyricLines = useLrcSet()
@@ -182,7 +181,6 @@ export default () => {
         onPressLine={handleLinePress}
         onDragChange={handleDragChange}
       />
-      <QueWave active />
       {isShowLyricProgressSetting ? (
         <PlayLine ref={playLineRef} onPlayLine={handlePlayLine} />
       ) : null}

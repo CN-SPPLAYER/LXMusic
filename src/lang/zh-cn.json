@@ -590,7 +590,6 @@
   "setting_que_lyric_flow_fluid": "Fluid",
   "setting_que_lyric_flow_classic": "Classic",
   "setting_que_lyric_flow_static": "静态渐变",
-  "setting_que_wave_display": "显示音波效果",
   "setting_que_lyric_mask_blur": "歌词渐进模糊",
   "setting_que_spring_value": "弹簧动画过冲度",
   "setting_que_spring_value_value": "{num}",
