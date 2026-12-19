@@ -28,6 +28,7 @@ export interface PlayLineType {
   updateLayoutInfo: (listLayoutInfo: { spaceHeight: number; lineHeights: number[] }) => void
   updateLyricLines: (lyricLines: Lines) => void
   setVisible: (visible: boolean) => void
+  setExternalTime: (time: number | null) => void
 }
 
 interface PlayLineProps {
@@ -48,6 +49,7 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
   }>({ spaceHeight: 0, lineHeights: [] })
   const [lyricLines, setLyricLines] = useState<Lines>([])
   const [visible, setVisible] = useState(false)
+  const [externalTimeState, setExternalTimeState] = useState<number | null>(null)
   const ops = useSharedValue(0)
 
   const hide = useCallback(() => {
@@ -78,6 +80,9 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
         setShow(visible)
       })
     },
+    setExternalTime(time) {
+      setExternalTimeState(time)
+    },
   }))
 
   const opsStyle = useAnimatedStyle(() => ({ opacity: ops.value }))
@@ -86,18 +91,22 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
     onPlayLine(time / 1000)
   }
 
-  if (!scrollInfo || !visible) return null
-  const offset = scrollInfo.contentOffset.y + scrollInfo.layoutMeasurement.height * 0.4
-  let lineOffset = listLayoutInfo.spaceHeight
-  let targetLineNum = -1
-  for (let line = 0; line < listLayoutInfo.lineHeights.length; line++) {
-    lineOffset += listLayoutInfo.lineHeights[line]
-    if (lineOffset < offset) continue
-    targetLineNum = line
-    break
+  if (!visible) return null
+  let time = externalTimeState ?? 0
+  if (externalTimeState == null) {
+    if (!scrollInfo) return null
+    const offset = scrollInfo.contentOffset.y + scrollInfo.layoutMeasurement.height * 0.4
+    let lineOffset = listLayoutInfo.spaceHeight
+    let targetLineNum = -1
+    for (let line = 0; line < listLayoutInfo.lineHeights.length; line++) {
+      lineOffset += listLayoutInfo.lineHeights[line]
+      if (lineOffset < offset) continue
+      targetLineNum = line
+      break
+    }
+    if (targetLineNum == -1) targetLineNum = listLayoutInfo.lineHeights.length - 1
+    time = lyricLines[targetLineNum]?.time ?? 0
   }
-  if (targetLineNum == -1) targetLineNum = listLayoutInfo.lineHeights.length - 1
-  const time = lyricLines[targetLineNum]?.time ?? 0
   const timeLabel = formatPlayTime2(time / 1000)
   return (
     <Animated.View style={[styles.playLine, opsStyle]}>

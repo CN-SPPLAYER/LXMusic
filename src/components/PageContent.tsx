@@ -14,6 +14,7 @@ import { useSettingValue } from '@/store/setting/hook'
 
 import { DARK_MASK_COLOR } from '@/theme'
 import MusicFreeBackground from '@/screens/PlayDetail/components/MusicFreeBackground'
+import QueMeshBackground from '@/screens/PlayDetail/components/QueMeshBackground'
 import { immersiveCoverFadeValue } from '@/screens/PlayDetail/immersiveCoverFade'
 
 interface Props {
@@ -101,7 +102,7 @@ export default ({
       forceDynamicBg && !plainBlurBackground && typeof pic === 'string' ? (
         <>
           {}
-          <MusicFreeBackground pic={pic} immersiveCoverEnabled showImmersiveCover={false} />
+          <QueMeshBackground pic={pic} />
           {}
           {immersiveCover ? (
             <Animated.View style={[StyleSheet.absoluteFill, immersiveCoverStyle]}>

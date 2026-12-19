@@ -218,6 +218,16 @@ declare global {
 
       'player.lyricDissolveEffect': boolean
 
+      'player.queLyricFlowStyle': 0 | 1 | 2
+
+      'player.queWaveDisplay': boolean
+
+      'player.queLyricMaskBlur': boolean
+
+      'player.queSpringValue': number
+
+      'player.isEnablePlayFade': boolean
+
       'player.lyricFont': string
 
       'player.lyricFontName': string

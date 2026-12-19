@@ -42,6 +42,7 @@ import SettingCoverSize from './settings/SettingCoverSize'
 import SettingCoverRadius from './settings/SettingCoverRadius'
 import SettingMiniLyricFontSize from './settings/SettingMiniLyricFontSize'
 import SettingShowPlayerOnLyric from './settings/SettingShowPlayerOnLyric'
+import SettingQueLyricEffects from './settings/SettingQueLyricEffects'
 
 import { adjustColorOpacity } from './cardColor'
 import SongInfoCard from './components/SongInfoCard'
@@ -215,6 +216,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
                   <SettingMiniLyricAlign />
                   <SettingShowPlayerOnLyric />
                   <SettingPlayScrollExtras />
+                  <SettingQueLyricEffects />
                 </SettingGroup>
                 <SettingGroup
                   title="封面显示"

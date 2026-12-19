@@ -48,6 +48,12 @@ import { startPreload } from './preload'
 import { getOfflineCachedUrl, recordOfflineUrl } from './offlineUrlMap'
 import { isCached } from '@/plugins/player/utils'
 import { preloadLog } from '@/utils/log'
+import {
+  fadeOutForPause,
+  preparePlayFade,
+  startPlayFade,
+  cancelPlayFade,
+} from './playFade'
 
 import BackgroundTimer from 'react-native-background-timer'
 import { checkIgnoringBatteryOptimization, checkNotificationPermission } from '@/utils/tools'
@@ -728,6 +734,8 @@ const buildLyricFailedState = () => ({
 })
 
 const buildLyricState = (musicInfo: LX.Player.PlayMusic, lyricInfo: LX.Player.LyricInfo) => {
+  const info = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
+  const source = (info as { source?: string }).source
   let lrc = normalizeLyricText(lyricInfo.lyric, lyricInfo.tlyric)
   let placeholderApplied = lrc === PURE_MUSIC_LYRIC
   let untimedConverted = false
@@ -737,7 +745,6 @@ const buildLyricState = (musicInfo: LX.Player.PlayMusic, lyricInfo: LX.Player.Ly
     untimedConverted = true
   }
   if (getLogFilter('lyric')) {
-    const info = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
     console.log(
       `[LYRIC][apply] | source=${info.source} id=${info.id} | ${info.name} - ${info.singer} | placeholder=${placeholderApplied} untimed_converted=${untimedConverted} visible_timed_lines=${hasVisibleTimedLyric(lrc)}`
     )
@@ -752,7 +759,7 @@ const buildLyricState = (musicInfo: LX.Player.PlayMusic, lyricInfo: LX.Player.Ly
   return {
     lrc,
     tlrc: placeholderApplied ? '' : normalizeLyricTimeTags(lyricInfo.tlyric),
-    lxlrc: placeholderApplied ? '' : normalizeLyricTimeTags(lyricInfo.lxlyric),
+    lxlrc: placeholderApplied || source === 'wy' ? '' : normalizeLyricTimeTags(lyricInfo.lxlyric),
     rlrc: placeholderApplied ? '' : normalizeLyricTimeTags(lyricInfo.rlyric),
     rawlrc: lyricInfo.rawlrcInfo.lyric,
   }
@@ -1252,6 +1259,8 @@ export const play = () => {
   if (playerState.playMusicInfo.musicInfo == null) return
 
   setPlayIntent(true)
+  if (playerState.isPlay) cancelPlayFade()
+  else cancelPlayFade(false)
 
   const currentMusicInfo = playerState.playMusicInfo.musicInfo
   const currentId =
@@ -1278,25 +1287,45 @@ export const play = () => {
     return
   }
   setStatusText('')
+  const shouldFadeIn = !playerState.isPlay
+  const startPlayback = () => {
+    if (shouldFadeIn) preparePlayFade()
+    return setPlay().then(
+      () => {
+        if (shouldFadeIn) startPlayFade()
+      },
+      (err) => {
+        if (shouldFadeIn) cancelPlayFade()
+        throw err
+      }
+    )
+  }
   void TrackPlayer.getState()
     .then((state) => {
       if (state === TPState.Playing) {
+        cancelPlayFade()
         global.app_event.playerPlaying()
         global.app_event.play()
         return
       }
-      return setPlay()
+      return startPlayback()
     })
-    .catch(() => setPlay())
+    .catch(() => startPlayback().catch(() => cancelPlayFade()))
 }
 
 export const pause = async () => {
   setPlayIntent(false)
+  if (playerState.isPlay && settingState.setting['player.isEnablePlayFade']) {
+    const completed = await fadeOutForPause()
+    if (!completed) return
+    if (playIntent) return
+  }
   await setPause()
 }
 
 export const stop = async () => {
   setPlayIntent(false)
+  cancelPlayFade()
   await setStop()
   setTimeout(() => {
     global.app_event.stop()
@@ -1305,7 +1334,7 @@ export const stop = async () => {
 
 export const togglePlay = () => {
   global.lx.isPlayedStop &&= false
-  if (playerState.isPlay) {
+  if (playerState.isPlay && playIntent) {
     void pause()
   } else {
     play()

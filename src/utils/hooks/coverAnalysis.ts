@@ -20,6 +20,7 @@ interface CoverAnalysisDiagnostics {
 
 interface CoverAnalysis {
   dominantColor?: string
+  palette?: string[]
   iconColor: string
   diagnostics: CoverAnalysisDiagnostics
 }
@@ -273,9 +274,31 @@ function analyzeBytes(
         bestIcon = swatch
       }
     }
+    const palette: string[] = []
+    const rankedFamilies = [...families].sort(
+      (a, b) => scoreSwatch(b.head, b.population) - scoreSwatch(a.head, a.population)
+    )
+    for (const family of rankedFamilies) {
+      const hex = family.head.hex
+      if (!hex || palette.includes(hex)) continue
+      palette.push(hex)
+      if (palette.length >= 3) break
+    }
+    if (palette.length < 3) {
+      const rankedSwatches = [...swatches]
+        .filter((swatch) => !!swatch?.hex)
+        .sort((a, b) => (b?.population ?? 0) - (a?.population ?? 0))
+      for (const swatch of rankedSwatches) {
+        const hex = swatch?.hex
+        if (!hex || palette.includes(hex)) continue
+        palette.push(hex)
+        if (palette.length >= 3) break
+      }
+    }
     const dominantRgb = bestHex ? getSwatchRgb(bestHex) : undefined
     return {
       dominantColor: bestHex?.hex,
+      palette,
       iconColor: bestIcon?.bodyTextColor ?? fallbackIcon,
       diagnostics: {
         ...diagnostics,

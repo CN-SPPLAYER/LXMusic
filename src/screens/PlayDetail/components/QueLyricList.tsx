@@ -1,0 +1,822 @@
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  PanResponder,
+  Pressable,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native'
+import Animated, {
+  Easing,
+  interpolateColor,
+  runOnJS,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated'
+import MaskedView from '@react-native-masked-view/masked-view'
+import LinearGradient from 'react-native-linear-gradient'
+import BlurBackdropView from '@/components/BlurBackdropView'
+import { useLyricFontFamily } from '@/core/lyricFont'
+import { useQueTypeface } from '@/core/queLyricFont'
+import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
+import type { Line, Word, WordLines } from '@/plugins/lyric'
+import { useSettingValue } from '@/store/setting/hook'
+import { useTheme } from '@/store/theme/hook'
+import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
+import QueWordLine from './QueWordLine'
+
+const ALIGN_POS = 0.32
+const WAIT_GAP_MIN_MS = 2500
+const SPRING_DURATION_BASE = 460
+const SPRING_BOUNCE_BASE = 0.2
+const SPRING_BOUNCE_STEP = 0.05
+const DELAY_UNIT = 24
+const DELAY_POWER = 1.2
+const DURATION_STEP = 32
+const FADE_TOP = 0.15
+const FADE_BOTTOM = 0.3
+const BLUR_TOP = 0.3
+const BLUR_BOTTOM = 0.5
+const BLUR_RADIUS = 4
+const LINE_PADDING_H = 10
+
+interface QueLyricListProps {
+  lyricLines: Line[]
+  wordLines: WordLines
+  activeLine: number
+  fontSize: number
+  lineHeight: number
+  textAlign: 'left' | 'center' | 'right'
+  fontWeight: '700' | '400'
+  shouldShowWordLyric: boolean
+  enablePress: boolean
+  onPressLine: (index: number) => void
+  onDragChange?: (dragging: boolean, lineIndex: number) => void
+}
+
+interface QueLyricLineProps {
+  line: Line
+  index: number
+  currentLine: number
+  waiting: boolean
+  targetY: number
+  delay: number
+  duration: number
+  bounce: number
+  animVersion: number
+  animate: boolean
+  scroll: SharedValue<number>
+  width: number
+  fontSize: number
+  lineHeight: number
+  lineSpacing: number
+  textAlign: 'left' | 'center' | 'right'
+  fontWeight: '700' | '400'
+  fontFamily: string
+  typeface: ReturnType<typeof useQueTypeface>['typeface']
+  fontKey: string
+  shouldShowWordLyric: boolean
+  word: Word[] | null
+  hasTranslation: boolean
+  theme: ReturnType<typeof useTheme>
+  lyricColors: LyricColors | null
+  enablePress: boolean
+  simple: boolean
+  playbackRate: number
+  onPress: (index: number) => void
+  onLayoutHeight: (index: number, height: number) => void
+}
+
+const QueLyricLine = memo(
+  ({
+    line,
+    index,
+    currentLine,
+    waiting,
+    targetY,
+    delay,
+    duration,
+    bounce,
+    animVersion,
+    animate,
+    scroll,
+    width,
+    fontSize,
+    lineHeight,
+    lineSpacing,
+    textAlign,
+    fontWeight,
+    fontFamily,
+    typeface,
+    fontKey,
+    shouldShowWordLyric,
+    word,
+    hasTranslation,
+    theme,
+    lyricColors,
+    enablePress,
+    simple,
+    playbackRate,
+    onPress,
+    onLayoutHeight,
+  }: QueLyricLineProps) => {
+    const isCurrent = index === currentLine
+    const y = useSharedValue(targetY)
+    const scale = useSharedValue(isCurrent && !waiting ? 1.02 : 1)
+    const opacityAnime = useSharedValue(isCurrent && !waiting ? 1 : 0)
+    const lastAnimRef = useRef(-1)
+
+    useEffect(() => {
+      const first = lastAnimRef.current === -1
+      const changed = !first && animVersion !== lastAnimRef.current
+      lastAnimRef.current = animVersion
+      if (!changed || !animate) {
+        y.value = targetY
+        return
+      }
+      y.value = withDelay(
+        delay,
+        withSpring(targetY, {
+          duration,
+          dampingRatio: Math.max(0.35, 1 - bounce),
+        })
+      )
+    }, [targetY, animVersion, animate, delay, duration, bounce, y])
+
+    useEffect(() => {
+      scale.value = withTiming(isCurrent && !waiting ? 1.02 : 1, {
+        duration: 640,
+        easing: Easing.inOut(Easing.cubic),
+      })
+      opacityAnime.value = withTiming(isCurrent && !waiting ? 1 : 0, {
+        duration: 320,
+      })
+    }, [isCurrent, waiting, scale, opacityAnime])
+
+    const rowStyle = useAnimatedStyle(() => ({
+      transform: [{ translateY: y.value + scroll.value }],
+    }))
+    const scaleStyle = useAnimatedStyle(() => ({
+      transform: [{ scale: scale.value }],
+    }))
+
+    const hasWord = shouldShowWordLyric && !!word && word.length > 0
+    const showFlow = hasWord && isCurrent && !simple && typeface != null
+    const isBlank = line.text.trim() === ''
+
+    const textOpacityStyle = useAnimatedStyle(() => ({
+      opacity: hasWord ? 0.26 : 0.26 + opacityAnime.value * 0.74,
+    }))
+    const transOpacityStyle = useAnimatedStyle(() => ({
+      opacity: 0.3 + opacityAnime.value * 0.12,
+    }))
+
+    const textColor =
+      lyricColors?.active ??
+      (theme.isDark ? theme['c-font'] : theme['c-primary-font-active'])
+    const transColor = lyricColors?.activeTranslation ?? theme['c-primary']
+    const playedColor = lyricColors?.active ?? textColor
+    const unplayedColor = lyricColors?.wordUnplayed ?? theme['c-450']
+
+    const translationText = useMemo(
+      () =>
+        line.extendedLyrics
+          .filter((lrc) => lrc.trim() !== '')
+          .join('\n'),
+      [line.extendedLyrics]
+    )
+
+    const handleLayout = useCallback(
+      (event: LayoutChangeEvent) => {
+        if (simple) return
+        onLayoutHeight(index, event.nativeEvent.layout.height)
+      },
+      [simple, onLayoutHeight, index]
+    )
+
+    const handlePress = useCallback(() => {
+      onPress(index)
+    }, [onPress, index])
+
+    const mainTextStyle = {
+      color: textColor,
+      fontSize,
+      lineHeight,
+      fontWeight,
+      fontFamily,
+      includeFontPadding: false,
+      textAlign,
+    } as const
+
+    const translationStyle = {
+      color: transColor,
+      fontSize: fontSize / 1.5,
+      lineHeight: lineHeight * 0.75,
+      fontWeight,
+      fontFamily,
+      includeFontPadding: false,
+      textAlign,
+      paddingTop: 5,
+    } as const
+
+    const body = (
+      <Animated.View style={[{ width: '100%' }, scaleStyle]}>
+        <View style={{ paddingBottom: lineSpacing }} onLayout={handleLayout}>
+          {showFlow ? (
+            <QueWordLine
+              words={word}
+              lineTime={line.time}
+              width={width}
+              fontSize={fontSize}
+              lineHeight={lineHeight}
+              textAlign={textAlign}
+              typeface={typeface}
+              fontKey={fontKey}
+              isCurrent={isCurrent}
+              opacityAnime={opacityAnime}
+              playedColor={playedColor}
+              unplayedColor={unplayedColor}
+              playbackRate={playbackRate}
+            />
+          ) : isBlank ? (
+            <View style={{ height: lineHeight }} />
+          ) : (
+            <Animated.Text style={[mainTextStyle, textOpacityStyle]}>
+              {line.text}
+            </Animated.Text>
+          )}
+          {hasTranslation && translationText ? (
+            <Animated.Text style={[translationStyle, transOpacityStyle]}>
+              {translationText}
+            </Animated.Text>
+          ) : null}
+        </View>
+      </Animated.View>
+    )
+
+    return (
+      <Animated.View
+        style={[
+          styles.lineRow,
+          {
+            width,
+            left: LINE_PADDING_H,
+          },
+          rowStyle,
+        ]}
+      >
+        {enablePress && !simple ? (
+          <Pressable onPress={handlePress} style={styles.linePress}>
+            {body}
+          </Pressable>
+        ) : (
+          body
+        )}
+      </Animated.View>
+    )
+  }
+)
+
+interface QueWaitDotsProps {
+  visible: boolean
+  lightDuration: number
+  playbackRate: number
+  lyricHeight: number
+  alignY: number
+  scroll: SharedValue<number>
+}
+
+const QueWaitDots = memo(
+  ({
+    visible,
+    lightDuration,
+    playbackRate,
+    lyricHeight,
+    alignY,
+    scroll,
+  }: QueWaitDotsProps) => {
+    const opacity = useSharedValue(0)
+    const scale = useSharedValue(0)
+    const light = useSharedValue(0)
+
+    useEffect(() => {
+      if (visible) {
+        opacity.value = 0
+        scale.value = 0
+        light.value = 0
+        opacity.value = withDelay(
+          100,
+          withTiming(1, { duration: 460, easing: Easing.out(Easing.cubic) })
+        )
+        scale.value = withDelay(
+          100,
+          withTiming(1, { duration: 460, easing: Easing.out(Easing.cubic) })
+        )
+        light.value = withDelay(
+          560,
+          withTiming(3, {
+            duration: Math.max(200, lightDuration / Math.max(0.1, playbackRate)),
+            easing: Easing.linear,
+          })
+        )
+      } else {
+        opacity.value = withTiming(0, { duration: 320 })
+        scale.value = withTiming(0, { duration: 320 })
+      }
+    }, [visible, lightDuration, playbackRate, opacity, scale, light])
+
+    const dotSize = lyricHeight * 0.5
+    const containerStyle = useAnimatedStyle(() => ({
+      opacity: opacity.value,
+      transform: [
+        { translateY: alignY + lyricHeight * 0.2 + scroll.value },
+        { scale: scale.value },
+      ],
+    }))
+    const dot0Style = useAnimatedStyle(() => ({
+      backgroundColor: interpolateColor(
+        light.value,
+        [0, 0.4],
+        ['rgba(255,255,255,0.6)', 'rgba(255,255,255,1)']
+      ),
+    }))
+    const dot1Style = useAnimatedStyle(() => ({
+      backgroundColor: interpolateColor(
+        light.value,
+        [1, 1.4],
+        ['rgba(255,255,255,0.6)', 'rgba(255,255,255,1)']
+      ),
+    }))
+    const dot2Style = useAnimatedStyle(() => ({
+      backgroundColor: interpolateColor(
+        light.value,
+        [2, 2.4],
+        ['rgba(255,255,255,0.6)', 'rgba(255,255,255,1)']
+      ),
+    }))
+    const dotBase = {
+      width: dotSize,
+      height: dotSize,
+      borderRadius: dotSize / 2,
+    }
+
+    return (
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.waitDots,
+          {
+            left: LINE_PADDING_H,
+            width: dotSize * 4,
+            height: dotSize,
+            gap: dotSize * 0.5,
+            transformOrigin: 'left bottom',
+          },
+          containerStyle,
+        ]}
+      >
+        <Animated.View style={[dotBase, dot0Style]} />
+        <Animated.View style={[dotBase, dot1Style]} />
+        <Animated.View style={[dotBase, dot2Style]} />
+      </Animated.View>
+    )
+  }
+)
+
+export default function QueLyricList({
+  lyricLines,
+  wordLines,
+  activeLine,
+  fontSize,
+  lineHeight,
+  textAlign,
+  fontWeight,
+  shouldShowWordLyric,
+  enablePress,
+  onPressLine,
+  onDragChange,
+}: QueLyricListProps) {
+  const theme = useTheme()
+  const lyricColors = useLyricColors()
+  const fontFamily = useLyricFontFamily()
+  const bold = fontWeight === '700'
+  const { typeface, fontKey } = useQueTypeface(bold)
+  const springValue = useSettingValue('player.queSpringValue')
+  const playbackRate = useSettingValue('player.playbackRate') || 1
+  const maskBlur = useSettingValue('player.queLyricMaskBlur')
+  const position = getCurrentPositionMsShared()
+
+  const [viewport, setViewport] = useState({ width: 0, height: 0 })
+  const [layoutVersion, setLayoutVersion] = useState(0)
+  const [animVersion, setAnimVersion] = useState(0)
+  const [waitingLine, setWaitingLine] = useState(-1)
+
+  const heightsRef = useRef<number[]>([])
+  const scroll = useSharedValue(0)
+  const rafRef = useRef<number | null>(null)
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const firstAnimRef = useRef(true)
+
+  const currentLine =
+    activeLine >= 0 && activeLine < lyricLines.length ? activeLine : 0
+  const waiting = waitingLine === currentLine
+
+  const lineSpacing = fontSize * 1.25
+  const standHeight = fontSize * 2
+  const hasTranslation = useMemo(
+    () => lyricLines.some((line) => line.extendedLyrics.some((lrc) => lrc.trim() !== '')),
+    [lyricLines]
+  )
+  const estimatedHeight =
+    lineHeight + (hasTranslation ? lineHeight * 0.75 + 5 : 0) + lineSpacing
+
+  const prefix = useMemo(() => {
+    const arr = new Array<number>(lyricLines.length)
+    let sum = 0
+    for (let i = 0; i < lyricLines.length; i++) {
+      arr[i] = sum
+      sum += heightsRef.current[i] ?? estimatedHeight
+    }
+    return arr
+  }, [lyricLines, estimatedHeight, layoutVersion])
+
+  const alignY = viewport.height * ALIGN_POS
+  const bounce = SPRING_BOUNCE_BASE + springValue * SPRING_BOUNCE_STEP
+
+  const waitInfo = useMemo(() => {
+    if (!shouldShowWordLyric) return null
+    const line = lyricLines[currentLine]
+    const next = lyricLines[currentLine + 1]
+    const words = wordLines[currentLine]
+    if (!line || !next || !words || words.length === 0) return null
+    const last = words[words.length - 1]
+    const gap = next.time - line.time - last.startTime - last.time
+    if (gap <= WAIT_GAP_MIN_MS) return null
+    return {
+      lastEnd: line.time + last.startTime + last.time,
+      lightDuration: Math.max(200, gap - 420),
+    }
+  }, [lyricLines, wordLines, currentLine, shouldShowWordLyric])
+
+  useAnimatedReaction(
+    () => waitInfo != null && position.value > waitInfo.lastEnd,
+    (active, prev) => {
+      if (active && prev !== true) {
+        runOnJS(setWaitingLine)(currentLine)
+      } else if (!active && prev === true) {
+        runOnJS(setWaitingLine)(-1)
+      }
+    },
+    [waitInfo, currentLine]
+  )
+
+  useEffect(() => {
+    if (firstAnimRef.current) {
+      firstAnimRef.current = false
+      return
+    }
+    setAnimVersion((v) => v + 1)
+  }, [currentLine, waiting])
+
+  useLayoutEffect(() => {
+    setWaitingLine(-1)
+  }, [currentLine])
+
+  useEffect(() => {
+    setLayoutVersion((v) => v + 1)
+    setWaitingLine(-1)
+  }, [lyricLines])
+
+  useEffect(() => {
+    if (Math.abs(scroll.value) <= 1) return
+    if (scrollTimerRef.current) {
+      clearTimeout(scrollTimerRef.current)
+      scrollTimerRef.current = null
+    }
+    scroll.value = withTiming(0, {
+      duration: 640,
+      easing: Easing.out(Easing.exp),
+    })
+  }, [currentLine, scroll])
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current != null) cancelAnimationFrame(rafRef.current)
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current)
+    }
+  }, [])
+
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout
+    if (width <= 0 || height <= 0) return
+    setViewport((prev) =>
+      Math.abs(prev.width - width) < 0.5 && Math.abs(prev.height - height) < 0.5
+        ? prev
+        : { width, height }
+    )
+  }, [])
+
+  const scheduleLayoutUpdate = useCallback(() => {
+    if (rafRef.current != null) return
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null
+      setLayoutVersion((v) => v + 1)
+    })
+  }, [])
+
+  const handleLineHeight = useCallback(
+    (index: number, height: number) => {
+      if (height <= 0) return
+      const prev = heightsRef.current[index]
+      if (prev != null && Math.abs(prev - height) <= 0.5) return
+      heightsRef.current[index] = height
+      scheduleLayoutUpdate()
+    },
+    [scheduleLayoutUpdate]
+  )
+
+  const prefixRef = useRef(prefix)
+  prefixRef.current = prefix
+  const viewportRef = useRef(viewport)
+  viewportRef.current = viewport
+  const currentLineRef = useRef(currentLine)
+  currentLineRef.current = currentLine
+  const lyricLinesRef = useRef(lyricLines)
+  lyricLinesRef.current = lyricLines
+  const heightsRefLatest = useRef(heightsRef.current)
+  heightsRefLatest.current = heightsRef.current
+  const estimatedRef = useRef(estimatedHeight)
+  estimatedRef.current = estimatedHeight
+  const onDragChangeRef = useRef(onDragChange)
+  onDragChangeRef.current = onDragChange
+
+  const resolveDragLine = useCallback((scrollOffset: number) => {
+    const vp = viewportRef.current
+    const prefixArr = prefixRef.current
+    const cur = currentLineRef.current
+    const align = vp.height * ALIGN_POS
+    const probe = vp.height * 0.4
+    const base = prefixArr[cur] ?? 0
+    let best = cur
+    let bestDist = Number.POSITIVE_INFINITY
+    for (let i = 0; i < lyricLinesRef.current.length; i++) {
+      const rowY = (prefixArr[i] ?? 0) - base + align + scrollOffset
+      const rowHeight = heightsRefLatest.current[i] ?? estimatedRef.current
+      const dist = Math.abs(rowY + rowHeight / 2 - probe)
+      if (dist < bestDist) {
+        bestDist = dist
+        best = i
+      }
+    }
+    return best
+  }, [])
+
+  const panStateRef = useRef({ startScroll: 0, lastIndex: -1 })
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => false,
+        onMoveShouldSetPanResponderCapture: (evt, gesture) => {
+          if (evt.nativeEvent.touches.length !== 1) return false
+          return (
+            Math.abs(gesture.dy) > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.2
+          )
+        },
+        onPanResponderGrant: () => {
+          if (scrollTimerRef.current) {
+            clearTimeout(scrollTimerRef.current)
+            scrollTimerRef.current = null
+          }
+          panStateRef.current.startScroll = scroll.value
+          panStateRef.current.lastIndex = -1
+        },
+        onPanResponderMove: (_evt, gesture) => {
+          const vp = viewportRef.current
+          const prefixArr = prefixRef.current
+          const lastIndex = Math.max(0, lyricLinesRef.current.length - 1)
+          const total =
+            (prefixArr[lastIndex] ?? 0) +
+            (heightsRefLatest.current[lastIndex] ?? estimatedRef.current)
+          const min = -Math.max(0, total - vp.height * 0.3)
+          const max = Math.max(0, vp.height * 0.6)
+          const next = Math.min(max, Math.max(min, panStateRef.current.startScroll + gesture.dy))
+          scroll.value = next
+          const handler = onDragChangeRef.current
+          if (!handler) return
+          const lineIndex = resolveDragLine(next)
+          if (lineIndex !== panStateRef.current.lastIndex) {
+            panStateRef.current.lastIndex = lineIndex
+            handler(true, lineIndex)
+          }
+        },
+        onPanResponderRelease: () => {
+          const handler = onDragChangeRef.current
+          if (handler) handler(false, panStateRef.current.lastIndex)
+          panStateRef.current.lastIndex = -1
+          if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current)
+          scrollTimerRef.current = setTimeout(() => {
+            scrollTimerRef.current = null
+            scroll.value = withTiming(0, {
+              duration: 640,
+              easing: Easing.out(Easing.exp),
+            })
+          }, 1200)
+        },
+        onPanResponderTerminate: () => {
+          const handler = onDragChangeRef.current
+          if (handler) handler(false, panStateRef.current.lastIndex)
+          panStateRef.current.lastIndex = -1
+          scroll.value = withTiming(0, {
+            duration: 640,
+            easing: Easing.out(Easing.exp),
+          })
+        },
+      }),
+    [scroll, resolveDragLine]
+  )
+
+  const baseY = prefix[currentLine] ?? 0
+  const waitBaseY = prefix[currentLine + 1] ?? baseY + estimatedHeight
+  const ready = viewport.width > 0 && viewport.height > 0
+
+  const renderRows = (simple: boolean) => {
+    const rowWidth = Math.max(0, viewport.width - LINE_PADDING_H * 2)
+    return (
+      <View style={StyleSheet.absoluteFill} pointerEvents={simple ? 'none' : 'box-none'}>
+        {lyricLines.map((line, index) => {
+          const d = index - currentLine
+          const delay =
+            d < -3
+              ? 0
+              : d > 7
+                ? Math.pow(7 + 4, DELAY_POWER) * DELAY_UNIT
+                : Math.pow(d + 4, DELAY_POWER) * DELAY_UNIT
+          const duration =
+            d < -3
+              ? SPRING_DURATION_BASE
+              : d > 7
+                ? SPRING_DURATION_BASE + (8 + 4) * DURATION_STEP
+                : SPRING_DURATION_BASE + (d + 4) * DURATION_STEP
+          const targetY = waiting
+            ? index <= currentLine
+              ? Math.floor((prefix[index] ?? 0) - waitBaseY + alignY)
+              : Math.floor(
+                  (prefix[index] ?? 0) - waitBaseY + alignY + standHeight
+                )
+            : Math.floor((prefix[index] ?? 0) - baseY + alignY)
+          return (
+            <QueLyricLine
+              key={`${simple ? 'b' : 'c'}-${index}`}
+              line={line}
+              index={index}
+              currentLine={currentLine}
+              waiting={waiting}
+              targetY={targetY}
+              delay={delay}
+              duration={duration}
+              bounce={bounce}
+              animVersion={animVersion}
+              animate={d >= -4 && d <= 12}
+              scroll={scroll}
+              width={rowWidth}
+              fontSize={fontSize}
+              lineHeight={lineHeight}
+              lineSpacing={lineSpacing}
+              textAlign={textAlign}
+              fontWeight={fontWeight}
+              fontFamily={fontFamily}
+              typeface={typeface}
+              fontKey={fontKey}
+              shouldShowWordLyric={shouldShowWordLyric}
+              word={wordLines[index] ?? null}
+              hasTranslation={hasTranslation}
+              theme={theme}
+              lyricColors={lyricColors}
+              enablePress={enablePress}
+              simple={simple}
+              playbackRate={playbackRate}
+              onPress={onPressLine}
+              onLayoutHeight={handleLineHeight}
+            />
+          )
+        })}
+        {simple ? null : (
+          <QueWaitDots
+            visible={waiting && waitInfo != null}
+            lightDuration={waitInfo?.lightDuration ?? 2500}
+            playbackRate={playbackRate}
+            lyricHeight={fontSize}
+            alignY={alignY}
+            scroll={scroll}
+          />
+        )}
+      </View>
+    )
+  }
+
+  const fadeMask = useMemo(
+    () => (
+      <View style={{ width: '100%', height: viewport.height }}>
+        <LinearGradient
+          colors={['rgba(0,0,0,0)', 'rgba(0,0,0,1)']}
+          style={{ height: viewport.height * FADE_TOP }}
+        />
+        <View style={{ flex: 1, backgroundColor: '#000000' }} />
+        <LinearGradient
+          colors={['rgba(0,0,0,1)', 'rgba(0,0,0,0)']}
+          style={{ height: viewport.height * FADE_BOTTOM }}
+        />
+      </View>
+    ),
+    [viewport.height]
+  )
+
+  const blurMask = useMemo(
+    () => (
+      <View style={{ width: '100%', height: viewport.height }}>
+        <LinearGradient
+          colors={['rgba(0,0,0,0)', 'rgba(0,0,0,1)', 'rgba(0,0,0,0)']}
+          locations={[0, 0.5, 1]}
+          style={{ height: viewport.height * BLUR_TOP }}
+        />
+        <View
+          style={{
+            height: viewport.height * Math.max(0, BLUR_BOTTOM - BLUR_TOP),
+            backgroundColor: 'rgba(0,0,0,0)',
+          }}
+        />
+        <LinearGradient
+          colors={['rgba(0,0,0,0)', 'rgba(0,0,0,1)', 'rgba(0,0,0,0)']}
+          locations={[0, 0.4, 1]}
+          style={{ height: viewport.height * (1 - BLUR_BOTTOM) }}
+        />
+      </View>
+    ),
+    [viewport.height]
+  )
+
+  return (
+    <View
+      style={styles.container}
+      onLayout={handleLayout}
+      {...panResponder.panHandlers}
+    >
+      {ready ? (
+        <>
+          <MaskedView
+            style={StyleSheet.absoluteFill}
+            androidRenderingMode="hardware"
+            collapsable={false}
+            maskElement={fadeMask}
+          >
+            {renderRows(false)}
+          </MaskedView>
+          {maskBlur ? (
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <MaskedView
+                style={StyleSheet.absoluteFill}
+                androidRenderingMode="hardware"
+                collapsable={false}
+                maskElement={blurMask}
+              >
+                <BlurBackdropView
+                  blurRadius={BLUR_RADIUS}
+                  downsampleFactor={4}
+                  style={StyleSheet.absoluteFill}
+                >
+                  {renderRows(true)}
+                </BlurBackdropView>
+              </MaskedView>
+            </View>
+          ) : null}
+        </>
+      ) : null}
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    overflow: 'hidden',
+  },
+  lineRow: {
+    position: 'absolute',
+    top: 0,
+  },
+  linePress: {
+    width: '100%',
+  },
+  waitDots: {
+    position: 'absolute',
+    top: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+})

@@ -182,7 +182,7 @@ test('跨平台逐字补全必须用真实歌词接口，并按整行文本匹�
 
 test('歌词缓存版本必须升级，清掉历史假逐字数据', () => {
   const src = read('utils/data.ts')
-  assert.match(src, /LYRIC_CACHE_VERSION = 8/)
+  assert.match(src, /LYRIC_CACHE_VERSION = 9/)
 })
 
 test('单行逐字渲染不得被提前 return 挡掉（封面页假逐字的根因）', () => {
@@ -215,28 +215,23 @@ test('逐字行时间标签必须走统一实现，禁止各平台各自补零',
   }
 })
 
-test('翻译逐字必须按原文逐字总进度百分比同步渲染', () => {
-  const synced = read('screens/PlayDetail/components/syncedWordLyric.ts')
-  assert.match(synced, /timeAtChar/)
-  assert.match(synced, /totalSourceChars/)
-  const src = read('screens/PlayDetail/Vertical/Lyric.tsx')
-  assert.match(src, /line\.extendedLyrics\.map\(\(lrc\) => buildSyncedWords\(lrc, mainWords\)\)/)
-  assert.match(src, /words=\{translationWords\[index\]\}/)
-  assert.ok(
-    !/translationWords[\s\S]{0,120}words=\{wordLines\[lineNum\]\}/.test(src),
-    '译文不能复用原文逐字数组，否则进度会落到原文时间轴上'
-  )
+test('播放页逐字行必须走 QueLyricList / QueWordLine，译文按整行显示', () => {
+  const vertical = read('screens/PlayDetail/Vertical/Lyric.tsx')
+  assert.match(vertical, /<QueLyricList/)
+  const horizontal = read('screens/PlayDetail/Horizontal/Lyric.tsx')
+  assert.match(horizontal, /<QueLyricList/)
+  const list = read('screens/PlayDetail/components/QueLyricList.tsx')
+  assert.match(list, /<QueWordLine/)
+  assert.match(list, /line\.extendedLyrics/)
+  assert.doesNotMatch(list, /words=\{wordLines\[lineNum\]\}/)
 })
 
-test('应用内逐字必须左右双裁切，已读层不得叠在整行未读白字上', () => {
-  const src = read('screens/PlayDetail/components/SkiaWordLine.tsx')
-  /*
-    裁切宽度必须取整到像素，否则逐帧出现半像素差会持续抖动。
-    round 而不是 floor：floor 在宽度递减时每次多跳 1px，观感更抖。
-  */
-  assert.match(src, /const playedWidthStyle = useAnimatedStyle\(\(\) => \(\{ width: Math\.round\(clip\.value\) \}\)\)/)
-  assert.match(src, /const unplayedInsetStyle = useAnimatedStyle\(\(\) => \(\{ left: Math\.round\(clip\.value\) \}\)\)/)
-  assert.match(src, /translateX: -Math\.round\(clip\.value\)/)
+test('应用内逐字必须使用 Skia 逐字 shader 渲染，已读层不得叠在整行未读白字上', () => {
+  const src = read('screens/PlayDetail/components/QueWordLine.tsx')
+  assert.match(src, /QUE_LYRIC_FILL_SKSL/)
+  assert.match(src, /<ImageShader/)
+  assert.match(src, /<Shader source=\{effect\}/)
+  assert.match(src, /fillPx/)
   const lineSrc = read('screens/PlayDetail/components/LyricWord.tsx')
   assert.match(lineSrc, /tailRef/)
   assert.match(lineSrc, /tailInnerRef/)
