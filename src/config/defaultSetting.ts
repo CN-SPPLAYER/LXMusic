@@ -158,7 +158,7 @@ const defaultSetting: LX.AppSetting = {
   'player.isShowBluetoothLyric': false,
   'player.isEnableWordByWordLyric': false,
   'player.isOldPlayerStyle': true,
-  'player.isFixedBottomPlayer': false,
+  'player.isFixedBottomPlayer': true,
   'player.enableAutoToggleSource': false,
   'player.toggleSourceMaxRetry': 3,
   'player.enableFailureStrategy': false,
