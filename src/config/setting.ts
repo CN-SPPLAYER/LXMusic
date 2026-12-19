@@ -385,6 +385,7 @@ export const initSetting = async () => {
       setting['theme.bottomPlayerBgOpacity'] = Math.min(100, Math.max(30, Math.round(bgOpacity)))
     }
     if (setting['player.isFixedBottomPlayer'] !== true) setting['player.isFixedBottomPlayer'] = true
+    if (setting['player.isOldPlayerStyle'] !== true) setting['player.isOldPlayerStyle'] = true
     if (setting['playDetail.isShowSource'] !== true) setting['playDetail.isShowSource'] = true
     if (setting['playDetail.isShowQuality'] !== true) setting['playDetail.isShowQuality'] = true
     if (setting['playDetail.isShowAlbumName'] !== false) {

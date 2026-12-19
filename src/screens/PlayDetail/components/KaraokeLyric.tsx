@@ -1,6 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, type LayoutChangeEvent, type TextStyle } from 'react-native'
-import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue } from 'react-native-reanimated'
+import Animated, {
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  type SharedValue,
+} from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 import { useLyricFontFamily } from '@/core/lyricFont'
@@ -16,6 +21,7 @@ interface KaraokeLineProps {
   unplayedColor: string
   playedColor: string
   rnWidth?: number
+  highlightOpacity?: SharedValue<number>
 }
 
 const KaraokeLine = memo(
@@ -30,8 +36,11 @@ const KaraokeLine = memo(
     unplayedColor,
     playedColor,
     rnWidth = 0,
+    highlightOpacity,
   }: KaraokeLineProps) => {
     const position = getCurrentPositionMsShared()
+    const defaultOpacity = useSharedValue(1)
+    const fade = highlightOpacity ?? defaultOpacity
     const fontFamily = useLyricFontFamily()
     const [naturalWidth, setNaturalWidth] = useState(0)
     const [bounds, setBounds] = useState<number[] | null>(null)
@@ -148,6 +157,14 @@ const KaraokeLine = memo(
       transform: [{ translateX: -clip.value }],
     }))
 
+    const highlightLayerStyle = useAnimatedStyle(() => ({
+      opacity: fade.value,
+    }))
+
+    const baseLayerStyle = useAnimatedStyle(() => ({
+      opacity: 1 - fade.value,
+    }))
+
     const textStyle: TextStyle = {
       textAlign,
       fontWeight: fontWeight as TextStyle['fontWeight'],
@@ -177,6 +194,24 @@ const KaraokeLine = memo(
             <Animated.View
               pointerEvents="none"
               style={[
+                { position: 'absolute', left: 0, top: 0, width: textWidth },
+                baseLayerStyle,
+              ]}
+            >
+              <Text
+                size={size}
+                color={unplayedColor}
+                style={[textStyle, { width: textWidth }]}
+                numberOfLines={1}
+                ellipsizeMode="clip"
+                textBreakStrategy="simple"
+              >
+                {text}
+              </Text>
+            </Animated.View>
+            <Animated.View
+              pointerEvents="none"
+              style={[
                 {
                   position: 'absolute',
                   left: 0,
@@ -186,6 +221,7 @@ const KaraokeLine = memo(
                   overflow: 'hidden',
                 },
                 playedClipStyle,
+                highlightLayerStyle,
               ]}
             >
               <Animated.View style={[{ width: textWidth }, playedContentStyle]}>
@@ -213,6 +249,7 @@ const KaraokeLine = memo(
                   overflow: 'hidden',
                 },
                 unplayedClipStyle,
+                highlightLayerStyle,
               ]}
             >
               <Animated.View style={[{ width: textWidth }, unplayedContentStyle]}>

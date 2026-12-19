@@ -70,6 +70,21 @@ const LrcLine = memo(
     const { s } = usePageScale()
     const isActive = activeLine == lineNum
     const isPlayed = lineNum < activeLine
+    const [animateColor, setAnimateColor] = useState(isActive)
+    const wasActiveRef = useRef(isActive)
+    useEffect(() => {
+      if (isActive) {
+        wasActiveRef.current = true
+        setAnimateColor(true)
+        return
+      }
+      if (wasActiveRef.current) {
+        wasActiveRef.current = false
+        const timer = setTimeout(() => setAnimateColor(false), 380)
+        return () => clearTimeout(timer)
+      }
+      setAnimateColor(false)
+    }, [isActive])
     const size = (previewFontSize ?? lrcFontSize) / 10
     const lineHeight = Math.round(setSpText(size) * 1.3)
     const lyricFontFamily = useLyricFontFamily()
@@ -102,7 +117,10 @@ const LrcLine = memo(
     const isLyricBold = useSettingValue('player.isLyricBold')
     const activeOnlyWeight = isLyricBold || (isActive && !hasWordData) ? 'bold' : 'normal'
     const playedWeight = isLyricBold || ((isPlayed || isActive) && !hasWordData) ? 'bold' : 'normal'
-    const wordPlayedColor = colors[0]
+    const wordPlayedColor = lyricColors ? lyricColors.active : theme['c-primary']
+    const wordTranslationPlayedColor = lyricColors
+      ? lyricColors.activeTranslation
+      : theme['c-primary']
     const wordUnplayedColor = lyricColors?.wordUnplayed ?? theme['c-350']
     const mainWords = wordLines[lineNum]
     const translationWords = useMemo(
@@ -125,7 +143,7 @@ const LrcLine = memo(
     }, [onPress, lineNum])
     return (
       <TouchableOpacity activeOpacity={0.7} onPress={handlePress}>
-        <Animated.View style={activeScaleStyle} renderToHardwareTextureAndroid>
+        <Animated.View style={activeScaleStyle}>
         <View
           style={{
             ...styles.line,
@@ -166,7 +184,7 @@ const LrcLine = memo(
               opacity={colors[2]}
               opacityDuration={320}
               size={size}
-              animate={isActive}
+              animate={isActive || animateColor}
             >
               {line.text}
             </AnimatedColorText>
@@ -180,7 +198,7 @@ const LrcLine = memo(
                 lineTime={line.time}
                 total={lineTotal > 0 ? lineTotal : 4000}
                 unplayedColor={wordUnplayedColor}
-                playedColor={colors[1]}
+                playedColor={wordTranslationPlayedColor}
                 isActive={isActive}
                 size={size * 0.8}
                 textAlign={textAlign}
@@ -206,7 +224,7 @@ const LrcLine = memo(
                 opacity={colors[2]}
                 opacityDuration={320}
                 size={size * 0.8}
-                animate={isActive}
+                animate={isActive || animateColor}
               >
                 {lrc}
               </AnimatedColorText>

@@ -85,14 +85,22 @@ export default () => {
   let isScreenOn = true
 
   const getCurrentTime = (forceResync = false) => {
-    let id = playerState.musicInfo.id
-    void getPosition().then((position) => {
-      if (!position || id != playerState.musicInfo.id) return
+    const id = playerState.musicInfo.id
+    const startedAt = Date.now()
+    void getPosition().then((rawPosition) => {
+      if (rawPosition == null || id != playerState.musicInfo.id) return
+      const rate = settingState.setting['player.playbackRate'] || 1
+      let position = rawPosition
+      if (playerState.isPlay) {
+        const elapsed = Math.max(0, Date.now() - startedAt) / 1000
+        position += elapsed * rate
+        const maxPlayTime = playerState.progress.maxPlayTime
+        if (maxPlayTime > 0) position = Math.min(position, maxPlayTime)
+      }
       setNowPlayTime(position)
       snapshotPlayHistory(position)
       updateScrobblePlayTime(position)
 
-      const rate = settingState.setting['player.playbackRate'] || 1
       if (forceResync) {
         forceResyncLyricClock(position * 1000, playerState.isPlay, rate)
       } else {

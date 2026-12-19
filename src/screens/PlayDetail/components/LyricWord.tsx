@@ -8,7 +8,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import { lyricAnimDriver } from './LyricAnimDriver'
 import KaraokeLine from './KaraokeLyric'
@@ -235,6 +235,31 @@ const MeasuredLyricWord = ({
   const scrollX = useSharedValue(0)
   const scrollStyle = useAnimatedStyle(() => ({ transform: [{ translateX: scrollX.value }] }))
   const measureTextRef = useRef('')
+  const [keepHighlight, setKeepHighlight] = useState(isActive)
+  const wasActiveRef = useRef(isActive)
+  const highlightOpacity = useSharedValue(0)
+  useEffect(() => {
+    if (isActive) {
+      wasActiveRef.current = true
+      setKeepHighlight(true)
+      highlightOpacity.value = withTiming(1, {
+        duration: 360,
+        easing: Easing.inOut(Easing.cubic),
+      })
+      return
+    }
+    if (wasActiveRef.current) {
+      wasActiveRef.current = false
+      highlightOpacity.value = withTiming(0, {
+        duration: 360,
+        easing: Easing.inOut(Easing.cubic),
+      })
+      const timer = setTimeout(() => setKeepHighlight(false), 380)
+      return () => clearTimeout(timer)
+    }
+    setKeepHighlight(false)
+  }, [isActive, highlightOpacity])
+  const showHighlight = isActive || keepHighlight
   const usedPlayedColor = isActive ? playedColor : unplayedColor
   const isPlay = useIsPlay()
   const dissolveEffect = !!useSettingValue('player.lyricDissolveEffect')
@@ -478,19 +503,20 @@ const MeasuredLyricWord = ({
 
   const renderScrollLine = () => {
     const skia = skiaLines?.[0]
-    if (isActive && skia && skia.chars.length === text.length && skia.lineEnd > 0) {
+    if (showHighlight && skia && skia.chars.length === text.length && skia.lineEnd > 0) {
       const line = (
         <KaraokeLine
           text={text}
           chars={skia.chars}
           lineEnd={skia.lineEnd}
           unplayedColor={unplayedColor}
-          playedColor={usedPlayedColor}
+          playedColor={playedColor}
           size={size}
           textAlign={textAlign}
           fontWeight={fontWeight}
           lineHeight={lineHeight}
           rnWidth={singleLineWidth > 0 ? singleLineWidth : textWidth}
+          highlightOpacity={highlightOpacity}
         />
       )
       if (dissolveEffect) {
@@ -593,7 +619,7 @@ const MeasuredLyricWord = ({
       skia?.lineEnd,
       lineTime + lineRanges[i].lineStartTime + lineRanges[i].total
     )
-    if (isActive && skia && skia.chars.length === line.text.length && skia.lineEnd > 0) {
+    if (showHighlight && skia && skia.chars.length === line.text.length && skia.lineEnd > 0) {
       return withDissolve(
         <KaraokeLine
           key={i}
@@ -601,12 +627,13 @@ const MeasuredLyricWord = ({
           chars={skia.chars}
           lineEnd={skia.lineEnd}
           unplayedColor={unplayedColor}
-          playedColor={usedPlayedColor}
+          playedColor={playedColor}
           size={size}
           textAlign={textAlign}
           fontWeight={fontWeight}
           lineHeight={lineHeight}
           rnWidth={line.width}
+          highlightOpacity={highlightOpacity}
         />,
         line.text,
         endMs,

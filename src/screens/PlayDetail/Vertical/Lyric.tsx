@@ -89,6 +89,21 @@ const LrcLine = memo(
     lyricColors,
   }: LineProps) => {
     const isActive = activeLine == lineNum
+    const [animateColor, setAnimateColor] = useState(isActive)
+    const wasActiveRef = useRef(isActive)
+    useEffect(() => {
+      if (isActive) {
+        wasActiveRef.current = true
+        setAnimateColor(true)
+        return
+      }
+      if (wasActiveRef.current) {
+        wasActiveRef.current = false
+        const timer = setTimeout(() => setAnimateColor(false), 380)
+        return () => clearTimeout(timer)
+      }
+      setAnimateColor(false)
+    }, [isActive])
     const displaySize = fontSize
     const lyricFontFamily = useLyricFontFamily()
     const activeScale = useSharedValue(isActive ? 1.15 : 1)
@@ -116,7 +131,14 @@ const LrcLine = memo(
           ] as const)
         : ([theme['c-450'], theme['c-400'], 0.26] as const)
     }, [isActive, theme, lyricColors])
-    const wordPlayedColor = colors[0]
+    const wordPlayedColor = lyricColors
+      ? lyricColors.active
+      : theme.isDark
+        ? theme['c-font']
+        : theme['c-primary-font-active']
+    const wordTranslationPlayedColor = lyricColors
+      ? lyricColors.activeTranslation
+      : theme['c-primary']
     const wordUnplayedColor = lyricColors?.wordUnplayed ?? theme['c-450']
     const mainWords = wordLines[lineNum]
     const translationWords = useMemo(
@@ -174,7 +196,7 @@ const LrcLine = memo(
             textAlign={textAlign}
             fontWeight={lineFontWeight}
             lineHeight={lineHeight}
-            rowLabel={`歌词页主行${lineNum}`}
+            rowLabel={`姝岃瘝椤典富琛?{lineNum}`}
           />
         ) : (
           <AnimatedColorText
@@ -191,7 +213,7 @@ const LrcLine = memo(
             opacity={colors[2]}
             opacityDuration={320}
             size={displaySize}
-            animate={isActive}
+            animate={isActive || animateColor}
           >
             {line.text}
           </AnimatedColorText>
@@ -205,13 +227,13 @@ const LrcLine = memo(
               lineTime={line.time}
               total={lineTotal > 0 ? lineTotal : 4000}
               unplayedColor={wordUnplayedColor}
-              playedColor={colors[1]}
+              playedColor={wordTranslationPlayedColor}
               isActive={isActive}
               size={displaySize * 0.75}
               textAlign={textAlign}
               fontWeight={lineFontWeight}
               lineHeight={lineHeight * 0.75}
-              rowLabel={`歌词页翻译${lineNum}`}
+              rowLabel={`姝岃瘝椤电炕璇?{lineNum}`}
               style={{ paddingTop: 5 }}
             />
           ) : (
@@ -230,7 +252,7 @@ const LrcLine = memo(
               opacity={colors[2]}
               opacityDuration={320}
               size={displaySize * 0.75}
-              animate={isActive}
+              animate={isActive || animateColor}
             >
               {lrc}
             </AnimatedColorText>
@@ -780,7 +802,7 @@ export default ({ active = true }: { active?: boolean }) => {
           activeOpacity={0.85}
           onPress={togglePlay}
           accessibilityRole="button"
-          accessibilityLabel={isPlay ? '暂停' : '播放'}
+          accessibilityLabel={isPlay ? '鏆傚仠' : '鎾斁'}
         >
           {liquidGlassOn ? (
             <LiquidGlass

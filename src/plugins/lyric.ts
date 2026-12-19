@@ -133,14 +133,22 @@ export const toggleRoma = (isShow: boolean) => {
 }
 export const play = (time: number) => {
   lrcTools.isPlay = true
+  lastLrcSyncAt = 0
   lrcTools.lrc?.play(time)
 }
+let lastLrcSyncAt = 0
+let lastLrcSyncTime = 0
 export const syncTime = (time: number) => {
   if (!lrcTools.isPlay) return
+  const now = Date.now()
+  if (now - lastLrcSyncAt < 1000 && Math.abs(time - lastLrcSyncTime) < 1000) return
+  lastLrcSyncAt = now
+  lastLrcSyncTime = time
   lrcTools.lrc?.play(time)
 }
 export const pause = () => {
   lrcTools.isPlay = false
+  lastLrcSyncAt = 0
   lrcTools.lrc?.pause()
 }
 
