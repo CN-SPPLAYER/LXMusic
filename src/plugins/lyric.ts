@@ -34,7 +34,7 @@ const lrcTools = {
     this.lrc = new Lyric({
       onPlay: this.onPlay.bind(this),
       onSetLyric: this.onSetLyric.bind(this),
-      offset: 0,
+      offset: 10,
     })
   },
   onPlay(line: number, text: string) {

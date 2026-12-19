@@ -113,7 +113,7 @@ const KaraokeLine = memo(
     }, [bounds, textWidth, edges])
 
     const clip = useDerivedValue(() => {
-      const now = position.value
+      const now = position.value + 10
       const total = chars.length
       const width = textWidth
       if (width <= 0 || total <= 0) return 0

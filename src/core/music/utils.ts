@@ -38,7 +38,7 @@ const PURE_MUSIC_HINT_RE =
   /纯音乐|純音樂|请欣赏|請欣賞|请您欣赏|請您欣賞|没有填词|沒有填詞|instrumental/i
 const PLACEHOLDER_LYRIC_TIME = '[00:00.000]'
 
-const PURE_MUSIC_LYRIC_TEXT = '纯音乐，请欣赏'
+export const PURE_MUSIC_LYRIC_TEXT = '纯音乐，请欣赏'
 export const PURE_MUSIC_LYRIC = `${PLACEHOLDER_LYRIC_TIME}${PURE_MUSIC_LYRIC_TEXT}`
 
 export const normalizeLyricTimeTags = (lyric?: string | null): string => {

@@ -23,6 +23,7 @@ import {
   findOnlineCoverUrl,
   logLyricInfo,
   NO_LYRIC_ERROR_MESSAGE,
+  PURE_MUSIC_LYRIC,
 } from './utils'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { getLogFilter } from '@/utils/debugLog'
@@ -38,7 +39,7 @@ const buildNoLyricInfo = (): LX.Player.LyricInfo => {
   const emptyLyricInfo: LX.Music.LyricInfo = { lyric: '', tlyric: '', rlyric: '', lxlyric: '' }
   return {
     ...emptyLyricInfo,
-    lyric: `[00:00.000]${global.i18n.t('lyric__no_lyric')}`,
+    lyric: PURE_MUSIC_LYRIC,
     rawlrcInfo: emptyLyricInfo,
   }
 }

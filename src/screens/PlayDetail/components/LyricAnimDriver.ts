@@ -97,7 +97,7 @@ class LyricAnimDriverImpl {
       this.syncClockAt = clock()
     }
 
-    const currentMs = isPlay ? storeMs + (clock() - this.syncClockAt) * rate : storeMs
+    const currentMs = isPlay ? storeMs + (clock() - this.syncClockAt) * rate + 10 : storeMs
 
     this.entries.forEach((e) => {
       const { ref, tailRef, tailInnerRef, lineTime, total, textWidth, textLeft } = e

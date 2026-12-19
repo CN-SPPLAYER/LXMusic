@@ -29,8 +29,8 @@ import {
   resetQualitySelectionDedup,
   hasVisibleTimedLyric,
   hasUsableLyricText,
-  NO_LYRIC_ERROR_MESSAGE,
   PURE_MUSIC_LYRIC,
+  PURE_MUSIC_LYRIC_TEXT,
   normalizeLyricText,
   normalizeLyricTimeTags,
   buildUntimedLyric,
@@ -719,16 +719,13 @@ const getMusicDurationMs = (musicInfo: LX.Player.PlayMusic): number => {
   return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0
 }
 
-const buildLyricFailedState = (isNoLyric: boolean) => ({
-  lrc: `[00:00.000]${global.i18n.t(isNoLyric ? 'lyric__no_lyric' : 'lyric__load_error')}`,
+const buildLyricFailedState = () => ({
+  lrc: PURE_MUSIC_LYRIC,
   tlrc: '',
   lxlrc: '',
   rlrc: '',
   rawlrc: '',
 })
-
-const isNoLyricError = (err: unknown): boolean =>
-  err instanceof Error && err.message === NO_LYRIC_ERROR_MESSAGE
 
 const buildLyricState = (musicInfo: LX.Player.PlayMusic, lyricInfo: LX.Player.LyricInfo) => {
   let lrc = normalizeLyricText(lyricInfo.lyric, lyricInfo.tlyric)
@@ -804,10 +801,9 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
         console.log('[LYRIC][fetch] failed', err instanceof Error ? err.message : err)
       console.log(err instanceof Error ? err.message : err)
       if (musicInfo.id != playMusicInfo.musicInfo?.id) return
-      const isNoLyric = isNoLyricError(err)
-      setMusicInfo(buildLyricFailedState(isNoLyric))
+      setMusicInfo(buildLyricFailedState())
       global.app_event.lyricUpdated()
-      setStatusText(global.i18n.t(isNoLyric ? 'lyric__no_lyric' : 'lyric__load_error'))
+      setStatusText(PURE_MUSIC_LYRIC_TEXT)
     })
 
   if (settingState.setting['player.togglePlayMethod'] == 'random' && !playMusicInfo.isTempPlay)
@@ -826,10 +822,9 @@ const applyLyric = (musicInfo: LX.Player.PlayMusic) => {
         console.log('[LYRIC][fetch] failed', err instanceof Error ? err.message : err)
       console.log(err instanceof Error ? err.message : err)
       if (musicInfo.id != playerState.playMusicInfo.musicInfo?.id) return
-      const isNoLyric = isNoLyricError(err)
-      setMusicInfo(buildLyricFailedState(isNoLyric))
+      setMusicInfo(buildLyricFailedState())
       global.app_event.lyricUpdated()
-      setStatusText(global.i18n.t(isNoLyric ? 'lyric__no_lyric' : 'lyric__load_error'))
+      setStatusText(PURE_MUSIC_LYRIC_TEXT)
     })
 }
 

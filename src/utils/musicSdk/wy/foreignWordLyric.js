@@ -32,24 +32,6 @@ const withTimeout = (promise, timeoutMs) =>
 
 const wordsText = (words) => alignWordBounds(words).map((word) => word.text).join('')
 
-const buildForeignMap = (lxlyric) => {
-  const map = new Map()
-  const parsed = parseExistingWordLyric(lxlyric)
-  const source = parsed.size ? parsed : parseYrcWordLyric(lxlyric)
-  for (const words of source.values()) {
-    const aligned = alignWordBounds(words)
-    const text = aligned.map((word) => word.text).join('')
-    if (!text || map.has(text)) continue
-    const first = aligned[0]
-    const last = aligned[aligned.length - 1]
-    if (!first || !last) continue
-    if (first.startTime < 0 || first.startTime > 2000) continue
-    if (last.time < 0 || last.startTime + last.time > 30000) continue
-    map.set(text, aligned)
-  }
-  return map
-}
-
 export const pickWords = (foreignMap, lineText) => {
   const exact = foreignMap.get(lineText)
   if (exact) return exact
@@ -89,35 +71,6 @@ const buildForeignSegments = (lxlyric) => {
   return segments
 }
 
-const consumeMatchedSegment = (segments, consumed, words, lineTime) => {
-  const targetText = wordsText(words)
-  let best = null
-  let bestDelta = Infinity
-  for (const segment of segments) {
-    if (consumed.has(segment) || segment.text !== targetText) continue
-    const delta = Math.abs(segment.time - lineTime)
-    if (delta < bestDelta) {
-      bestDelta = delta
-      best = segment
-    }
-  }
-  if (best) consumed.add(best)
-}
-
-const findNearestSegment = (segments, consumed, lineTime) => {
-  let best = null
-  let bestDelta = Infinity
-  for (const segment of segments) {
-    if (consumed.has(segment)) continue
-    const delta = Math.abs(segment.time - lineTime)
-    if (delta < bestDelta) {
-      bestDelta = delta
-      best = segment
-    }
-  }
-  return best && bestDelta <= 6000 ? best : null
-}
-
 export const fetchForeignWordLyric = async (songInfo, lyric, baseLxlyric) => {
   if (!songInfo?.name) return baseLxlyric
 
@@ -127,9 +80,10 @@ export const fetchForeignWordLyric = async (songInfo, lyric, baseLxlyric) => {
   const baseWords = parseExistingWordLyric(baseLxlyric)
   if (baseWords.size) {
     const baseComplete = lines.every((line) => {
-      if (!line.text.trim()) return true
+      const text = line.text.trim()
+      if (!text) return true
       const base = baseWords.get(line.time)
-      return !!base && wordsText(base) === line.text
+      return !!base && lineTextKey(wordsText(base)) === lineTextKey(text)
     })
     if (baseComplete) return baseLxlyric
   }
@@ -173,8 +127,7 @@ export const fetchForeignWordLyric = async (songInfo, lyric, baseLxlyric) => {
     if (!foreign?.lxlyric) continue
 
     const foreignSegments = buildForeignSegments(foreign.lxlyric)
-    const foreignMap = buildForeignMap(foreign.lxlyric)
-    if (!foreignSegments.length || !foreignMap.size) continue
+    if (!foreignSegments.length) continue
 
     const consumed = new Set()
     const out = []
@@ -182,28 +135,51 @@ export const fetchForeignWordLyric = async (songInfo, lyric, baseLxlyric) => {
     let covered = 0
     for (const line of lines) {
       if (line.text.includes('<')) continue
+      const key = lineTextKey(line.text)
+      if (!key) continue
       const base = baseWords.get(line.time)
-      if (base && wordsText(base) === line.text) {
+      if (base && lineTextKey(wordsText(base)) === key) {
         out.push(formatWordLine(line.time, base))
         covered++
         continue
       }
-      const picked = pickWords(foreignMap, line.text)
-      if (picked?.length) {
-        consumeMatchedSegment(foreignSegments, consumed, picked, line.time)
-        out.push(formatWordLine(line.time, picked))
-        matched++
-        covered++
-        continue
+      let exactSegment = null
+      let exactDelta = Infinity
+      let similarSegment = null
+      let similarDelta = Infinity
+      let nearestSegment = null
+      let nearestDelta = Infinity
+      for (const segment of foreignSegments) {
+        if (consumed.has(segment)) continue
+        const delta = Math.abs(segment.time - line.time)
+        const segmentKey = lineTextKey(segment.text)
+        if (segmentKey === key) {
+          if (delta < exactDelta) {
+            exactDelta = delta
+            exactSegment = segment
+          }
+        } else if (delta <= 8000 && delta < similarDelta && isSameLineTextKey(key, segmentKey)) {
+          similarDelta = delta
+          similarSegment = segment
+        }
+        if (delta < nearestDelta) {
+          nearestDelta = delta
+          nearestSegment = segment
+        }
       }
-      const segment = findNearestSegment(foreignSegments, consumed, line.time)
-      const fitted = segment ? fitWordsToText(segment.words, line.text) : null
-      if (fitted?.length) {
-        consumed.add(segment)
-        out.push(formatWordLine(line.time, fitted))
-        matched++
-        covered++
-        continue
+      const chosen =
+        exactSegment ||
+        similarSegment ||
+        (nearestSegment && nearestDelta <= 6000 ? nearestSegment : null)
+      if (chosen) {
+        const fitted = fitWordsToText(chosen.words, line.text)
+        if (fitted?.length) {
+          consumed.add(chosen)
+          out.push(formatWordLine(line.time, fitted))
+          matched++
+          covered++
+          continue
+        }
       }
       if (base) {
         out.push(formatWordLine(line.time, base))

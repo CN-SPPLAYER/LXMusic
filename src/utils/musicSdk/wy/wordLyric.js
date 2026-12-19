@@ -7,7 +7,7 @@ const EXISTING_WORD_TAG = /<(\d+),(\d+)>([^<]*)/g
 const YRC_LINE_TAG = /^\[(\d+),(\d+)\]/
 const YRC_WORD_TAG = /\((\d+),(\d+),\d+\)([^()]*)/g
 
-const SIMILAR_RATIO = 0.6
+const SIMILAR_RATIO = 0.75
 const LINE_MERGE_TOLERANCE_MS = 3000
 const LRC_YRC_DRIFT_MS = 15000
 
@@ -285,23 +285,44 @@ const fitSegmentToText = (segment, text) => {
   const tight = normalizeLineText(joinWords(alignWordBounds(segment.words)))
   if (!target || !tight) return null
 
-  const gaps = []
-  for (let index = 0; index < text.length; index++) {
-    if (/\s/.test(text[index])) gaps.push(index)
-  }
   const fitGaps = (words) => {
-    let flatIndex = 0
-    let gapCursor = 0
+    const aligned = alignWordBounds(words)
+    const counts = aligned.map((word) => splitFlatChars(word.text).length)
+    const totalFlat = counts.reduce((sum, count) => sum + count, 0)
+    if (totalFlat !== splitFlatChars(text).length) return []
     const fitted = []
-    for (const word of words) {
-      const chars = splitFlatChars(word.text)
-      if (!chars.length) continue
-      flatIndex += chars.length
-      while (gapCursor < gaps.length && gaps[gapCursor] < flatIndex) gapCursor++
-      const suffix = gapCursor < gaps.length && gaps[gapCursor] === flatIndex ? ' ' : ''
-      fitted.push({ ...word, text: chars.join('') + suffix })
+    let cursor = 0
+    for (let index = 0; index < aligned.length; index++) {
+      const word = aligned[index]
+      const count = counts[index]
+      let taken = 0
+      let slice = ''
+      if (count === 0) {
+        while (cursor < text.length && /\s/.test(text[cursor])) {
+          slice += text[cursor]
+          cursor++
+        }
+      } else {
+        while (cursor < text.length && taken < count) {
+          const char = text[cursor]
+          slice += char
+          cursor++
+          if (!/\s/.test(char)) taken++
+        }
+        if (index < aligned.length - 1) {
+          while (cursor < text.length && /\s/.test(text[cursor])) {
+            slice += text[cursor]
+            cursor++
+          }
+        }
+      }
+      fitted.push({ ...word, text: slice })
     }
-    return fitted
+    if (cursor < text.length) {
+      if (!fitted.length) return []
+      fitted[fitted.length - 1].text += text.slice(cursor)
+    }
+    return fitted.filter((word) => word.text.length > 0)
   }
 
   if (tight !== target) {
