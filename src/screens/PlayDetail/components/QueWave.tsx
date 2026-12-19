@@ -1,7 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 import { BlurMask, Canvas, Path, Skia } from '@shopify/react-native-skia'
-import { usePlayerMusicInfo } from '@/store/player/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
 import { getPlayerSessionId } from '@/utils/audioFx'
@@ -16,8 +15,8 @@ import { parseColor } from '@/utils/color'
 const BANDS = 96
 const WAVE_HEIGHT = 80
 const WAVE_BOTTOM = 78
-const WAVE_BLUR = 3
-const WAVE_INTERVAL_MS = 50
+const WAVE_BLUR = 2
+const WAVE_INTERVAL_MS = 100
 
 const hsvToCss = (h: number, s: number, v: number, a: number) => {
   const i = Math.floor(h * 6)
@@ -64,13 +63,11 @@ const toWaveColor = (color: string) => {
 
 const QueWave = memo(({ active }: { active: boolean }) => {
   const enabled = useSettingValue('player.queWaveDisplay')
-  const musicInfo = usePlayerMusicInfo()
   const theme = useTheme()
   const [bands, setBands] = useState<number[]>(() => new Array(BANDS).fill(0))
   const [width, setWidth] = useState(0)
   const lastUpdateRef = useRef(0)
   const supported = isQueWaveSupported()
-  const musicId = musicInfo?.id ?? ''
   const color = useMemo(() => toWaveColor(theme['c-primary']), [theme])
 
   useEffect(() => {
@@ -97,7 +94,7 @@ const QueWave = memo(({ active }: { active: boolean }) => {
       subscription?.remove()
       if (acquired) releaseQueWave()
     }
-  }, [enabled, active, supported, musicId])
+  }, [enabled, active, supported])
 
   const path = useMemo(() => {
     if (width <= 0) return null

@@ -48,8 +48,8 @@ const DURATION_STEP = 32
 const FADE_TOP = 0.15
 const FADE_BOTTOM = 0.3
 const LINE_PADDING_H = 10
-const WINDOW_ABOVE = 10
-const WINDOW_BELOW = 22
+const WINDOW_ABOVE = 6
+const WINDOW_BELOW = 14
 
 interface QueLyricListProps {
   lyricLines: Line[]
@@ -492,7 +492,6 @@ export default function QueLyricList({
   }, [currentLine])
 
   useEffect(() => {
-    setLayoutVersion((v) => v + 1)
     setWaitingLine(-1)
   }, [lyricLines])
 
@@ -512,6 +511,7 @@ export default function QueLyricList({
     return () => {
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current)
       if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current)
+      if (deferredLayoutTimerRef.current) clearTimeout(deferredLayoutTimerRef.current)
     }
   }, [])
 
@@ -537,11 +537,23 @@ export default function QueLyricList({
     })
   }, [])
 
+  const deferredLayoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
   const handleLineHeight = useCallback(
     (index: number, height: number) => {
       if (height <= 0) return
       const prev = heightsRef.current[index]
-      if (prev != null && Math.abs(prev - height) <= 0.5) return
+      if (prev == null) {
+        heightsRef.current[index] = height
+        if (deferredLayoutTimerRef.current == null) {
+          deferredLayoutTimerRef.current = setTimeout(() => {
+            deferredLayoutTimerRef.current = null
+            scheduleLayoutUpdate()
+          }, 450)
+        }
+        return
+      }
+      if (Math.abs(prev - height) <= 3) return
       heightsRef.current[index] = height
       scheduleLayoutUpdate()
     },

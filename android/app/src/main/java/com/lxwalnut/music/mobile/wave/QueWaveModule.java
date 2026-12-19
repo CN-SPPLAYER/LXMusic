@@ -16,7 +16,7 @@ import javax.annotation.Nonnull;
 public class QueWaveModule extends ReactContextBaseJavaModule {
   private static final String TAG = "QueWaveModule";
   private static final String EVENT_NAME = "QueWaveSpectrum";
-  private static final int FFT_SIZE = 4096;
+  private static final int FFT_SIZE = 1024;
   private static final double MIN_FREQ = 30.0;
   private static final double DB_FLOOR = -62.0;
   private static final double DB_RANGE = 56.0;
@@ -96,7 +96,7 @@ public class QueWaveModule extends ReactContextBaseJavaModule {
         int size = Math.max(range[0], Math.min(range[1], 1024));
         next.setCaptureSize(size);
       }
-      int rate = Visualizer.getMaxCaptureRate();
+      int rate = Math.min(Visualizer.getMaxCaptureRate(), 20000);
       next.setDataCaptureListener(captureListener, rate, true, false);
       next.setEnabled(true);
       visualizer = next;

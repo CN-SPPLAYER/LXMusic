@@ -22,6 +22,7 @@ interface KaraokeLineProps {
   playedColor: string
   rnWidth?: number
   highlightOpacity?: SharedValue<number>
+  skipMeasure?: boolean
 }
 
 const KaraokeLine = memo(
@@ -37,6 +38,7 @@ const KaraokeLine = memo(
     playedColor,
     rnWidth = 0,
     highlightOpacity,
+    skipMeasure = false,
   }: KaraokeLineProps) => {
     const position = getCurrentPositionMsShared()
     const defaultOpacity = useSharedValue(1)
@@ -267,24 +269,26 @@ const KaraokeLine = memo(
             </Animated.View>
           </>
         ) : null}
-        <View
-          pointerEvents="none"
-          style={{ position: 'absolute', left: 0, top: 0, flexDirection: 'row', opacity: 0 }}
-        >
-          {glyphs.map((glyph, index) => (
-            <Text
-              key={`${measureKey}-${index}-${glyph}`}
-              size={size}
-              style={textStyle}
-              numberOfLines={1}
-              ellipsizeMode="clip"
-              textBreakStrategy="simple"
-              onLayout={(event) => handleGlyphLayout(index, event)}
-            >
-              {glyph}
-            </Text>
-          ))}
-        </View>
+        {skipMeasure ? null : (
+          <View
+            pointerEvents="none"
+            style={{ position: 'absolute', left: 0, top: 0, flexDirection: 'row', opacity: 0 }}
+          >
+            {glyphs.map((glyph, index) => (
+              <Text
+                key={`${measureKey}-${index}-${glyph}`}
+                size={size}
+                style={textStyle}
+                numberOfLines={1}
+                ellipsizeMode="clip"
+                textBreakStrategy="simple"
+                onLayout={(event) => handleGlyphLayout(index, event)}
+              >
+                {glyph}
+              </Text>
+            ))}
+          </View>
+        )}
       </View>
     )
   }
