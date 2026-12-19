@@ -1,4 +1,12 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   PanResponder,
   Pressable,
@@ -20,14 +28,13 @@ import Animated, {
 } from 'react-native-reanimated'
 import MaskedView from '@react-native-masked-view/masked-view'
 import LinearGradient from 'react-native-linear-gradient'
-import BlurBackdropView from '@/components/BlurBackdropView'
 import { useLyricFontFamily } from '@/core/lyricFont'
-import { useQueTypeface } from '@/core/queLyricFont'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 import type { Line, Word, WordLines } from '@/plugins/lyric'
 import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
 import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
+import { parseColor, toCssRgb } from '@/utils/color'
 import QueWordLine from './QueWordLine'
 
 const ALIGN_POS = 0.32
@@ -40,16 +47,16 @@ const DELAY_POWER = 1.2
 const DURATION_STEP = 32
 const FADE_TOP = 0.15
 const FADE_BOTTOM = 0.3
-const BLUR_TOP = 0.3
-const BLUR_BOTTOM = 0.5
-const BLUR_RADIUS = 4
 const LINE_PADDING_H = 10
+const WINDOW_ABOVE = 10
+const WINDOW_BELOW = 22
 
 interface QueLyricListProps {
   lyricLines: Line[]
   wordLines: WordLines
   activeLine: number
   fontSize: number
+  fontSizeSp: number
   lineHeight: number
   textAlign: 'left' | 'center' | 'right'
   fontWeight: '700' | '400'
@@ -70,23 +77,20 @@ interface QueLyricLineProps {
   bounce: number
   animVersion: number
   animate: boolean
-  scroll: SharedValue<number>
   width: number
   fontSize: number
+  fontSizeSp: number
   lineHeight: number
   lineSpacing: number
   textAlign: 'left' | 'center' | 'right'
   fontWeight: '700' | '400'
   fontFamily: string
-  typeface: ReturnType<typeof useQueTypeface>['typeface']
-  fontKey: string
   shouldShowWordLyric: boolean
   word: Word[] | null
   hasTranslation: boolean
   theme: ReturnType<typeof useTheme>
   lyricColors: LyricColors | null
   enablePress: boolean
-  simple: boolean
   playbackRate: number
   onPress: (index: number) => void
   onLayoutHeight: (index: number, height: number) => void
@@ -104,23 +108,20 @@ const QueLyricLine = memo(
     bounce,
     animVersion,
     animate,
-    scroll,
     width,
     fontSize,
+    fontSizeSp,
     lineHeight,
     lineSpacing,
     textAlign,
     fontWeight,
     fontFamily,
-    typeface,
-    fontKey,
     shouldShowWordLyric,
     word,
     hasTranslation,
     theme,
     lyricColors,
     enablePress,
-    simple,
     playbackRate,
     onPress,
     onLayoutHeight,
@@ -159,15 +160,20 @@ const QueLyricLine = memo(
     }, [isCurrent, waiting, scale, opacityAnime])
 
     const rowStyle = useAnimatedStyle(() => ({
-      transform: [{ translateY: y.value + scroll.value }],
+      transform: [{ translateY: y.value }],
     }))
     const scaleStyle = useAnimatedStyle(() => ({
       transform: [{ scale: scale.value }],
     }))
 
-    const hasWord = shouldShowWordLyric && !!word && word.length > 0
-    const showFlow = hasWord && isCurrent && !simple && typeface != null
     const isBlank = line.text.trim() === ''
+    const wordMatchesText = useMemo(() => {
+      if (!word || word.length === 0) return false
+      const wordText = word.map((item) => item.text).join('')
+      return Array.from(wordText).length === Array.from(line.text).length
+    }, [word, line.text])
+    const hasWord = shouldShowWordLyric && !!word && word.length > 0 && wordMatchesText
+    const showFlow = hasWord && isCurrent
 
     const textOpacityStyle = useAnimatedStyle(() => ({
       opacity: hasWord ? 0.26 : 0.26 + opacityAnime.value * 0.74,
@@ -176,11 +182,19 @@ const QueLyricLine = memo(
       opacity: 0.3 + opacityAnime.value * 0.12,
     }))
 
-    const textColor =
+    const activeTextColor =
       lyricColors?.active ??
       (theme.isDark ? theme['c-font'] : theme['c-primary-font-active'])
-    const transColor = lyricColors?.activeTranslation ?? theme['c-primary']
-    const playedColor = lyricColors?.active ?? textColor
+    const inactiveTextColor = lyricColors
+      ? toCssRgb(parseColor(lyricColors.inactive))
+      : theme['c-450']
+    const textColor = isCurrent ? activeTextColor : inactiveTextColor
+    const transColor = isCurrent
+      ? (lyricColors?.activeTranslation ?? theme['c-primary'])
+      : lyricColors
+        ? toCssRgb(parseColor(lyricColors.inactiveTranslation))
+        : theme['c-450']
+    const playedColor = lyricColors?.active ?? activeTextColor
     const unplayedColor = lyricColors?.wordUnplayed ?? theme['c-450']
 
     const translationText = useMemo(
@@ -193,10 +207,9 @@ const QueLyricLine = memo(
 
     const handleLayout = useCallback(
       (event: LayoutChangeEvent) => {
-        if (simple) return
         onLayoutHeight(index, event.nativeEvent.layout.height)
       },
-      [simple, onLayoutHeight, index]
+      [onLayoutHeight, index]
     )
 
     const handlePress = useCallback(() => {
@@ -229,14 +242,13 @@ const QueLyricLine = memo(
         <View style={{ paddingBottom: lineSpacing }} onLayout={handleLayout}>
           {showFlow ? (
             <QueWordLine
-              words={word}
+              text={line.text}
+              words={word ?? []}
               lineTime={line.time}
-              width={width}
-              fontSize={fontSize}
+              fontSizeSp={fontSizeSp}
               lineHeight={lineHeight}
               textAlign={textAlign}
-              typeface={typeface}
-              fontKey={fontKey}
+              fontWeight={fontWeight}
               isCurrent={isCurrent}
               opacityAnime={opacityAnime}
               playedColor={playedColor}
@@ -270,7 +282,7 @@ const QueLyricLine = memo(
           rowStyle,
         ]}
       >
-        {enablePress && !simple ? (
+        {enablePress ? (
           <Pressable onPress={handlePress} style={styles.linePress}>
             {body}
           </Pressable>
@@ -288,18 +300,10 @@ interface QueWaitDotsProps {
   playbackRate: number
   lyricHeight: number
   alignY: number
-  scroll: SharedValue<number>
 }
 
 const QueWaitDots = memo(
-  ({
-    visible,
-    lightDuration,
-    playbackRate,
-    lyricHeight,
-    alignY,
-    scroll,
-  }: QueWaitDotsProps) => {
+  ({ visible, lightDuration, playbackRate, lyricHeight, alignY }: QueWaitDotsProps) => {
     const opacity = useSharedValue(0)
     const scale = useSharedValue(0)
     const light = useSharedValue(0)
@@ -334,7 +338,7 @@ const QueWaitDots = memo(
     const containerStyle = useAnimatedStyle(() => ({
       opacity: opacity.value,
       transform: [
-        { translateY: alignY + lyricHeight * 0.2 + scroll.value },
+        { translateY: alignY + lyricHeight * 0.2 },
         { scale: scale.value },
       ],
     }))
@@ -393,6 +397,7 @@ export default function QueLyricList({
   wordLines,
   activeLine,
   fontSize,
+  fontSizeSp,
   lineHeight,
   textAlign,
   fontWeight,
@@ -404,8 +409,6 @@ export default function QueLyricList({
   const theme = useTheme()
   const lyricColors = useLyricColors()
   const fontFamily = useLyricFontFamily()
-  const bold = fontWeight === '700'
-  const { typeface, fontKey } = useQueTypeface(bold)
   const springValue = useSettingValue('player.queSpringValue')
   const playbackRate = useSettingValue('player.playbackRate') || 1
   const maskBlur = useSettingValue('player.queLyricMaskBlur')
@@ -415,6 +418,7 @@ export default function QueLyricList({
   const [layoutVersion, setLayoutVersion] = useState(0)
   const [animVersion, setAnimVersion] = useState(0)
   const [waitingLine, setWaitingLine] = useState(-1)
+  const [dragging, setDragging] = useState(false)
 
   const heightsRef = useRef<number[]>([])
   const scroll = useSharedValue(0)
@@ -511,6 +515,10 @@ export default function QueLyricList({
     }
   }, [])
 
+  const scrollStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: scroll.value }],
+  }))
+
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout
     if (width <= 0 || height <= 0) return
@@ -595,6 +603,7 @@ export default function QueLyricList({
           }
           panStateRef.current.startScroll = scroll.value
           panStateRef.current.lastIndex = -1
+          setDragging(true)
         },
         onPanResponderMove: (_evt, gesture) => {
           const vp = viewportRef.current
@@ -622,10 +631,16 @@ export default function QueLyricList({
           if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current)
           scrollTimerRef.current = setTimeout(() => {
             scrollTimerRef.current = null
-            scroll.value = withTiming(0, {
-              duration: 640,
-              easing: Easing.out(Easing.exp),
-            })
+            scroll.value = withTiming(
+              0,
+              {
+                duration: 640,
+                easing: Easing.out(Easing.exp),
+              },
+              (finished) => {
+                if (finished) runOnJS(setDragging)(false)
+              }
+            )
           }, 1200)
         },
         onPanResponderTerminate: () => {
@@ -636,6 +651,7 @@ export default function QueLyricList({
             duration: 640,
             easing: Easing.out(Easing.exp),
           })
+          setDragging(false)
         },
       }),
     [scroll, resolveDragLine]
@@ -645,78 +661,80 @@ export default function QueLyricList({
   const waitBaseY = prefix[currentLine + 1] ?? baseY + estimatedHeight
   const ready = viewport.width > 0 && viewport.height > 0
 
-  const renderRows = (simple: boolean) => {
+  const renderRows = () => {
     const rowWidth = Math.max(0, viewport.width - LINE_PADDING_H * 2)
+    const start = dragging ? 0 : Math.max(0, currentLine - WINDOW_ABOVE)
+    const end = dragging
+      ? lyricLines.length
+      : Math.min(lyricLines.length, currentLine + WINDOW_BELOW + 1)
+    const rows = []
+    for (let index = start; index < end; index++) {
+      const line = lyricLines[index]
+      const d = index - currentLine
+      const delay =
+        d < -3
+          ? 0
+          : d > 7
+            ? Math.pow(7 + 4, DELAY_POWER) * DELAY_UNIT
+            : Math.pow(d + 4, DELAY_POWER) * DELAY_UNIT
+      const duration =
+        d < -3
+          ? SPRING_DURATION_BASE
+          : d > 7
+            ? SPRING_DURATION_BASE + (8 + 4) * DURATION_STEP
+            : SPRING_DURATION_BASE + (d + 4) * DURATION_STEP
+      const targetY = waiting
+        ? index <= currentLine
+          ? Math.floor((prefix[index] ?? 0) - waitBaseY + alignY)
+          : Math.floor((prefix[index] ?? 0) - waitBaseY + alignY + standHeight)
+        : Math.floor((prefix[index] ?? 0) - baseY + alignY)
+      rows.push(
+        <QueLyricLine
+          key={index}
+          line={line}
+          index={index}
+          currentLine={currentLine}
+          waiting={waiting}
+          targetY={targetY}
+          delay={delay}
+          duration={duration}
+          bounce={bounce}
+          animVersion={animVersion}
+          animate={d >= -4 && d <= 12}
+          width={rowWidth}
+          fontSize={fontSize}
+          fontSizeSp={fontSizeSp}
+          lineHeight={lineHeight}
+          lineSpacing={lineSpacing}
+          textAlign={textAlign}
+          fontWeight={fontWeight}
+          fontFamily={fontFamily}
+          shouldShowWordLyric={shouldShowWordLyric}
+          word={wordLines[index] ?? null}
+          hasTranslation={hasTranslation}
+          theme={theme}
+          lyricColors={lyricColors}
+          enablePress={enablePress}
+          playbackRate={playbackRate}
+          onPress={onPressLine}
+          onLayoutHeight={handleLineHeight}
+        />
+      )
+    }
     return (
-      <View style={StyleSheet.absoluteFill} pointerEvents={simple ? 'none' : 'box-none'}>
-        {lyricLines.map((line, index) => {
-          const d = index - currentLine
-          const delay =
-            d < -3
-              ? 0
-              : d > 7
-                ? Math.pow(7 + 4, DELAY_POWER) * DELAY_UNIT
-                : Math.pow(d + 4, DELAY_POWER) * DELAY_UNIT
-          const duration =
-            d < -3
-              ? SPRING_DURATION_BASE
-              : d > 7
-                ? SPRING_DURATION_BASE + (8 + 4) * DURATION_STEP
-                : SPRING_DURATION_BASE + (d + 4) * DURATION_STEP
-          const targetY = waiting
-            ? index <= currentLine
-              ? Math.floor((prefix[index] ?? 0) - waitBaseY + alignY)
-              : Math.floor(
-                  (prefix[index] ?? 0) - waitBaseY + alignY + standHeight
-                )
-            : Math.floor((prefix[index] ?? 0) - baseY + alignY)
-          return (
-            <QueLyricLine
-              key={`${simple ? 'b' : 'c'}-${index}`}
-              line={line}
-              index={index}
-              currentLine={currentLine}
-              waiting={waiting}
-              targetY={targetY}
-              delay={delay}
-              duration={duration}
-              bounce={bounce}
-              animVersion={animVersion}
-              animate={d >= -4 && d <= 12}
-              scroll={scroll}
-              width={rowWidth}
-              fontSize={fontSize}
-              lineHeight={lineHeight}
-              lineSpacing={lineSpacing}
-              textAlign={textAlign}
-              fontWeight={fontWeight}
-              fontFamily={fontFamily}
-              typeface={typeface}
-              fontKey={fontKey}
-              shouldShowWordLyric={shouldShowWordLyric}
-              word={wordLines[index] ?? null}
-              hasTranslation={hasTranslation}
-              theme={theme}
-              lyricColors={lyricColors}
-              enablePress={enablePress}
-              simple={simple}
-              playbackRate={playbackRate}
-              onPress={onPressLine}
-              onLayoutHeight={handleLineHeight}
-            />
-          )
-        })}
-        {simple ? null : (
-          <QueWaitDots
-            visible={waiting && waitInfo != null}
-            lightDuration={waitInfo?.lightDuration ?? 2500}
-            playbackRate={playbackRate}
-            lyricHeight={fontSize}
-            alignY={alignY}
-            scroll={scroll}
-          />
-        )}
-      </View>
+      <Animated.View
+        style={[StyleSheet.absoluteFill, scrollStyle]}
+        pointerEvents="box-none"
+      >
+        {rows}
+        <QueWaitDots
+          visible={waiting && waitInfo != null}
+          lightDuration={waitInfo?.lightDuration ?? 2500}
+          playbackRate={playbackRate}
+          lyricHeight={fontSize}
+          alignY={alignY}
+        />
+      </Animated.View>
     )
   }
 
@@ -737,29 +755,7 @@ export default function QueLyricList({
     [viewport.height]
   )
 
-  const blurMask = useMemo(
-    () => (
-      <View style={{ width: '100%', height: viewport.height }}>
-        <LinearGradient
-          colors={['rgba(0,0,0,0)', 'rgba(0,0,0,1)', 'rgba(0,0,0,0)']}
-          locations={[0, 0.5, 1]}
-          style={{ height: viewport.height * BLUR_TOP }}
-        />
-        <View
-          style={{
-            height: viewport.height * Math.max(0, BLUR_BOTTOM - BLUR_TOP),
-            backgroundColor: 'rgba(0,0,0,0)',
-          }}
-        />
-        <LinearGradient
-          colors={['rgba(0,0,0,0)', 'rgba(0,0,0,1)', 'rgba(0,0,0,0)']}
-          locations={[0, 0.4, 1]}
-          style={{ height: viewport.height * (1 - BLUR_BOTTOM) }}
-        />
-      </View>
-    ),
-    [viewport.height]
-  )
+  const content = renderRows()
 
   return (
     <View
@@ -768,34 +764,18 @@ export default function QueLyricList({
       {...panResponder.panHandlers}
     >
       {ready ? (
-        <>
+        maskBlur ? (
           <MaskedView
             style={StyleSheet.absoluteFill}
             androidRenderingMode="hardware"
             collapsable={false}
             maskElement={fadeMask}
           >
-            {renderRows(false)}
+            {content}
           </MaskedView>
-          {maskBlur ? (
-            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-              <MaskedView
-                style={StyleSheet.absoluteFill}
-                androidRenderingMode="hardware"
-                collapsable={false}
-                maskElement={blurMask}
-              >
-                <BlurBackdropView
-                  blurRadius={BLUR_RADIUS}
-                  downsampleFactor={4}
-                  style={StyleSheet.absoluteFill}
-                >
-                  {renderRows(true)}
-                </BlurBackdropView>
-              </MaskedView>
-            </View>
-          ) : null}
-        </>
+        ) : (
+          content
+        )
       ) : null}
     </View>
   )

@@ -1316,6 +1316,7 @@ export const play = () => {
 export const pause = async () => {
   setPlayIntent(false)
   if (playerState.isPlay && settingState.setting['player.isEnablePlayFade']) {
+    global.app_event.pause()
     const completed = await fadeOutForPause()
     if (!completed) return
     if (playIntent) return

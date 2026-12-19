@@ -166,6 +166,9 @@ export default async (setting: LX.AppSetting) => {
       try {
         const playlistsResult = await getUserPlaylists(cookie)
         if (!playlistsResult.success || !playlistsResult.data) {
+          log.error(
+            `APP user_data_init_failed platform=kg stage=playlists reason=${playlistsResult.message ?? 'unknown'}`
+          )
           return
         }
         const allPlaylists = [
@@ -181,10 +184,11 @@ export default async (setting: LX.AppSetting) => {
             songCount: playlist.songCount,
             desc: playlist.desc,
             isCollected: playlist.isCollected || false,
+            isFavorites: playlist.isFavorites || false,
           }))
         )
 
-        const favoritesPlaylist = playlistsResult.data.createdList.find((playlist) =>
+        const favoritesPlaylist = allPlaylists.find((playlist) =>
           Boolean(playlist.isFavorites)
         )
         if (!favoritesPlaylist) {

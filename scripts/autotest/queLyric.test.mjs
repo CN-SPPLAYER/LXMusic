@@ -39,20 +39,17 @@ test('Que 歌词弹簧、等待点与缩放参数对齐 QueMusic', () => {
   assert.match(src, /0\.3 \+ opacityAnime\.value \* 0\.12/)
 })
 
-test('Que 逐字 shader 与词图缓存实现柔边填充和上移', () => {
-  const shader = read('src/core/queShaders.ts')
-  assert.match(shader, /smoothstep\(fillPx - soft, fillPx, p\.x\)/)
-  assert.match(shader, /unsungAlpha/)
-  assert.match(shader, /progressOpacity/)
-  assert.match(shader, /p - float2\(0\.0, yOffset\)/)
+test('Que 逐字行复用 RN 字体裁切与逐字时间轴', () => {
   const word = read('src/screens/PlayDetail/components/QueWordLine.tsx')
-  assert.match(word, /softnessPx: 16/)
-  assert.match(word, /0\.26 \+ op \* 0\.14/)
-  assert.match(word, /240 \+ item\.time \* 10/)
-  assert.match(word, /translateY\.value = withTiming\(-3/)
-  const cache = read('src/core/queWordImage.ts')
-  assert.match(cache, /Skia\.Surface\.Make/)
-  assert.match(cache, /drawText/)
+  assert.match(word, /<KaraokeLine/)
+  assert.match(word, /highlightOpacity=\{opacityAnime\}/)
+  assert.match(word, /0\.26 \+ opacityAnime\.value \* 0\.74/)
+  assert.match(word, /lineEnd/)
+  const list = read('src/screens/PlayDetail/components/QueLyricList.tsx')
+  assert.match(list, /wordMatchesText/)
+  assert.match(list, /<QueWordLine/)
+  assert.doesNotMatch(list, /BlurBackdropView/)
+  assert.doesNotMatch(list, /ImageShader/)
 })
 
 test('Que 背景、音波与暂停淡入淡出接线完整', () => {

@@ -212,6 +212,7 @@ export default ({ active = true }: { active?: boolean }) => {
           wordLines={wordLines}
           activeLine={line}
           fontSize={setSpText(lrcFontSizeValue)}
+          fontSizeSp={lrcFontSizeValue}
           lineHeight={lrcLineHeight}
           textAlign={lyricTextAlign}
           fontWeight={lrcFontWeight}

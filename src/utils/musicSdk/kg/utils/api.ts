@@ -33,6 +33,8 @@ const LITE_SIGN_SALT = 'LnT6xpN3khm36zse0QzvmgTZ3waWdRSA'
 const KG_WEB_APPIDS = new Set(['1010', '1014'])
 const WEB_SIGN_SALT = 'NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt'
 const LEGACY_WEB_LOGIN_MESSAGE = '酷狗网页登录已过期，请重新扫码登录'
+const KG_WEB_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
 const KG_LOGIN_AES_KEY = '90b8382a1bb4ccdcf063102053fd75b8'
 const KG_LOGIN_AES_IV = 'f063102053fd75b8'
@@ -119,8 +121,7 @@ async function requestKugouWeb(
     data: bodyText,
     params,
     headers: {
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'User-Agent': KG_WEB_UA,
       'Content-Type': 'application/json',
       'x-router': xRouter,
       Origin: 'https://www.kugou.com',
@@ -647,6 +648,7 @@ export function buildCookieString(data: {
   if (data.mid) parts.push(`mid=${data.mid}`)
   if (data.nickname) parts.push(`lx_nickname=${encodeURIComponent(data.nickname)}`)
   if (data.avatar) parts.push(`lx_avatar=${encodeURIComponent(data.avatar)}`)
+  parts.push('appid=1005')
   return parts.join('; ')
 }
 
@@ -667,17 +669,17 @@ function resolveSignConfig(cookie: string): {
 } {
   const cookieObj = cookieToJson(cookie)
   const aid = cookieObj.a_id || cookieObj.appid || ''
-  if (aid === KG_CONFIG.liteAppid) {
+  if (aid === KG_CONFIG.appid) {
     return {
-      appid: KG_CONFIG.liteAppid,
-      clientver: KG_CONFIG.liteClientver,
-      salt: LITE_SIGN_SALT,
+      appid: KG_CONFIG.appid,
+      clientver: KG_CONFIG.clientver,
+      salt: ANDROID_SIGN_SALT,
     }
   }
   return {
-    appid: KG_CONFIG.appid,
-    clientver: KG_CONFIG.clientver,
-    salt: ANDROID_SIGN_SALT,
+    appid: KG_CONFIG.liteAppid,
+    clientver: KG_CONFIG.liteClientver,
+    salt: LITE_SIGN_SALT,
   }
 }
 
@@ -756,7 +758,10 @@ export async function getUserInfo(cookie: string): Promise<{
         },
         timeout: 10000,
       })
-      if (response.data?.status === 1 || response.data?.error_code === 0) {
+      if (
+        Number(response.data?.status) === 1 &&
+        Number(response.data?.error_code ?? 0) === 0
+      ) {
         const info = extractAccountInfo(response.data)
         return {
           success: true,
@@ -799,105 +804,152 @@ export async function getUserPlaylists(
 
   try {
     const signConfig = resolveSignConfig(cookie)
-    const { headers, defaultParams } = generateHeadersAndParams(signConfig)
-    if (cookieObj.dfid) defaultParams.dfid = cookieObj.dfid
-    if (cookieObj.mid) defaultParams.mid = cookieObj.mid
+    const isLite = signConfig.appid === KG_CONFIG.liteAppid
+    const pagesize = 50
+    const allInfo: any[] = []
+    let total = Number.POSITIVE_INFINITY
+    let page = 1
+    let lastErrorCode: unknown = 0
 
-    const dataMap = {
-      userid,
-      token,
-      total_ver: 979,
-      type: 2,
-      page: 1,
-      pagesize: 100,
+    while (allInfo.length < total && page <= 100) {
+      const { headers, defaultParams } = generateHeadersAndParams(signConfig)
+      if (cookieObj.dfid) defaultParams.dfid = cookieObj.dfid
+      if (cookieObj.mid) defaultParams.mid = cookieObj.mid
+
+      const dataMap = {
+        userid,
+        token,
+        total_ver: 979,
+        type: 2,
+        page,
+        pagesize,
+      }
+      const dataStr = JSON.stringify(dataMap)
+      const queryParams = { ...defaultParams, plat: 1, userid, token }
+      const signature = signAndroidParams(queryParams, dataStr, log, signConfig.salt)
+      const requestHeaders: Record<string, string> = isLite
+        ? {
+            'User-Agent': KG_WEB_UA,
+            'Content-Type': 'application/json;charset=UTF-8',
+            Accept: 'application/json',
+            'Accept-Encoding': 'identity',
+            Referer: 'https://www.kugou.com/',
+            dfid: defaultParams.dfid,
+            mid: defaultParams.mid,
+            clienttime: String(defaultParams.clienttime),
+            'kg-thash': '5d816a0',
+            'x-router': 'cloudlist.service.kugou.com',
+            Cookie: cookie,
+          }
+        : {
+            ...headers,
+            dfid: defaultParams.dfid,
+            mid: defaultParams.mid,
+            'x-router': 'cloudlist.service.kugou.com',
+            Cookie: cookie,
+          }
+
+      const response = await axios({
+        baseURL: 'https://gateway.kugou.com',
+        url: '/v7/get_all_list',
+        method: 'POST',
+        data: dataMap,
+        params: { ...queryParams, signature },
+        headers: requestHeaders,
+        timeout: 10000,
+      })
+      const result = response.data
+      if (
+        Number(result?.status) !== 1 ||
+        Number(result?.error_code ?? 0) !== 0 ||
+        !result?.data
+      ) {
+        lastErrorCode = result?.error_code
+        if (page === 1) {
+          const code = Number(result?.error_code)
+          log(`获取失败: error_code=${result?.error_code}`)
+          return {
+            success: false,
+            message:
+              code === 20017
+                ? '酷狗登录已过期，请重新扫码登录'
+                : `获取失败(${result?.error_code})`,
+          }
+        }
+        break
+      }
+      const info = Array.isArray(result.data.info) ? result.data.info : []
+      allInfo.push(...info)
+      const listCount = Number(result.data.list_count)
+      total = Number.isFinite(listCount) && listCount > 0 ? listCount : allInfo.length
+      if (info.length < pagesize) break
+      page++
     }
 
-    const dataStr = JSON.stringify(dataMap)
-    const queryParams = { ...defaultParams, plat: 1, userid: Number(userid), token }
-    const signature = signAndroidParams(queryParams, dataStr, log, signConfig.salt)
+    if (allInfo.length === 0 && lastErrorCode != null && Number(lastErrorCode) !== 0) {
+      return { success: false, message: `获取失败(${lastErrorCode})` }
+    }
 
-    const response = await axios({
-      baseURL: 'https://gateway.kugou.com',
-      url: '/v7/get_all_list',
-      method: 'POST',
-      data: dataMap,
-      params: { ...queryParams, signature },
-      headers: {
-        ...headers,
-        dfid: cookieObj.dfid || headers.dfid,
-        mid: cookieObj.mid || headers.mid,
-        'x-router': 'cloudlist.service.kugou.com',
-        Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
-        'Content-Type': undefined,
-      },
-      timeout: 10000,
-    })
-    const result = response.data
-
-    if (result.status === 1 && result.data) {
-      const myUserId = Number(userid)
-      const pickCount = (item: any): number => {
-        for (const key of [
-          'songcount',
-          'song_count',
-          'songCount',
-          'songNum',
-          'songnum',
-          'music_num',
-          'count',
-        ]) {
-          const value = Number(item?.[key])
-          if (Number.isFinite(value) && value > 0) return value
-        }
-        return 0
+    const pickCount = (item: any): number => {
+      for (const key of [
+        'songcount',
+        'song_count',
+        'songCount',
+        'songNum',
+        'songnum',
+        'music_num',
+        'count',
+      ]) {
+        const value = Number(item?.[key])
+        if (Number.isFinite(value) && value > 0) return value
       }
-      const allList = (result.data.info || []).map((item: any) => {
-        let cover = item.pic || ''
-        if (cover && cover.includes('{size}')) {
-          cover = cover.replace('{size}', '400')
-        }
-        const isFavorites = item.is_def === 2
-        const isCollected = item.list_create_userid !== myUserId || item.type === 1
-        return {
-          id: item.global_collection_id || String(item.listid),
-          listid: item.listid,
-          name: item.name || '',
-          cover,
-          songCount: pickCount(item),
-          desc: item.intro || '',
-          isFavorites,
-          isDef: item.is_def || 0,
-          isCollected,
-        }
-      })
-      const createdList = allList.filter((p: any) => !p.isCollected)
-      const collectedList = allList.filter((p: any) => p.isCollected)
-      createdList.sort((a: any, b: any) => {
-        if (a.isDef === 2) return -1
-        if (b.isDef === 2) return 1
-        if (a.isDef === 1) return -1
-        if (b.isDef === 1) return 1
-        return 0
-      })
-      const emptyCoverPlaylists = createdList.filter((p: any) => !p.cover && p.songCount > 0)
-      for (const playlist of emptyCoverPlaylists) {
-        try {
-          const songsResult = await getPlaylistSongs(cookie, playlist.id, 1, 1)
-          if (songsResult.success && songsResult.data?.list?.length) {
-            const firstSong = songsResult.data.list[0]
-            playlist.cover = firstSong.img || ''
-          }
-        } catch (e) {
-          log(`获取歌单\"${playlist.name}\"封面失败: ${e}`)
-        }
+      return 0
+    }
+    const allList = allInfo.map((item: any) => {
+      let cover = item.pic || ''
+      if (cover && cover.includes('{size}')) {
+        cover = cover.replace('{size}', '400')
       }
+      const isFavorites =
+        Number(item.is_def) === 2 || String(item.name || '').includes('我喜欢')
+      const isCollected = Number(item.type) !== 0
       return {
-        success: true,
-        data: { createdList, collectedList, total: result.data.list_count || allList.length },
+        id: item.global_collection_id || String(item.listid),
+        listid: item.listid,
+        name: item.name || '',
+        cover,
+        songCount: pickCount(item),
+        desc: item.intro || '',
+        isFavorites,
+        isDef: Number(item.is_def) || 0,
+        isCollected,
       }
-    } else {
-      log(`获取失败: error_code=${result.error_code}`)
-      return { success: false, message: `获取失败(${result.error_code})` }
+    })
+    const createdList = allList.filter((p: any) => !p.isCollected)
+    const collectedList = allList.filter((p: any) => p.isCollected)
+    createdList.sort((a: any, b: any) => {
+      if (a.isDef === 2) return -1
+      if (b.isDef === 2) return 1
+      if (a.isDef === 1) return -1
+      if (b.isDef === 1) return 1
+      return 0
+    })
+    const emptyCoverPlaylists = createdList.filter((p: any) => !p.cover && p.songCount > 0)
+    for (const playlist of emptyCoverPlaylists) {
+      try {
+        const songsResult = await getPlaylistSongs(cookie, playlist.id, 1, 1)
+        if (songsResult.success && songsResult.data?.list?.length) {
+          const firstSong = songsResult.data.list[0]
+          playlist.cover = firstSong.img || ''
+        }
+      } catch (e) {
+        log(`获取歌单\"${playlist.name}\"封面失败: ${e}`)
+      }
+    }
+    return {
+      success: true,
+      data: { createdList, collectedList, total: allList.length },
+      message: '获取成功',
     }
   } catch (error: any) {
     const errorMsg = error.response?.data
@@ -983,7 +1035,7 @@ export async function subscribePlaylist(
       ...headers,
       dfid: cookieObj.dfid || headers.dfid,
       mid: cookieObj.mid || headers.mid,
-      Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
+      Cookie: cookie,
     }
     delete fullHeaders['Content-Type']
 
@@ -1067,7 +1119,7 @@ export async function unsubscribePlaylist(
       dfid: cookieObj.dfid || headers.dfid,
       mid: cookieObj.mid || headers.mid,
       'x-router': 'cloudlist.service.kugou.com',
-      Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
+      Cookie: cookie,
     }
     delete fullHeaders['Content-Type']
 
@@ -1152,7 +1204,7 @@ export async function removeSongsFromPlaylist(
       dfid: cookieObj.dfid || headers.dfid,
       mid: cookieObj.mid || headers.mid,
       'x-router': 'cloudlist.service.kugou.com',
-      Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
+      Cookie: cookie,
     }
     delete fullHeaders['Content-Type']
 
@@ -1249,7 +1301,7 @@ export async function addSongToPlaylist(
       ...headers,
       dfid: cookieObj.dfid || headers.dfid,
       mid: cookieObj.mid || headers.mid,
-      Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
+      Cookie: cookie,
     }
     delete fullHeaders['Content-Type']
 
@@ -1352,7 +1404,7 @@ export async function addSongsToPlaylist(
       ...headers,
       dfid: cookieObj.dfid || headers.dfid,
       mid: cookieObj.mid || headers.mid,
-      Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
+      Cookie: cookie,
     }
     delete fullHeaders['Content-Type']
 
@@ -1423,9 +1475,13 @@ export async function getPlaylistSongs(
     const fullUrl = 'https://gateway.kugou.com/pubsongs/v2/get_other_list_file_nofilt'
     const fullHeaders: Record<string, string> = {
       ...headers,
+      'User-Agent': KG_WEB_UA,
+      Referer: 'https://www.kugou.com/',
+      Accept: 'application/json',
+      'Accept-Encoding': 'identity',
       dfid: cookieObj.dfid || headers.dfid,
       mid: cookieObj.mid || headers.mid,
-      Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
+      Cookie: cookie,
     }
     delete fullHeaders['Content-Type']
 
@@ -1438,8 +1494,17 @@ export async function getPlaylistSongs(
     })
 
     const result = response.data
-    if (result.status === 1 && result.data) {
-      const list = (result.data.songs || []).map((item: any, index: number) => ({
+    if (
+      Number(result.status) === 1 &&
+      Number(result.error_code ?? 0) === 0 &&
+      result.data
+    ) {
+      const songs = Array.isArray(result.data.songs)
+        ? result.data.songs
+        : Array.isArray(result.data.info)
+          ? result.data.info
+          : []
+      const list = songs.map((item: any, index: number) => ({
         id: `${item.audio_id || ''}_${item.hash || ''}`,
         songmid: String(item.audio_id || item.hash || ''),
         name: item.songname || item.filename || item.name || '',
@@ -1457,7 +1522,7 @@ export async function getPlaylistSongs(
         albumId: item.album_id || 0,
         mixSongId: item.mixsongid || 0,
       }))
-      return { success: true, data: { list, total: result.data.total || list.length } }
+      return { success: true, data: { list, total: result.data.total || list.length }, message: '获取成功' }
     } else {
       return { success: false, message: `获取失败(${result.error_code})` }
     }

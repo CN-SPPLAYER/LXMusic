@@ -173,6 +173,7 @@ export default () => {
         wordLines={wordLines}
         activeLine={line}
         fontSize={setSpText(size)}
+        fontSizeSp={size}
         lineHeight={lineHeight}
         textAlign={lyricTextAlign}
         fontWeight={fontWeight}

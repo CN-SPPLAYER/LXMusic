@@ -226,12 +226,10 @@ test('播放页逐字行必须走 QueLyricList / QueWordLine，译文按整行�
   assert.doesNotMatch(list, /words=\{wordLines\[lineNum\]\}/)
 })
 
-test('应用内逐字必须使用 Skia 逐字 shader 渲染，已读层不得叠在整行未读白字上', () => {
+test('应用内逐字必须复用 RN 字体裁切渲染，已读层不得叠在整行未读白字上', () => {
   const src = read('screens/PlayDetail/components/QueWordLine.tsx')
-  assert.match(src, /QUE_LYRIC_FILL_SKSL/)
-  assert.match(src, /<ImageShader/)
-  assert.match(src, /<Shader source=\{effect\}/)
-  assert.match(src, /fillPx/)
+  assert.match(src, /<KaraokeLine/)
+  assert.match(src, /highlightOpacity=\{opacityAnime\}/)
   const lineSrc = read('screens/PlayDetail/components/LyricWord.tsx')
   assert.match(lineSrc, /tailRef/)
   assert.match(lineSrc, /tailInnerRef/)

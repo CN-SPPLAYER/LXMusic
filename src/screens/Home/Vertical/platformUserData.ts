@@ -158,14 +158,15 @@ export const usePlatformUserData = (source: MyPageSource): PlatformUserData => {
       }
     }
     if (source === 'kg') {
-      const created = kgPlaylists.filter((p) => !p.isCollected)
       const favorites =
-        created.find((p) => (p as { isFavorites?: boolean }).isFavorites) ?? created[0]
-      const favCount = toSongCount(favorites)
+        kgPlaylists.find((p) => p.isFavorites) ??
+        kgPlaylists.find((p) => !p.isCollected) ??
+        null
+      const created = kgPlaylists.filter((p) => !p.isCollected && p !== favorites)
       return {
-        favCount,
+        favCount: toSongCount(favorites),
         favorites: favorites ? buildKgRow(favorites, true) : null,
-        created: created.filter((p) => p !== favorites).map((p) => buildKgRow(p, false)),
+        created: created.map((p) => buildKgRow(p, false)),
         collected: kgPlaylists.filter((p) => p.isCollected).map((p) => buildKgRow(p, false)),
       }
     }

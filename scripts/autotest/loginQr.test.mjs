@@ -38,7 +38,7 @@ test('酷狗扫码登录移植 QueMusic 逻辑：概念版 appid 3116 + Web 签�
 test('酷狗概念版 token 走 lite 签名配置', () => {
   const src = read('utils/musicSdk/kg/utils/api.ts')
   assert.match(src, /function resolveSignConfig/)
-  assert.match(src, /aid === KG_CONFIG\.liteAppid/)
+  assert.match(src, /aid === KG_CONFIG\.appid/)
   assert.match(src, /salt: LITE_SIGN_SALT/)
   assert.match(src, /signAndroidParams\(queryParams, dataStr, log, signConfig\.salt\)/)
   assert.match(src, /LEGACY_WEB_LOGIN_MESSAGE = '酷狗网页登录已过期，请重新扫码登录'/)
@@ -46,6 +46,10 @@ test('酷狗概念版 token 走 lite 签名配置', () => {
   assert.match(src, /isLegacyWebLogin\(cookieObj\)\) return \{ success: false, message: LEGACY_WEB_LOGIN_MESSAGE \}/)
   assert.match(src, /cloudlist\.service\/v4\/add_song/)
   assert.match(src, /cloudlist\.service\/v6\/add_song/)
+  assert.match(src, /Cookie: cookie,/)
+  assert.match(src, /const KG_WEB_UA/)
+  assert.match(src, /Number\(response\.data\?\.status\) === 1 &&/)
+  assert.match(src, /Array\.isArray\(result\.data\.info\)/)
   const listAction = read('components/OnlineList/listAction.ts')
   assert.match(
     listAction,
@@ -68,10 +72,12 @@ test('首页登录入口改为扫码并移除内置网页登录', () => {
   const myPage = read('screens/Home/Vertical/MyPage.tsx')
   assert.match(myPage, /showWyQrLogin/)
   assert.match(myPage, /showKgQrLogin/)
-  assert.doesNotMatch(myPage, /showWebLogin|showKgCookieLogin/)
+  assert.doesNotMatch(myPage, /showWebLogin|showKgCookieLogin|WyCookie/)
   const home = read('screens/Home/index.tsx')
   assert.match(home, /WyQrLoginManager/)
   assert.match(home, /KgQrLoginManager/)
+  assert.match(home, /WyPhoneLoginManager/)
+  assert.match(home, /WyCookieSyncManager/)
   assert.doesNotMatch(
     home,
     /(?:^|[^A-Za-z])WebLoginManager\b|KgCookieWebLoginManager|WyLoginChoiceManager/
@@ -79,4 +85,5 @@ test('首页登录入口改为扫码并移除内置网页登录', () => {
   assert.equal(exists('components/WebLoginModal.tsx'), false)
   assert.equal(exists('components/KgCookieWebLoginModal.tsx'), false)
   assert.equal(exists('components/WyLoginChoiceModal.tsx'), false)
+  assert.equal(exists('screens/Home/Views/Setting/settings/Basic/WyCookie.tsx'), false)
 })
