@@ -9,10 +9,18 @@ const FADE_OUT_POWER = 1.5
 const FADE_IN_POWER = 0.75
 
 let timer: number | null = null
+let safetyTimer: number | null = null
 let pendingResolve: ((completed: boolean) => void) | null = null
 let token = 0
 let currentVolume = -1
 let pausedAtZero = false
+
+const clearSafetyTimer = () => {
+  if (safetyTimer != null) {
+    BackgroundTimer.clearTimeout(safetyTimer)
+    safetyTimer = null
+  }
+}
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
@@ -34,6 +42,7 @@ const cancelRamp = () => {
     BackgroundTimer.clearInterval(timer)
     timer = null
   }
+  clearSafetyTimer()
   const resolve = pendingResolve
   pendingResolve = null
   if (resolve) resolve(false)
@@ -79,17 +88,25 @@ export const fadeOutForPause = async (): Promise<boolean> => {
 }
 
 export const preparePlayFade = () => {
+  cancelRamp()
   if (!isEnabled()) {
     if (pausedAtZero || currentVolume <= 0.001) applyVolume(readVolume())
     pausedAtZero = false
     return
   }
-  cancelRamp()
   applyVolume(0)
   pausedAtZero = false
+  safetyTimer = BackgroundTimer.setTimeout(() => {
+    safetyTimer = null
+    if (currentVolume <= 0.001) {
+      pausedAtZero = false
+      applyVolume(readVolume())
+    }
+  }, 1200)
 }
 
 export const startPlayFade = () => {
+  clearSafetyTimer()
   if (!isEnabled()) return
   void rampTo(readVolume(), FADE_IN_MS, FADE_IN_POWER)
 }

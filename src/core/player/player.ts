@@ -1259,8 +1259,7 @@ export const play = () => {
   if (playerState.playMusicInfo.musicInfo == null) return
 
   setPlayIntent(true)
-  if (playerState.isPlay) cancelPlayFade()
-  else cancelPlayFade(false)
+  cancelPlayFade()
 
   const currentMusicInfo = playerState.playMusicInfo.musicInfo
   const currentId =
@@ -1322,6 +1321,7 @@ export const pause = async () => {
     if (playIntent) return
   }
   await setPause()
+  cancelPlayFade()
 }
 
 export const stop = async () => {
