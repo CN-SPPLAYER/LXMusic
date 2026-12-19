@@ -79,6 +79,8 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
         return
       }
       global.app_event.emit('tx-cookie-set', cookieString)
+      await CookieManager.clearAll(true).catch(() => {})
+      await CookieManager.flush().catch(() => {})
       toast('Cookie获取成功！')
       handleClose()
     } catch (err) {

@@ -258,6 +258,7 @@ export const initSetting = async () => {
       setting['player.lyricDissolveEffect'] = true
       setting['playDetail.isDelayScroll'] = true
       setting['player.isOldPlayerStyle'] = true
+      setting['player.isFixedBottomPlayer'] = true
       setting['player.wordLyricPlayedColor'] = '#ef6976'
       setting['player.wordLyricUnplayColor'] = '#d0d0d0'
       settingRecord[DEFAULT_TUNE_REV_KEY] = DEFAULT_TUNE_REV
@@ -383,6 +384,7 @@ export const initSetting = async () => {
     if (typeof bgOpacity === 'number' && (bgOpacity < 30 || bgOpacity > 100)) {
       setting['theme.bottomPlayerBgOpacity'] = Math.min(100, Math.max(30, Math.round(bgOpacity)))
     }
+    if (setting['player.isFixedBottomPlayer'] !== true) setting['player.isFixedBottomPlayer'] = true
     if (setting['playDetail.isShowSource'] !== true) setting['playDetail.isShowSource'] = true
     if (setting['playDetail.isShowQuality'] !== true) setting['playDetail.isShowQuality'] = true
     if (setting['playDetail.isShowAlbumName'] !== false) {

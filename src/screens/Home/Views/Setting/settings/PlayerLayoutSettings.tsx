@@ -9,7 +9,6 @@ import Section from '@/screens/Home/Views/Setting/components/Section'
 import SelectRow from '@/screens/Home/Views/Setting/components/SelectRow'
 import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
 import IsOldPlayerStyle from './IsOldPlayerStyle'
-import IsFixedBottomPlayer from './IsFixedBottomPlayer'
 import FloatingPlayerPosition from './FloatingPlayerPosition'
 
 type PlayDetailStyle = 'v1' | 'v2' | 'v3'
@@ -86,7 +85,6 @@ export default memo(() => {
           onChange={(value) => updateSetting({ 'player.isCoverCircular': value })}
         />
         <IsOldPlayerStyle />
-        <IsFixedBottomPlayer />
         {isFixedBottomPlayer ? null : <FloatingPlayerPosition />}
       </View>
     </Section>

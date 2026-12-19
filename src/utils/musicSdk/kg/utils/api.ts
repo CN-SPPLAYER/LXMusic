@@ -30,6 +30,8 @@ let cachedDevice: { headers: Record<string, string>; defaultParams: Record<strin
 
 const ANDROID_SIGN_SALT = 'OIlwieks28dk2k092lksi2UIkp'
 const LITE_SIGN_SALT = 'LnT6xpN3khm36zse0QzvmgTZ3waWdRSA'
+const KG_WEB_APPIDS = new Set(['1010', '1014'])
+const WEB_SIGN_SALT = 'NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt'
 
 const KG_LOGIN_AES_KEY = '90b8382a1bb4ccdcf063102053fd75b8'
 const KG_LOGIN_AES_IV = 'f063102053fd75b8'
@@ -81,6 +83,50 @@ export function signAndroidParams(
 
   const signature = md5(signStr)
   return signature
+}
+
+async function requestKugouWeb(
+  url: string,
+  xRouter: string,
+  bodyObj: Record<string, any>,
+  auth: { appid: string; userid: string; token: string; mid: string; dfid: string }
+): Promise<any> {
+  const { appid, userid, token, mid, dfid } = auth
+  const clienttime = String(Date.now())
+  const bodyText = JSON.stringify(bodyObj)
+  const params: Record<string, string> = {
+    appid,
+    clienttime,
+    clientver: '20000',
+    dfid,
+    mid,
+    plat: '4',
+    srcappid: '2919',
+    token,
+    userid,
+    uuid: mid,
+  }
+  const signText = Object.keys(params)
+    .sort()
+    .map((key) => `${key}=${params[key]}`)
+    .join('')
+  params.signature = md5(`${WEB_SIGN_SALT}${signText}${bodyText}${WEB_SIGN_SALT}`)
+  const response = await axios({
+    url,
+    method: 'POST',
+    data: bodyText,
+    params,
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'Content-Type': 'application/json',
+      'x-router': xRouter,
+      Origin: 'https://www.kugou.com',
+      Referer: 'https://www.kugou.com/',
+    },
+    timeout: 10000,
+  })
+  return response.data
 }
 
 function generateHeadersAndParams(): {
@@ -613,7 +659,7 @@ function cookieToJson(cookie: string): Record<string, string> {
 }
 export async function getUserInfo(cookie: string): Promise<{
   success: boolean
-  data?: { name: string; avatar: string; userId: string }
+  data?: { name: string; avatar: string; userId: string; nickname?: string; userid?: string }
   message: string
 }> {
   const cookieObj = cookieToJson(cookie)
@@ -621,17 +667,43 @@ export async function getUserInfo(cookie: string): Promise<{
   const token = cookieObj.token || cookieObj.t || ''
   const cookieName = cookieObj.lx_nickname ? decodeURIComponent(cookieObj.lx_nickname) : ''
   const cookieAvatar = cookieObj.lx_avatar ? decodeURIComponent(cookieObj.lx_avatar) : ''
+  const aid = cookieObj.a_id || cookieObj.appid || ''
   if (!userid || !token) return { success: false, message: '缺少 userid 或 token' }
 
   try {
-    const clienttime = Math.floor(Date.now() / 1000)
     const mid = cookieObj.mid || generateMid()
     const dfid = cookieObj.dfid || '-'
+    const webProfile = {
+      name: cookieName || '酷狗用户',
+      nickname: cookieName || '酷狗用户',
+      avatar: normalizeAccountAvatar(cookieAvatar),
+      userId: userid,
+      userid,
+    }
+    const verifyWeb = async (appid: string) => {
+      const result = await requestKugouWeb(
+        'https://gateway.kugou.com/v7/get_all_list',
+        'cloudlist.service.kugou.com',
+        { userid, token, total_ver: 979, type: 1, page: 1, pagesize: 1 },
+        { appid, userid, token, mid, dfid }
+      )
+      if (result?.status === 1 && result?.error_code === 0) {
+        return { success: true, data: webProfile, message: '获取成功' }
+      }
+      return {
+        success: false,
+        message: result?.msg || `酷狗账号接口失败(${result?.error_code ?? 'unknown'})`,
+      }
+    }
+    if (KG_WEB_APPIDS.has(aid)) return await verifyWeb(aid)
+
+    const clienttime = Math.floor(Date.now() / 1000)
     const attempts = [
       { appid: KG_CONFIG.liteAppid, clientver: KG_CONFIG.liteClientver, salt: LITE_SIGN_SALT },
       { appid: KG_CONFIG.appid, clientver: KG_CONFIG.clientver, salt: ANDROID_SIGN_SALT },
     ]
     let lastError = '酷狗账号接口失败(unknown)'
+    let lastCode: unknown
     for (const cfg of attempts) {
       const data = {
         p: (cfg.appid === KG_CONFIG.liteAppid
@@ -671,7 +743,11 @@ export async function getUserInfo(cookie: string): Promise<{
         }
       }
       const code = response.data?.error_code
+      lastCode = code
       lastError = response.data?.msg || `酷狗账号接口失败(${code ?? 'unknown'})`
+    }
+    if (Number(lastCode) === 20006 && /^[0-9a-f]{32}$/i.test(mid)) {
+      return await verifyWeb('1014')
     }
     throw new Error(lastError)
   } catch (error: unknown) {
@@ -688,6 +764,7 @@ export async function getUserPlaylists(
   const cookieObj = cookieToJson(cookie)
   const userid = cookieObj.userid || cookieObj.KugooID || ''
   const token = cookieObj.token || cookieObj.t || ''
+  const aid = cookieObj.a_id || cookieObj.appid || ''
 
   if (!userid || !token) {
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
@@ -695,41 +772,57 @@ export async function getUserPlaylists(
   }
 
   try {
-    const { headers, defaultParams } = generateHeadersAndParams()
-    if (cookieObj.dfid) defaultParams.dfid = cookieObj.dfid
-    if (cookieObj.mid) defaultParams.mid = cookieObj.mid
+    let result: any
+    if (KG_WEB_APPIDS.has(aid)) {
+      result = await requestKugouWeb(
+        'https://gateway.kugou.com/v7/get_all_list',
+        'cloudlist.service.kugou.com',
+        { userid, token, total_ver: 979, type: 2, page: 1, pagesize: 100 },
+        {
+          appid: aid,
+          userid,
+          token,
+          mid: cookieObj.mid || generateMid(),
+          dfid: cookieObj.dfid || '-',
+        }
+      )
+    } else {
+      const { headers, defaultParams } = generateHeadersAndParams()
+      if (cookieObj.dfid) defaultParams.dfid = cookieObj.dfid
+      if (cookieObj.mid) defaultParams.mid = cookieObj.mid
 
-    const dataMap = {
-      userid,
-      token,
-      total_ver: 979,
-      type: 2,
-      page: 1,
-      pagesize: 100,
+      const dataMap = {
+        userid,
+        token,
+        total_ver: 979,
+        type: 2,
+        page: 1,
+        pagesize: 100,
+      }
+
+      const dataStr = JSON.stringify(dataMap)
+      const queryParams = { ...defaultParams, plat: 1, userid: Number(userid), token }
+      const signature = signAndroidParams(queryParams, dataStr, log)
+
+      const response = await axios({
+        baseURL: 'https://gateway.kugou.com',
+        url: '/v7/get_all_list',
+        method: 'POST',
+        data: dataMap,
+        params: { ...queryParams, signature },
+        headers: {
+          ...headers,
+          dfid: cookieObj.dfid || headers.dfid,
+          mid: cookieObj.mid || headers.mid,
+          'x-router': 'cloudlist.service.kugou.com',
+          Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
+          'Content-Type': undefined,
+        },
+        timeout: 10000,
+      })
+      result = response.data
     }
 
-    const dataStr = JSON.stringify(dataMap)
-    const queryParams = { ...defaultParams, plat: 1, userid: Number(userid), token }
-    const signature = signAndroidParams(queryParams, dataStr, log)
-
-    const response = await axios({
-      baseURL: 'https://gateway.kugou.com',
-      url: '/v7/get_all_list',
-      method: 'POST',
-      data: dataMap,
-      params: { ...queryParams, signature },
-      headers: {
-        ...headers,
-        dfid: cookieObj.dfid || headers.dfid,
-        mid: cookieObj.mid || headers.mid,
-        'x-router': 'cloudlist.service.kugou.com',
-        Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
-        'Content-Type': undefined,
-      },
-      timeout: 10000,
-    })
-
-    const result = response.data
     if (result.status === 1 && result.data) {
       const myUserId = Number(userid)
       const pickCount = (item: any): number => {

@@ -34,10 +34,12 @@ const parseKuGoo = (raw: string) => {
     .replace(/^\?/, '')
   let userid = ''
   let token = ''
+  let aid = ''
   try {
     const params = new URLSearchParams(query)
     userid = params.get('KugooID') || params.get('KugouID') || ''
     token = params.get('t') || ''
+    aid = params.get('a_id') || ''
   } catch {
     const params = new Map<string, string>(
       query.split('&').map((pair): [string, string] => {
@@ -50,10 +52,16 @@ const parseKuGoo = (raw: string) => {
     )
     userid = params.get('KugooID') || params.get('KugouID') || ''
     token = params.get('t') || ''
+    aid = params.get('a_id') || ''
+  }
+  if (!aid) {
+    const match = query.match(/(?:^|[?&])a_id=([^&#]+)/)
+    if (match) aid = decodeParam(match[1])
   }
   return {
     userid: userid.trim().replace(/^"+|"+$/g, ''),
     token: token.trim().replace(/^"+|"+$/g, ''),
+    aid: aid.trim().replace(/^"+|"+$/g, ''),
   }
 }
 
@@ -105,7 +113,7 @@ const KgCookieWebLoginModal = forwardRef<KgCookieWebLoginModalType, object>((_, 
           if (manual) toast('未检测到酷狗登录状态，请先在页面完成登录', 'long')
           return
         }
-        const { userid, token } = parseKuGoo(kuGoo)
+        const { userid, token, aid } = parseKuGoo(kuGoo)
         if (!/^\d+$/.test(userid) || Number(userid) <= 0 || !token) {
           if (manual) toast('未检测到酷狗登录状态，请先在页面完成登录', 'long')
           return
@@ -113,10 +121,12 @@ const KgCookieWebLoginModal = forwardRef<KgCookieWebLoginModalType, object>((_, 
         const mid = cookies.kg_mid?.value || cookies.mid?.value || ''
         const dfid = cookies.kg_dfid?.value || cookies.dfid?.value || ''
         const cookieStr =
-          `KugooID=${userid}; userid=${userid}; t=${token}; token=${token}` +
+          `KugooID=${userid}; userid=${userid}; t=${token}; token=${token}; a_id=${aid || '1014'}` +
           `${mid ? `; mid=${mid}` : ''}${dfid ? `; dfid=${dfid}` : ''}`
         doneRef.current = true
         global.app_event.emit('kg-cookie-set', cookieStr)
+        await CookieManager.clearAll(true).catch(() => {})
+        await CookieManager.flush().catch(() => {})
         toast('酷狗账号登录成功')
         handleClose()
       } catch (error) {

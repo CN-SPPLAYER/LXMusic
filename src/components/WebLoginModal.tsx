@@ -68,6 +68,8 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
         if (!profile?.userId) throw new Error('网页里还没有登录态')
         loggedInRef.current = true
         global.app_event.emit('wy-cookie-set', candidate)
+        await CookieManager.clearAll(true).catch(() => {})
+        await CookieManager.flush().catch(() => {})
         toast(`登录成功${profile.name ? `：${profile.name}` : '，已自动获取Cookie'}！`)
         handleClose()
       } catch (error) {
