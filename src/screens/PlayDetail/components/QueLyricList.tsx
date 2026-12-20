@@ -27,7 +27,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated'
 import { useLyricFontFamily } from '@/core/lyricFont'
-import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
+import { getCurrentPositionMsShared, tickLyricClock } from '@/core/player/lyricClock'
 import type { Line, Word, WordLines } from '@/plugins/lyric'
 import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
@@ -499,18 +499,57 @@ export default function QueLyricList({
   const maskBlur = useSettingValue('player.queLyricMaskBlur')
   const position = getCurrentPositionMsShared()
 
+  useFrameCallback(() => {
+    'worklet'
+    tickLyricClock()
+  })
+
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
   const [layoutVersion, setLayoutVersion] = useState(0)
   const [waitingLine, setWaitingLine] = useState(-1)
   const [dragging, setDragging] = useState(false)
+  const [liveLine, setLiveLine] = useState(() => (activeLine >= 0 ? activeLine : 0))
 
   const heightsRef = useRef<number[]>([])
   const scroll = useSharedValue(0)
   const rafRef = useRef<number | null>(null)
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  const lineTimes = useMemo(() => lyricLines.map((line) => line.time), [lyricLines])
+  useEffect(() => {
+    setLiveLine(activeLine >= 0 ? activeLine : 0)
+  }, [lyricLines])
+
+  useAnimatedReaction(
+    () => {
+      const t = position.value + 150
+      const arr = lineTimes
+      let low = 0
+      let high = arr.length - 1
+      let idx = -1
+      while (low <= high) {
+        const mid = (low + high) >> 1
+        if (arr[mid] <= t) {
+          idx = mid
+          low = mid + 1
+        } else {
+          high = mid - 1
+        }
+      }
+      return idx
+    },
+    (idx, prev) => {
+      if (idx >= 0 && idx !== prev) runOnJS(setLiveLine)(idx)
+    },
+    [lineTimes]
+  )
+
   const currentLine =
-    activeLine >= 0 && activeLine < lyricLines.length ? activeLine : 0
+    liveLine >= 0 && liveLine < lyricLines.length
+      ? liveLine
+      : activeLine >= 0 && activeLine < lyricLines.length
+        ? activeLine
+        : 0
   const waiting = waitingLine === currentLine
 
   const lineSpacing = fontSize * 1.25
