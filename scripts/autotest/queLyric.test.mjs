@@ -47,7 +47,7 @@ test('Que 歌词弹簧、等待点与缩放参数对齐 QueMusic', () => {
 test('Que 逐字行使用原生 RN 字体裁切与 QueMusic 动效', () => {
   const word = read('src/screens/PlayDetail/components/QueWordLine.tsx')
   assert.match(word, /useLyricFontFamily/)
-  assert.match(word, /opacity: opacityAnime\.value/)
+  assert.match(word, /opacity: progress\.value \* opacityAnime\.value/)
   assert.match(word, /opacity: isCurrent \? 0\.4 : 0\.26/)
   assert.match(word, /flowActive && position\.value \+ WORD_AHEAD_MS > startMs/)
   assert.match(word, /isCurrent && position\.value \+ WORD_AHEAD_MS > startMs/)

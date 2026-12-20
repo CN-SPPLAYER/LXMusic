@@ -1,10 +1,9 @@
-import { memo, useCallback, useMemo, useState } from 'react'
-import { View, type LayoutChangeEvent, type TextStyle } from 'react-native'
+import { memo, useMemo } from 'react'
+import { View, type TextStyle } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedReaction,
   useAnimatedStyle,
-  useDerivedValue,
   useSharedValue,
   withTiming,
   type SharedValue,
@@ -61,24 +60,10 @@ const QueWordItem = memo(
     playbackRate,
   }: QueWordItemProps) => {
     const position = getCurrentPositionMsShared()
-    const [wordWidth, setWordWidth] = useState(0)
     const translateY = useSharedValue(0)
     const progress = useSharedValue(0)
-    const widthShared = useSharedValue(0)
     const startMs = lineTime + word.startTime
     const wordDuration = Math.max(1, word.time / Math.max(0.1, playbackRate))
-
-    const handleLayout = useCallback(
-      (event: LayoutChangeEvent) => {
-        const next = event.nativeEvent.layout.width
-        if (next <= 0) return
-        if (Math.abs(next - widthShared.value) > 0.5) {
-          widthShared.value = next
-          setWordWidth(next)
-        }
-      },
-      [widthShared]
-    )
 
     useAnimatedReaction(
       () => flowActive && position.value + WORD_AHEAD_MS > startMs,
@@ -120,19 +105,12 @@ const QueWordItem = memo(
       [isCurrent, startMs, word.time]
     )
 
-    const clipX = useDerivedValue(() => progress.value * widthShared.value)
-
     const containerStyle = useAnimatedStyle(() => ({
       transform: [{ translateY: translateY.value }],
     }))
 
-    const playedClipStyle = useAnimatedStyle(() => ({
-      opacity: opacityAnime.value,
-      transform: [{ translateX: clipX.value - widthShared.value }],
-    }))
-
-    const playedContentStyle = useAnimatedStyle(() => ({
-      transform: [{ translateX: widthShared.value - clipX.value }],
+    const playedLayerStyle = useAnimatedStyle(() => ({
+      opacity: progress.value * opacityAnime.value,
     }))
 
     const baseStyle = useAnimatedStyle(() => ({
@@ -140,7 +118,7 @@ const QueWordItem = memo(
     }))
 
     return (
-      <Animated.View style={containerStyle} onLayout={handleLayout}>
+      <Animated.View style={containerStyle}>
         <Animated.View style={baseStyle}>
           <Text
             size={size}
@@ -153,35 +131,30 @@ const QueWordItem = memo(
             {word.text}
           </Text>
         </Animated.View>
-        {wordWidth > 0 ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              {
-                position: 'absolute',
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: wordWidth,
-                overflow: 'hidden',
-              },
-              playedClipStyle,
-            ]}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            {
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              right: 0,
+              bottom: 0,
+            },
+            playedLayerStyle,
+          ]}
+        >
+          <Text
+            size={size}
+            color={playedColor}
+            style={textStyle}
+            numberOfLines={1}
+            ellipsizeMode="clip"
+            textBreakStrategy="simple"
           >
-            <Animated.View style={[{ width: wordWidth }, playedContentStyle]}>
-              <Text
-                size={size}
-                color={playedColor}
-                style={[textStyle, { width: wordWidth }]}
-                numberOfLines={1}
-                ellipsizeMode="clip"
-                textBreakStrategy="simple"
-              >
-                {word.text}
-              </Text>
-            </Animated.View>
-          </Animated.View>
-        ) : null}
+            {word.text}
+          </Text>
+        </Animated.View>
       </Animated.View>
     )
   }
