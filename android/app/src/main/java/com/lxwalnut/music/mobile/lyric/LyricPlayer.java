@@ -270,7 +270,7 @@ public class LyricPlayer implements PlayTimeProvider {
       pausedPlayTime = curTime;
       return;
     }
-    int drift = curTime - getCurrentTime();
+    int drift = curTime + offset - getCurrentTime();
     if (drift >= -SYNC_DRIFT_TOLERANCE_MS && drift <= SYNC_DRIFT_TOLERANCE_MS) {
       if (drift != 0) startPlayTime += drift / 4;
       int lineNum = findCurLineNum(getCurrentTime());
