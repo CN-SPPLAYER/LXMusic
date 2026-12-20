@@ -1,5 +1,5 @@
-import { memo, useEffect, useMemo } from 'react'
-import { PixelRatio, View } from 'react-native'
+import { memo, useMemo } from 'react'
+import { PixelRatio } from 'react-native'
 import {
   Canvas,
   ImageShader,
@@ -35,7 +35,6 @@ interface QueWordLineProps {
   fontWeight: '700' | '400'
   isCurrent: boolean
   flowActive: boolean
-  nextWords?: Word[] | null
   opacityAnime: SharedValue<number>
   playedColor: string
   unplayedColor: string
@@ -52,6 +51,8 @@ const WORD_AHEAD_MS = 150
 
 const FILL_SKSL = `
 uniform shader word;
+uniform float originX;
+uniform float originY;
 uniform float itemWidthPx;
 uniform float fillPx;
 uniform float softnessPx;
@@ -62,12 +63,13 @@ uniform float4 unsungColor;
 uniform float4 progressColor;
 
 half4 main(float2 p) {
-  half4 c = word.eval(p - float2(0.0, yOffset));
+  float2 local = p - float2(originX, originY + yOffset);
+  half4 c = word.eval(local);
   if (c.a < 1.0 / 255.0) {
     return half4(0.0);
   }
   float soft = max(softnessPx, 1.0);
-  float m = smoothstep(fillPx - soft, fillPx, p.x);
+  float m = smoothstep(fillPx - soft, fillPx, p.x - originX);
   float da = c.a * unsungAlpha;
   half4 dimmed = half4(unsungColor.rgb * da, da);
   half4 progress = half4(progressColor.rgb * c.a, c.a);
@@ -95,11 +97,9 @@ const toRgba = (color: string): number[] => {
 interface QueWordItemProps {
   item: LaidWord
   lineTime: number
-  fontSize: number
   lineHeight: number
-  typeface: ReturnType<typeof useQueTypeface>['typeface']
-  fontKey: string
-  bold: boolean
+  image: NonNullable<ReturnType<typeof getQueWordImage>>
+  effect: NonNullable<ReturnType<typeof Skia.RuntimeEffect.Make>>
   isCurrent: boolean
   flowActive: boolean
   opacityAnime: SharedValue<number>
@@ -112,11 +112,9 @@ const QueWordItem = memo(
   ({
     item,
     lineTime,
-    fontSize,
     lineHeight,
-    typeface,
-    fontKey,
-    bold,
+    image,
+    effect,
     isCurrent,
     flowActive,
     opacityAnime,
@@ -125,12 +123,6 @@ const QueWordItem = memo(
     playbackRate,
   }: QueWordItemProps) => {
     const position = getCurrentPositionMsShared()
-    const dpr = PixelRatio.get()
-    const image = useMemo(
-      () => getQueWordImage(item.text, fontSize, lineHeight, typeface, fontKey, bold, dpr),
-      [item.text, fontSize, lineHeight, typeface, fontKey, bold, dpr]
-    )
-    const effect = getFillEffect()
     const translateY = useSharedValue(0)
     const progress = useSharedValue(0)
     const wordWidth = Math.max(item.w, 1)
@@ -180,6 +172,8 @@ const QueWordItem = memo(
     )
 
     const uniforms = useDerivedValue(() => ({
+      originX: item.x,
+      originY: item.y,
       itemWidthPx: wordWidth,
       fillPx: progress.value,
       softnessPx: 16,
@@ -190,30 +184,18 @@ const QueWordItem = memo(
       progressColor: playedRgba,
     }))
 
-    if (!image || !effect) return null
-
     return (
-      <Canvas
-        style={{
-          position: 'absolute',
-          left: item.x,
-          top: item.y,
-          width: wordWidth,
-          height: lineHeight,
-        }}
-      >
-        <Rect x={0} y={0} width={wordWidth} height={lineHeight}>
-          <Shader source={effect} uniforms={uniforms as unknown as Uniforms}>
-            <ImageShader
-              image={image.image}
-              tx="clamp"
-              ty="clamp"
-              fit="fill"
-              rect={{ x: 0, y: 0, width: wordWidth, height: lineHeight }}
-            />
-          </Shader>
-        </Rect>
-      </Canvas>
+      <Rect x={item.x} y={item.y} width={wordWidth} height={lineHeight}>
+        <Shader source={effect} uniforms={uniforms as unknown as Uniforms}>
+          <ImageShader
+            image={image.image}
+            tx="clamp"
+            ty="clamp"
+            fit="fill"
+            rect={{ x: 0, y: 0, width: wordWidth, height: lineHeight }}
+          />
+        </Shader>
+      </Rect>
     )
   }
 )
@@ -231,7 +213,6 @@ const QueWordLine = memo(
     fontWeight,
     isCurrent,
     flowActive,
-    nextWords,
     opacityAnime,
     playedColor,
     unplayedColor,
@@ -243,17 +224,6 @@ const QueWordLine = memo(
     const glyphSize = fontSize * fontScale
     const glyphHeight = lineHeight * fontScale
     const dpr = PixelRatio.get()
-
-    useEffect(() => {
-      if (!isCurrent || !typeface || !nextWords?.length) return
-      const timer = setTimeout(() => {
-        for (const word of nextWords) {
-          if (!word.text) continue
-          getQueWordImage(word.text, glyphSize, glyphHeight, typeface, fontKey, bold, dpr)
-        }
-      }, 0)
-      return () => clearTimeout(timer)
-    }, [isCurrent, typeface, fontKey, nextWords, glyphSize, glyphHeight, bold, dpr])
 
     const charData = useMemo(() => {
       const glyphs = Array.from(text)
@@ -313,6 +283,13 @@ const QueWordLine = memo(
     }, [words, width, glyphSize, glyphHeight, textAlign, typeface, bold])
 
     const effect = getFillEffect()
+    const wordImages = useMemo(() => {
+      if (!typeface || !layout) return null
+      const list = layout.items.map((item) =>
+        getQueWordImage(item.text, glyphSize, glyphHeight, typeface, fontKey, bold, dpr)
+      )
+      return list.every(Boolean) ? (list as NonNullable<ReturnType<typeof getQueWordImage>>[]) : null
+    }, [typeface, layout, glyphSize, glyphHeight, fontKey, bold, dpr])
     const playedRgba = useMemo(() => toRgba(playedColor), [playedColor])
     const unplayedRgba = useMemo(() => toRgba(unplayedColor), [unplayedColor])
     const fallbackUnplayedColor = useMemo(
@@ -322,7 +299,7 @@ const QueWordLine = memo(
 
     if (!charData) return null
 
-    if (!typeface || !layout || !effect) {
+    if (!typeface || !layout || !effect || !wordImages) {
       return (
         <KaraokeLine
           text={text}
@@ -342,17 +319,15 @@ const QueWordLine = memo(
     }
 
     return (
-      <View style={{ width, height: layout.height }}>
+      <Canvas style={{ width, height: layout.height }}>
         {layout.items.map((item, index) => (
           <QueWordItem
             key={`${index}-${item.text}-${item.startTime}`}
             item={item}
             lineTime={lineTime}
-            fontSize={glyphSize}
             lineHeight={glyphHeight}
-            typeface={typeface}
-            fontKey={fontKey}
-            bold={bold}
+            image={wordImages[index]}
+            effect={effect}
             isCurrent={isCurrent}
             flowActive={flowActive}
             opacityAnime={opacityAnime}
@@ -361,7 +336,7 @@ const QueWordLine = memo(
             playbackRate={playbackRate}
           />
         ))}
-      </View>
+      </Canvas>
     )
   }
 )
