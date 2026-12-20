@@ -86,6 +86,7 @@ interface QueLyricLineProps {
   fontFamily: string
   shouldShowWordLyric: boolean
   word: Word[] | null
+  nextWord: Word[] | null
   hasTranslation: boolean
   theme: ReturnType<typeof useTheme>
   lyricColors: LyricColors | null
@@ -118,6 +119,7 @@ const QueLyricLine = memo(
     fontFamily,
     shouldShowWordLyric,
     word,
+    nextWord,
     hasTranslation,
     theme,
     lyricColors,
@@ -343,6 +345,7 @@ const QueLyricLine = memo(
                 fontWeight={fontWeight}
                 isCurrent={isCurrent}
                 flowActive={flowActive}
+                nextWords={nextWord}
                 opacityAnime={opacityAnime}
                 playedColor={playedColor}
                 unplayedColor={unplayedColor}
@@ -848,6 +851,7 @@ export default function QueLyricList({
           fontFamily={fontFamily}
           shouldShowWordLyric={shouldShowWordLyric}
           word={wordLines[index] ?? null}
+          nextWord={wordLines[index + 1] ?? null}
           hasTranslation={hasTranslation}
           theme={theme}
           lyricColors={lyricColors}

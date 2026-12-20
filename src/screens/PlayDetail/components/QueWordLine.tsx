@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import { PixelRatio, View } from 'react-native'
 import {
   Canvas,
@@ -8,10 +8,9 @@ import {
   Skia,
   type Uniforms,
 } from '@shopify/react-native-skia'
-import Animated, {
+import {
   Easing,
   useAnimatedReaction,
-  useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
   withTiming,
@@ -20,7 +19,7 @@ import Animated, {
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 import { useQueTypeface } from '@/core/queLyricFont'
 import { getQueWordImage, measureQueWordWidth } from '@/core/queWordImage'
-import { parseColor } from '@/utils/color'
+import { parseColor, toCssRgba } from '@/utils/color'
 import type { Word } from '@/plugins/lyric'
 import KaraokeLine from './KaraokeLyric'
 
@@ -36,6 +35,7 @@ interface QueWordLineProps {
   fontWeight: '700' | '400'
   isCurrent: boolean
   flowActive: boolean
+  nextWords?: Word[] | null
   opacityAnime: SharedValue<number>
   playedColor: string
   unplayedColor: string
@@ -69,10 +69,9 @@ half4 main(float2 p) {
   float soft = max(softnessPx, 1.0);
   float m = smoothstep(fillPx - soft, fillPx, p.x);
   float da = c.a * unsungAlpha;
-  float pa = c.a * progressOpacity;
   half4 dimmed = half4(unsungColor.rgb * da, da);
-  half4 progress = half4(progressColor.rgb * pa, pa);
-  return mix(dimmed, progress, 1.0 - m);
+  half4 progress = half4(progressColor.rgb * c.a, c.a);
+  return mix(dimmed, progress, progressOpacity * (1.0 - m));
 }
 `
 
@@ -184,7 +183,7 @@ const QueWordItem = memo(
       itemWidthPx: wordWidth,
       fillPx: progress.value,
       softnessPx: 16,
-      unsungAlpha: 0.26 + opacityAnime.value * 0.14,
+      unsungAlpha: isCurrent ? 0.4 : 0.26,
       progressOpacity: opacityAnime.value,
       yOffset: translateY.value,
       unsungColor: unplayedRgba,
@@ -232,6 +231,7 @@ const QueWordLine = memo(
     fontWeight,
     isCurrent,
     flowActive,
+    nextWords,
     opacityAnime,
     playedColor,
     unplayedColor,
@@ -242,6 +242,18 @@ const QueWordLine = memo(
     const fontScale = PixelRatio.getFontScale()
     const glyphSize = fontSize * fontScale
     const glyphHeight = lineHeight * fontScale
+    const dpr = PixelRatio.get()
+
+    useEffect(() => {
+      if (!isCurrent || !typeface || !nextWords?.length) return
+      const timer = setTimeout(() => {
+        for (const word of nextWords) {
+          if (!word.text) continue
+          getQueWordImage(word.text, glyphSize, glyphHeight, typeface, fontKey, bold, dpr)
+        }
+      }, 0)
+      return () => clearTimeout(timer)
+    }, [isCurrent, typeface, fontKey, nextWords, glyphSize, glyphHeight, bold, dpr])
 
     const charData = useMemo(() => {
       const glyphs = Array.from(text)
@@ -303,30 +315,29 @@ const QueWordLine = memo(
     const effect = getFillEffect()
     const playedRgba = useMemo(() => toRgba(playedColor), [playedColor])
     const unplayedRgba = useMemo(() => toRgba(unplayedColor), [unplayedColor])
-    const opacityStyle = useAnimatedStyle(() => ({
-      opacity: 0.26 + opacityAnime.value * 0.74,
-    }))
+    const fallbackUnplayedColor = useMemo(
+      () => toCssRgba(parseColor(unplayedColor), isCurrent ? 0.4 : 0.26),
+      [unplayedColor, isCurrent]
+    )
 
     if (!charData) return null
 
     if (!typeface || !layout || !effect) {
       return (
-        <Animated.View style={opacityStyle}>
-          <KaraokeLine
-            text={text}
-            chars={charData.chars}
-            lineEnd={charData.lineEnd}
-            unplayedColor={unplayedColor}
-            playedColor={playedColor}
-            size={fontSizeSp}
-            textAlign={textAlign}
-            fontWeight={fontWeight}
-            lineHeight={lineHeight}
-            highlightOpacity={opacityAnime}
-            skipMeasure
-            aheadMs={WORD_AHEAD_MS}
-          />
-        </Animated.View>
+        <KaraokeLine
+          text={text}
+          chars={charData.chars}
+          lineEnd={charData.lineEnd}
+          unplayedColor={fallbackUnplayedColor}
+          playedColor={playedColor}
+          size={fontSizeSp}
+          textAlign={textAlign}
+          fontWeight={fontWeight}
+          lineHeight={lineHeight}
+          highlightOpacity={opacityAnime}
+          skipMeasure
+          aheadMs={WORD_AHEAD_MS}
+        />
       )
     }
 
