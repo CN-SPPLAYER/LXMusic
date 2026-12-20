@@ -20,13 +20,12 @@ import Animated, {
   runOnJS,
   useAnimatedReaction,
   useAnimatedStyle,
+  useFrameCallback,
   useSharedValue,
   withDelay,
-  withSpring,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated'
-import LinearGradient from 'react-native-linear-gradient'
 import { useLyricFontFamily } from '@/core/lyricFont'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 import type { Line, Word, WordLines } from '@/plugins/lyric'
@@ -74,8 +73,9 @@ interface QueLyricLineProps {
   delay: number
   duration: number
   bounce: number
-  animVersion: number
   animate: boolean
+  viewportHeight: number
+  maskBlur: boolean
   width: number
   fontSize: number
   fontSizeSp: number
@@ -105,8 +105,9 @@ const QueLyricLine = memo(
     delay,
     duration,
     bounce,
-    animVersion,
     animate,
+    viewportHeight,
+    maskBlur,
     width,
     fontSize,
     fontSizeSp,
@@ -127,26 +128,99 @@ const QueLyricLine = memo(
   }: QueLyricLineProps) => {
     const isCurrent = index === currentLine
     const y = useSharedValue(targetY)
+    const target = useSharedValue(targetY)
+    const velocity = useSharedValue(0)
+    const omega = useSharedValue(0)
+    const zeta = useSharedValue(1)
+    const elapsed = useSharedValue(0)
+    const delayRemain = useSharedValue(0)
+    const durationLimit = useSharedValue(0)
+    const peak = useSharedValue(1)
+    const running = useSharedValue(false)
     const scale = useSharedValue(isCurrent && !waiting ? 1.02 : 1)
     const opacityAnime = useSharedValue(isCurrent && !waiting ? 1 : 0)
-    const lastAnimRef = useRef(-1)
+    const lastTargetRef = useRef(targetY)
 
-    useEffect(() => {
-      const first = lastAnimRef.current === -1
-      const changed = !first && animVersion !== lastAnimRef.current
-      lastAnimRef.current = animVersion
-      if (!changed || !animate) {
-        y.value = targetY
+    const frameCb = useFrameCallback((frame) => {
+      'worklet'
+      if (!running.value) return
+      const rawDt = Math.min(Math.max(frame.timeSincePreviousFrame ?? 16, 0), 100)
+      elapsed.value += rawDt
+      if (elapsed.value < delayRemain.value) return
+      if (elapsed.value - delayRemain.value > durationLimit.value * 3) {
+        y.value = target.value
+        velocity.value = 0
+        running.value = false
         return
       }
-      y.value = withDelay(
-        delay,
-        withSpring(targetY, {
-          duration,
-          dampingRatio: Math.max(0.3, 0.75 - bounce * 0.9),
-        })
-      )
-    }, [targetY, animVersion, animate, delay, duration, bounce, y])
+      const dt = Math.min(Math.max(rawDt / 1000, 0), 0.05)
+      if (dt <= 0) return
+      const to = target.value
+      const eps = y.value - to
+      const w = omega.value
+      const z = zeta.value
+      if (z >= 0.999) {
+        const e = Math.exp(-w * dt)
+        const u = velocity.value + w * eps
+        y.value = to + e * (eps + u * dt)
+        velocity.value = e * (velocity.value - w * u * dt)
+      } else {
+        const wd = w * Math.sqrt(1 - z * z)
+        const e = Math.exp(-z * w * dt)
+        const ct = Math.cos(wd * dt)
+        const st = Math.sin(wd * dt)
+        const b = (velocity.value + z * w * eps) / wd
+        const nextEps = e * (eps * ct + b * st)
+        y.value = to + nextEps
+        velocity.value = -z * w * nextEps + e * wd * (-eps * st + b * ct)
+      }
+      const nextPeak = Math.max(peak.value, Math.abs(y.value - to))
+      peak.value = nextPeak
+      const settle = Math.max(1e-6, 1e-4 * nextPeak)
+      if (Math.abs(y.value - to) < settle && Math.abs(velocity.value) < settle * 20) {
+        y.value = to
+        velocity.value = 0
+        running.value = false
+      }
+    }, false)
+
+    useEffect(() => {
+      if (lastTargetRef.current === targetY) return
+      lastTargetRef.current = targetY
+      target.value = targetY
+      if (!animate) {
+        y.value = targetY
+        velocity.value = 0
+        running.value = false
+        return
+      }
+      const durationSec = Math.max(1, duration) / 1000
+      omega.value = 8 / durationSec
+      zeta.value = 1 - 0.5 * Math.min(1, Math.max(0, bounce))
+      elapsed.value = 0
+      delayRemain.value = delay
+      durationLimit.value = duration
+      peak.value = Math.max(1e-4, Math.abs(y.value - targetY))
+      running.value = true
+      frameCb.setActive(true)
+    }, [
+      targetY,
+      animate,
+      delay,
+      duration,
+      bounce,
+      y,
+      target,
+      velocity,
+      omega,
+      zeta,
+      elapsed,
+      delayRemain,
+      durationLimit,
+      peak,
+      running,
+      frameCb,
+    ])
 
     useEffect(() => {
       const nextScale = isCurrent && !waiting ? 1.02 : 1
@@ -164,9 +238,16 @@ const QueLyricLine = memo(
       }
     }, [isCurrent, waiting, scale, opacityAnime])
 
-    const rowStyle = useAnimatedStyle(() => ({
-      transform: [{ translateY: y.value }, { scale: scale.value }],
-    }))
+    const rowStyle = useAnimatedStyle(() => {
+      const fade = maskBlur
+        ? Math.min(Math.max(y.value / (viewportHeight * FADE_TOP), 0), 1) *
+          Math.min(Math.max((viewportHeight - y.value) / (viewportHeight * FADE_BOTTOM), 0), 1)
+        : 1
+      return {
+        opacity: fade,
+        transform: [{ translateY: y.value }, { scale: scale.value }],
+      }
+    })
 
     const isBlank = line.text.trim() === ''
     const wordMatchesText = useMemo(() => {
@@ -275,7 +356,6 @@ const QueLyricLine = memo(
 
     return (
       <Animated.View
-        renderToHardwareTextureAndroid
         style={[
           styles.lineRow,
           {
@@ -419,7 +499,6 @@ export default function QueLyricList({
 
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
   const [layoutVersion, setLayoutVersion] = useState(0)
-  const [animVersion, setAnimVersion] = useState(0)
   const [waitingLine, setWaitingLine] = useState(-1)
   const [dragging, setDragging] = useState(false)
 
@@ -427,7 +506,6 @@ export default function QueLyricList({
   const scroll = useSharedValue(0)
   const rafRef = useRef<number | null>(null)
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const firstAnimRef = useRef(true)
 
   const currentLine =
     activeLine >= 0 && activeLine < lyricLines.length ? activeLine : 0
@@ -481,14 +559,6 @@ export default function QueLyricList({
     },
     [waitInfo, currentLine]
   )
-
-  useEffect(() => {
-    if (firstAnimRef.current) {
-      firstAnimRef.current = false
-      return
-    }
-    setAnimVersion((v) => v + 1)
-  }, [currentLine, waiting])
 
   useLayoutEffect(() => {
     setWaitingLine(-1)
@@ -714,8 +784,9 @@ export default function QueLyricList({
           delay={delay}
           duration={duration}
           bounce={bounce}
-          animVersion={animVersion}
           animate={d >= -4 && d <= 12}
+          viewportHeight={viewport.height}
+          maskBlur={maskBlur}
           width={rowWidth}
           fontSize={fontSize}
           fontSizeSp={fontSizeSp}
@@ -762,20 +833,6 @@ export default function QueLyricList({
       {...panResponder.panHandlers}
     >
       {ready ? content : null}
-      {ready && maskBlur ? (
-        <>
-          <LinearGradient
-            pointerEvents="none"
-            colors={['rgba(0,0,0,0.9)', 'rgba(0,0,0,0)']}
-            style={[styles.fadeTop, { height: viewport.height * FADE_TOP }]}
-          />
-          <LinearGradient
-            pointerEvents="none"
-            colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.9)']}
-            style={[styles.fadeBottom, { height: viewport.height * FADE_BOTTOM }]}
-          />
-        </>
-      ) : null}
     </View>
   )
 }

@@ -32,7 +32,7 @@ const QueMeshBackground = memo(({ pic }: { pic: string }) => {
     const dt = frame.timeSincePreviousFrame
     if (dt == null) return
     pendingDt.value += dt
-    if (pendingDt.value < 33) return
+    if (pendingDt.value < 50) return
     time.value += pendingDt.value / 1000
     pendingDt.value = 0
   })
@@ -111,8 +111,8 @@ const QueMeshBackground = memo(({ pic }: { pic: string }) => {
             <Shader source={classicEffect} uniforms={classicUniforms as unknown as Uniforms}>
               <ImageShader
                 image={coverImage}
-                tx="mirror"
-                ty="mirror"
+                tx="clamp"
+                ty="clamp"
                 fit="fill"
                 rect={{ x: 0, y: 0, width: size.width, height: size.height }}
               />
