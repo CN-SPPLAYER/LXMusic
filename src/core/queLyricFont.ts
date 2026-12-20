@@ -25,8 +25,8 @@ const loadTypeface = (key: string, loader: () => Promise<SkTypeface | null>) => 
   return task
 }
 
-const loadAssetTypeface = (bold: boolean) => {
-  const path = bold ? 'fonts/Chinese_bold.ttf' : 'fonts/Chinese.ttf'
+const loadAssetTypeface = () => {
+  const path = 'fonts/Chinese.ttf'
   return loadTypeface(`asset:${path}`, async () => {
     const base64 = await RNFS.readFileAssets(path, 'base64')
     return decodeTypeface(base64)
@@ -47,9 +47,9 @@ export const loadQueTypeface = (
 ): Promise<SkTypeface | null> => {
   if (fontValue) {
     const path = resolveLyricFontPath(fontValue)
-    return loadFileTypeface(path).then((face) => face ?? loadAssetTypeface(bold))
+    return loadFileTypeface(path).then((face) => face ?? loadAssetTypeface())
   }
-  return loadAssetTypeface(bold)
+  return loadAssetTypeface()
 }
 
 export const useQueTypeface = (bold: boolean): { typeface: SkTypeface | null; fontKey: string } => {

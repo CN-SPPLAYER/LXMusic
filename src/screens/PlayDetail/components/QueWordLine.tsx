@@ -2,7 +2,6 @@ import { memo, useMemo } from 'react'
 import { PixelRatio, View } from 'react-native'
 import {
   Canvas,
-  Group,
   ImageShader,
   Rect,
   Shader,
@@ -68,8 +67,10 @@ half4 main(float2 p) {
   }
   float soft = max(softnessPx, 1.0);
   float m = smoothstep(fillPx - soft, fillPx, p.x);
-  half4 dimmed = half4(unsungColor.rgb, c.a * unsungAlpha);
-  half4 progress = half4(progressColor.rgb, c.a * progressOpacity);
+  float da = c.a * unsungAlpha;
+  float pa = c.a * progressOpacity;
+  half4 dimmed = half4(unsungColor.rgb * da, da);
+  half4 progress = half4(progressColor.rgb * pa, pa);
   return mix(dimmed, progress, 1.0 - m);
 }
 `
@@ -172,7 +173,15 @@ const QueWordItem = memo(
     if (!image || !effect) return null
 
     return (
-      <Group transform={[{ translateX: item.x }, { translateY: item.y }]}>
+      <Canvas
+        style={{
+          position: 'absolute',
+          left: item.x,
+          top: item.y,
+          width: wordWidth,
+          height: lineHeight,
+        }}
+      >
         <Rect x={0} y={0} width={wordWidth} height={lineHeight}>
           <Shader source={effect} uniforms={uniforms as unknown as Uniforms}>
             <ImageShader
@@ -184,7 +193,7 @@ const QueWordItem = memo(
             />
           </Shader>
         </Rect>
-      </Group>
+      </Canvas>
     )
   }
 )
@@ -298,24 +307,22 @@ const QueWordLine = memo(
     return (
       <Animated.View style={opacityStyle}>
         <View style={{ width, height: layout.height }}>
-          <Canvas style={{ width, height: layout.height }}>
-            {layout.items.map((item, index) => (
-              <QueWordItem
-                key={`${index}-${item.text}-${item.startTime}`}
-                item={item}
-                lineTime={lineTime}
-                fontSize={fontSize}
-                lineHeight={lineHeight}
-                typeface={typeface}
-                fontKey={fontKey}
-                isCurrent={isCurrent}
-                opacityAnime={opacityAnime}
-                playedRgba={playedRgba}
-                unplayedRgba={unplayedRgba}
-                playbackRate={playbackRate}
-              />
-            ))}
-          </Canvas>
+          {layout.items.map((item, index) => (
+            <QueWordItem
+              key={`${index}-${item.text}-${item.startTime}`}
+              item={item}
+              lineTime={lineTime}
+              fontSize={fontSize}
+              lineHeight={lineHeight}
+              typeface={typeface}
+              fontKey={fontKey}
+              isCurrent={isCurrent}
+              opacityAnime={opacityAnime}
+              playedRgba={playedRgba}
+              unplayedRgba={unplayedRgba}
+              playbackRate={playbackRate}
+            />
+          ))}
         </View>
       </Animated.View>
     )
