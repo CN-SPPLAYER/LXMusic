@@ -678,9 +678,10 @@ export default function QueLyricList({
         onMoveShouldSetPanResponderCapture: (evt, gesture) => {
           if (evt.nativeEvent.touches.length !== 1) return false
           return (
-            Math.abs(gesture.dy) > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.2
+            Math.abs(gesture.dy) > 12 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.5
           )
         },
+        onPanResponderTerminationRequest: () => true,
         onPanResponderGrant: () => {
           if (scrollTimerRef.current) {
             clearTimeout(scrollTimerRef.current)

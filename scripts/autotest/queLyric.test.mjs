@@ -57,7 +57,7 @@ test('Que 逐字行复用 RN 字体裁切与逐字时间轴', () => {
 test('Que 背景与暂停淡入淡出接线完整', () => {
   const page = read('src/components/PageContent.tsx')
   assert.match(page, /<QueMeshBackground pic=\{pic\} \/>/)
-  assert.doesNotMatch(page, /MusicFreeBackground/)
+  assert.match(page, /MusicFreeBackground/)
   const bg = read('src/screens/PlayDetail/components/QueMeshBackground.tsx')
   assert.match(bg, /Skia\.RuntimeEffect\.Make/)
   assert.match(bg, /QUE_FLUID_SKSL/)

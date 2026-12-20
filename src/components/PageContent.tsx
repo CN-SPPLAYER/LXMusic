@@ -1,4 +1,5 @@
 import { ImageBackground, View, StyleSheet } from 'react-native'
+import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useTheme } from '@/store/theme/hook'
 import themeState from '@/store/theme/state'
 import { useWindowSize } from '@/utils/hooks'
@@ -12,7 +13,9 @@ import { useBgPic } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 
 import { DARK_MASK_COLOR } from '@/theme'
+import MusicFreeBackground from '@/screens/PlayDetail/components/MusicFreeBackground'
 import QueMeshBackground from '@/screens/PlayDetail/components/QueMeshBackground'
+import { immersiveCoverFadeValue } from '@/screens/PlayDetail/immersiveCoverFade'
 
 interface Props {
   children: React.ReactNode
@@ -35,6 +38,7 @@ export default ({
   glassSourceNativeId,
   plainBlurBackground = false,
   simplifyBackground = false,
+  immersiveCover = false,
 }: Props) => {
   const theme = useTheme()
   const windowSize = useWindowSize()
@@ -49,6 +53,10 @@ export default ({
         (dynamicBgGlobal ? dynamicPic : null) ||
         customBgPicPath ||
         (allowDynamicBackground ? dynamicPic : null)
+
+  const immersiveCoverStyle = useAnimatedStyle(() => ({
+    opacity: 1 - immersiveCoverFadeValue.value,
+  }))
 
   const themePicOpacity = theme['bg-opacity']
   const themeBlur = theme['bg-blur']
@@ -96,6 +104,16 @@ export default ({
           {}
           <QueMeshBackground pic={pic} />
           {}
+          {immersiveCover ? (
+            <Animated.View style={[StyleSheet.absoluteFill, immersiveCoverStyle]}>
+              <MusicFreeBackground
+                pic={pic}
+                immersiveCoverEnabled
+                showImmersiveCover
+                renderBase={false}
+              />
+            </Animated.View>
+          ) : null}
         </>
       ) : disableBackground ? null : (
         <View
@@ -160,6 +178,7 @@ export default ({
     picOpacity,
     disableBackground,
     plainBlurBackground,
+    immersiveCover,
     glassSourceNativeId,
     isDarkMode,
   ])

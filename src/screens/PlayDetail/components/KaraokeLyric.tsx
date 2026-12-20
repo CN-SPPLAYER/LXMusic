@@ -23,6 +23,7 @@ interface KaraokeLineProps {
   rnWidth?: number
   highlightOpacity?: SharedValue<number>
   skipMeasure?: boolean
+  aheadMs?: number
 }
 
 const KaraokeLine = memo(
@@ -39,6 +40,7 @@ const KaraokeLine = memo(
     rnWidth = 0,
     highlightOpacity,
     skipMeasure = false,
+    aheadMs = 10,
   }: KaraokeLineProps) => {
     const position = getCurrentPositionMsShared()
     const defaultOpacity = useSharedValue(1)
@@ -115,7 +117,7 @@ const KaraokeLine = memo(
     }, [bounds, textWidth, edges])
 
     const clip = useDerivedValue(() => {
-      const now = position.value + 10
+      const now = position.value + aheadMs
       const total = chars.length
       const width = textWidth
       if (width <= 0 || total <= 0) return 0

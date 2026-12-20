@@ -72,6 +72,7 @@ const QueWordLine = memo(
           lineHeight={lineHeight}
           highlightOpacity={opacityAnime}
           skipMeasure
+          aheadMs={150}
         />
       </Animated.View>
     )
