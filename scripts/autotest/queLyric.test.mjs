@@ -39,6 +39,9 @@ test('Que 歌词弹簧、等待点与缩放参数对齐 QueMusic', () => {
   assert.match(src, /Math\.exp\(-z \* w \* dt\)/)
   assert.match(src, /0\.26 \+ opacityAnime\.value \* 0\.74/)
   assert.match(src, /0\.3 \+ opacityAnime\.value \* 0\.12/)
+  assert.match(src, /const flowActive = isCurrent \|\| index === currentLine - 1/)
+  assert.match(src, /const showFlow = hasWord && flowActive/)
+  assert.match(src, /transformOrigin: 'left bottom'/)
 })
 
 test('Que 逐字行复用 RN 字体裁切与逐字时间轴', () => {
@@ -47,6 +50,11 @@ test('Que 逐字行复用 RN 字体裁切与逐字时间轴', () => {
   assert.match(word, /highlightOpacity=\{opacityAnime\}/)
   assert.match(word, /0\.26 \+ opacityAnime\.value \* 0\.74/)
   assert.match(word, /lineEnd/)
+  assert.match(word, /flowActive && position\.value \+ WORD_AHEAD_MS > startMs/)
+  assert.match(word, /isCurrent && position\.value \+ WORD_AHEAD_MS > startMs/)
+  assert.match(word, /PixelRatio\.getFontScale\(\)/)
+  const image = read('src/core/queWordImage.ts')
+  assert.match(image, /setEmbolden\(true\)/)
   const list = read('src/screens/PlayDetail/components/QueLyricList.tsx')
   assert.match(list, /wordMatchesText/)
   assert.match(list, /<QueWordLine/)

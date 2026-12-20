@@ -35,6 +35,7 @@ interface QueWordLineProps {
   textAlign: 'left' | 'center' | 'right'
   fontWeight: '700' | '400'
   isCurrent: boolean
+  flowActive: boolean
   opacityAnime: SharedValue<number>
   playedColor: string
   unplayedColor: string
@@ -99,7 +100,9 @@ interface QueWordItemProps {
   lineHeight: number
   typeface: ReturnType<typeof useQueTypeface>['typeface']
   fontKey: string
+  bold: boolean
   isCurrent: boolean
+  flowActive: boolean
   opacityAnime: SharedValue<number>
   playedRgba: number[]
   unplayedRgba: number[]
@@ -114,7 +117,9 @@ const QueWordItem = memo(
     lineHeight,
     typeface,
     fontKey,
+    bold,
     isCurrent,
+    flowActive,
     opacityAnime,
     playedRgba,
     unplayedRgba,
@@ -123,14 +128,38 @@ const QueWordItem = memo(
     const position = getCurrentPositionMsShared()
     const dpr = PixelRatio.get()
     const image = useMemo(
-      () => getQueWordImage(item.text, fontSize, lineHeight, typeface, fontKey, dpr),
-      [item.text, fontSize, lineHeight, typeface, fontKey, dpr]
+      () => getQueWordImage(item.text, fontSize, lineHeight, typeface, fontKey, bold, dpr),
+      [item.text, fontSize, lineHeight, typeface, fontKey, bold, dpr]
     )
     const effect = getFillEffect()
     const translateY = useSharedValue(0)
     const progress = useSharedValue(0)
     const wordWidth = Math.max(item.w, 1)
     const startMs = lineTime + item.startTime
+    const wordDuration = Math.max(1, item.time / Math.max(0.1, playbackRate))
+    const fullWidth = wordWidth + 16
+
+    useAnimatedReaction(
+      () => flowActive && position.value + WORD_AHEAD_MS > startMs,
+      (active, prev) => {
+        if (active === prev) return
+        if (active) {
+          const elapsed = Math.max(0, position.value + WORD_AHEAD_MS - startMs)
+          const done = Math.min(1, elapsed / wordDuration)
+          const startFill = done * fullWidth
+          progress.value = startFill
+          if (done < 1) {
+            progress.value = withTiming(fullWidth, {
+              duration: Math.max(1, wordDuration * (1 - done) * (fullWidth / wordWidth)),
+              easing: Easing.linear,
+            })
+          }
+        } else {
+          progress.value = withTiming(0, { duration: 160 })
+        }
+      },
+      [flowActive, startMs, wordDuration, fullWidth, wordWidth]
+    )
 
     useAnimatedReaction(
       () => isCurrent && position.value + WORD_AHEAD_MS > startMs,
@@ -141,22 +170,14 @@ const QueWordItem = memo(
             duration: 240 + item.time * 10,
             easing: Easing.out(Easing.exp),
           })
-          progress.value = withTiming(wordWidth + 16, {
-            duration: Math.max(
-              1,
-              (item.time / Math.max(0.1, playbackRate)) * ((wordWidth + 16) / wordWidth)
-            ),
-            easing: Easing.linear,
-          })
         } else {
           translateY.value = withTiming(0, {
             duration: 640,
             easing: Easing.inOut(Easing.cubic),
           })
-          progress.value = withTiming(0, { duration: 160 })
         }
       },
-      [isCurrent, startMs, item.time, wordWidth, playbackRate]
+      [isCurrent, startMs, item.time]
     )
 
     const uniforms = useDerivedValue(() => ({
@@ -210,12 +231,17 @@ const QueWordLine = memo(
     textAlign,
     fontWeight,
     isCurrent,
+    flowActive,
     opacityAnime,
     playedColor,
     unplayedColor,
     playbackRate,
   }: QueWordLineProps) => {
-    const { typeface, fontKey } = useQueTypeface(fontWeight === '700')
+    const bold = fontWeight === '700'
+    const { typeface, fontKey } = useQueTypeface(bold)
+    const fontScale = PixelRatio.getFontScale()
+    const glyphSize = fontSize * fontScale
+    const glyphHeight = lineHeight * fontScale
 
     const charData = useMemo(() => {
       const glyphs = Array.from(text)
@@ -245,9 +271,9 @@ const QueWordLine = memo(
       let rowStart = 0
       let row = 0
       for (const word of words) {
-        let wordWidth = measureQueWordWidth(word.text, fontSize, typeface)
+        let wordWidth = measureQueWordWidth(word.text, glyphSize, typeface, bold)
         if (wordWidth <= 0 && word.text.trim() === '') {
-          wordWidth = measureQueWordWidth(' ', fontSize, typeface)
+          wordWidth = measureQueWordWidth(' ', glyphSize, typeface, bold)
         }
         if (cursorX > 0 && cursorX + wordWidth > width) {
           rows.push({ start: rowStart, end: items.length, width: cursorX })
@@ -255,7 +281,7 @@ const QueWordLine = memo(
           row++
           rowStart = items.length
         }
-        items.push({ ...word, x: cursorX, y: row * lineHeight, w: wordWidth })
+        items.push({ ...word, x: cursorX, y: row * glyphHeight, w: wordWidth })
         cursorX += wordWidth
       }
       rows.push({ start: rowStart, end: items.length, width: cursorX })
@@ -271,8 +297,8 @@ const QueWordLine = memo(
           items[i].x += safeOffset
         }
       }
-      return { items, height: (row + 1) * lineHeight }
-    }, [words, width, fontSize, lineHeight, textAlign, typeface])
+      return { items, height: (row + 1) * glyphHeight }
+    }, [words, width, glyphSize, glyphHeight, textAlign, typeface, bold])
 
     const effect = getFillEffect()
     const playedRgba = useMemo(() => toRgba(playedColor), [playedColor])
@@ -305,26 +331,26 @@ const QueWordLine = memo(
     }
 
     return (
-      <Animated.View style={opacityStyle}>
-        <View style={{ width, height: layout.height }}>
-          {layout.items.map((item, index) => (
-            <QueWordItem
-              key={`${index}-${item.text}-${item.startTime}`}
-              item={item}
-              lineTime={lineTime}
-              fontSize={fontSize}
-              lineHeight={lineHeight}
-              typeface={typeface}
-              fontKey={fontKey}
-              isCurrent={isCurrent}
-              opacityAnime={opacityAnime}
-              playedRgba={playedRgba}
-              unplayedRgba={unplayedRgba}
-              playbackRate={playbackRate}
-            />
-          ))}
-        </View>
-      </Animated.View>
+      <View style={{ width, height: layout.height }}>
+        {layout.items.map((item, index) => (
+          <QueWordItem
+            key={`${index}-${item.text}-${item.startTime}`}
+            item={item}
+            lineTime={lineTime}
+            fontSize={glyphSize}
+            lineHeight={glyphHeight}
+            typeface={typeface}
+            fontKey={fontKey}
+            bold={bold}
+            isCurrent={isCurrent}
+            flowActive={flowActive}
+            opacityAnime={opacityAnime}
+            playedRgba={playedRgba}
+            unplayedRgba={unplayedRgba}
+            playbackRate={playbackRate}
+          />
+        ))}
+      </View>
     )
   }
 )

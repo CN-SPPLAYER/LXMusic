@@ -8,13 +8,20 @@ export interface QueWordImage {
 
 const cache = new Map<string, QueWordImage | null>()
 
+const makeFont = (fontSize: number, typeface: SkTypeface | null, bold: boolean) => {
+  const font = Skia.Font(typeface ?? undefined, fontSize)
+  if (bold) font.setEmbolden(true)
+  return font
+}
+
 export const measureQueWordWidth = (
   text: string,
   fontSize: number,
-  typeface: SkTypeface | null
+  typeface: SkTypeface | null,
+  bold = false
 ) => {
   try {
-    const font = Skia.Font(typeface ?? undefined, fontSize)
+    const font = makeFont(fontSize, typeface, bold)
     const width = font.getTextWidth(text)
     return Number.isFinite(width) && width > 0 ? width : 0
   } catch {
@@ -28,12 +35,13 @@ export const getQueWordImage = (
   lineHeight: number,
   typeface: SkTypeface | null,
   fontKey: string,
+  bold: boolean,
   dpr: number
 ): QueWordImage | null => {
-  const key = `${fontKey}|${fontSize}|${lineHeight}|${dpr}|${text}`
+  const key = `${fontKey}|${bold ? 1 : 0}|${fontSize}|${lineHeight}|${dpr}|${text}`
   if (cache.has(key)) return cache.get(key) ?? null
   try {
-    const font = Skia.Font(typeface ?? undefined, fontSize * dpr)
+    const font = makeFont(fontSize * dpr, typeface, bold)
     const widthDp = font.getTextWidth(text) / dpr
     const widthPx = Math.max(1, Math.ceil(widthDp * dpr))
     const heightPx = Math.max(1, Math.ceil(lineHeight * dpr))

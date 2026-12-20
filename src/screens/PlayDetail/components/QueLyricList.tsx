@@ -127,6 +127,7 @@ const QueLyricLine = memo(
     onLayoutHeight,
   }: QueLyricLineProps) => {
     const isCurrent = index === currentLine
+    const flowActive = isCurrent || index === currentLine - 1
     const y = useSharedValue(targetY)
     const target = useSharedValue(targetY)
     const velocity = useSharedValue(0)
@@ -234,9 +235,14 @@ const QueLyricLine = memo(
       if (opacityAnime.value !== nextOpacity) {
         opacityAnime.value = withTiming(nextOpacity, {
           duration: 320,
+          easing: Easing.linear,
         })
       }
     }, [isCurrent, waiting, scale, opacityAnime])
+
+    const scaleStyle = useAnimatedStyle(() => ({
+      transform: [{ scale: scale.value }],
+    }))
 
     const rowStyle = useAnimatedStyle(() => {
       const fade = maskBlur
@@ -245,7 +251,7 @@ const QueLyricLine = memo(
         : 1
       return {
         opacity: fade,
-        transform: [{ translateY: y.value }, { scale: scale.value }],
+        transform: [{ translateY: y.value }],
       }
     })
 
@@ -256,7 +262,7 @@ const QueLyricLine = memo(
       return Array.from(wordText).length === Array.from(line.text).length
     }, [word, line.text])
     const hasWord = shouldShowWordLyric && !!word && word.length > 0 && wordMatchesText
-    const showFlow = hasWord && isCurrent
+    const showFlow = hasWord && flowActive
 
     const textOpacityStyle = useAnimatedStyle(() => ({
       opacity: showFlow ? 1 : 0.26 + opacityAnime.value * 0.74,
@@ -323,30 +329,33 @@ const QueLyricLine = memo(
     const body = (
       <View style={{ width: '100%' }}>
         <View style={{ paddingBottom: lineSpacing }} onLayout={handleLayout}>
-          {showFlow ? (
-            <QueWordLine
-              text={line.text}
-              words={word ?? []}
-              lineTime={line.time}
-              width={width}
-              fontSize={fontSize}
-              fontSizeSp={fontSizeSp}
-              lineHeight={lineHeight}
-              textAlign={textAlign}
-              fontWeight={fontWeight}
-              isCurrent={isCurrent}
-              opacityAnime={opacityAnime}
-              playedColor={playedColor}
-              unplayedColor={unplayedColor}
-              playbackRate={playbackRate}
-            />
-          ) : isBlank ? (
-            <View style={{ height: lineHeight }} />
-          ) : (
-            <Animated.Text style={[mainTextStyle, textOpacityStyle]}>
-              {line.text}
-            </Animated.Text>
-          )}
+          <Animated.View style={[scaleStyle, { transformOrigin: 'left bottom' }]}>
+            {showFlow ? (
+              <QueWordLine
+                text={line.text}
+                words={word ?? []}
+                lineTime={line.time}
+                width={width}
+                fontSize={fontSize}
+                fontSizeSp={fontSizeSp}
+                lineHeight={lineHeight}
+                textAlign={textAlign}
+                fontWeight={fontWeight}
+                isCurrent={isCurrent}
+                flowActive={flowActive}
+                opacityAnime={opacityAnime}
+                playedColor={playedColor}
+                unplayedColor={unplayedColor}
+                playbackRate={playbackRate}
+              />
+            ) : isBlank ? (
+              <View style={{ height: lineHeight }} />
+            ) : (
+              <Animated.Text style={[mainTextStyle, textOpacityStyle]}>
+                {line.text}
+              </Animated.Text>
+            )}
+          </Animated.View>
           {hasTranslation && translationText ? (
             <Animated.Text style={[translationStyle, transOpacityStyle]}>
               {translationText}
