@@ -1,13 +1,15 @@
-import { memo, useEffect, useMemo } from 'react'
-import { PixelRatio, Text as RNText, View } from 'react-native'
-import { Canvas, ImageShader, Rect, Shader, Skia, type Uniforms } from '@shopify/react-native-skia'
-import { useDerivedValue, type SharedValue } from 'react-native-reanimated'
-import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
-import { useQueTypeface } from '@/core/queLyricFont'
-import { getQueWordImage, measureQueWordWidth } from '@/core/queWordImage'
+import { memo, useCallback, useMemo, useState } from 'react'
+import {
+  Text as RNText,
+  View,
+  type NativeSyntheticEvent,
+  type TextLayoutEventData,
+} from 'react-native'
+import type { SharedValue } from 'react-native-reanimated'
 import { useLyricFontFamily } from '@/core/lyricFont'
-import { parseColor } from '@/utils/color'
+import { useQueTypeface } from '@/core/queLyricFont'
 import type { Word } from '@/plugins/lyric'
+import SkiaWordLine from './SkiaWordLine'
 
 interface QueWordLineProps {
   text: string
@@ -30,290 +32,164 @@ interface QueWordLineProps {
   playbackRate: number
 }
 
-interface LaidWord extends Word {
-  x: number
-  y: number
-  w: number
+interface TextLine {
+  text: string
+  start: number
+  end: number
+  width: number
 }
-
-const WORD_AHEAD_MS = 150
-const SOFTNESS = 16
-const LIFT_PX = -3
-const OUT_DURATION_MS = 640
-
-const FILL_SKSL = `
-uniform shader word;
-uniform float originX;
-uniform float originY;
-uniform float itemWidthPx;
-uniform float fillPx;
-uniform float softnessPx;
-uniform float unsungAlpha;
-uniform float progressOpacity;
-uniform float4 unsungColor;
-uniform float4 progressColor;
-
-half4 main(float2 p) {
-  float2 local = p - float2(originX, originY);
-  half4 c = word.eval(local);
-  if (c.a < 1.0 / 255.0) {
-    return half4(0.0);
-  }
-  float soft = max(softnessPx, 1.0);
-  float m = smoothstep(fillPx - soft, fillPx, p.x - originX);
-  float da = c.a * unsungAlpha;
-  half4 dimmed = half4(unsungColor.rgb * da, da);
-  half4 progress = half4(progressColor.rgb * c.a, c.a);
-  return mix(dimmed, progress, progressOpacity * (1.0 - m));
-}
-`
-
-let fillEffect: ReturnType<typeof Skia.RuntimeEffect.Make> | null | undefined
-const getFillEffect = () => {
-  if (fillEffect === undefined) {
-    try {
-      fillEffect = Skia.RuntimeEffect.Make(FILL_SKSL)
-    } catch {
-      fillEffect = null
-    }
-  }
-  return fillEffect
-}
-
-const toRgba = (color: string): number[] => {
-  const rgb = parseColor(color)
-  return [rgb.r / 255, rgb.g / 255, rgb.b / 255, 1]
-}
-
-
-interface QueWordItemProps {
-  item: LaidWord
-  lineTime: number
-  nextLineTime: number
-  lineHeight: number
-  image: NonNullable<ReturnType<typeof getQueWordImage>>
-  effect: NonNullable<ReturnType<typeof Skia.RuntimeEffect.Make>>
-  isCurrent: boolean
-  isPrevious: boolean
-  opacityAnime: SharedValue<number>
-  playedRgba: number[]
-  unplayedRgba: number[]
-  playbackRate: number
-}
-
-const QueWordItem = memo(
-  ({
-    item,
-    lineTime,
-    nextLineTime,
-    lineHeight,
-    image,
-    effect,
-    isCurrent,
-    isPrevious,
-    opacityAnime,
-    playedRgba,
-    unplayedRgba,
-    playbackRate,
-  }: QueWordItemProps) => {
-    const position = getCurrentPositionMsShared()
-    const wordWidth = Math.max(item.w, 1)
-    const fullWidth = wordWidth + SOFTNESS
-    const startMs = lineTime + item.startTime
-    const wordDuration = Math.max(1, item.time / Math.max(0.1, playbackRate))
-    const liftDuration = Math.max(1, 240 + item.time * 10)
-
-    const y = useDerivedValue(() => {
-      const now = position.value + WORD_AHEAD_MS
-      const elapsed = now - startMs
-      let yOffset = 0
-      if (isCurrent) {
-        if (elapsed > 0) {
-          const liftT = Math.min(1, elapsed / liftDuration)
-          yOffset = LIFT_PX * (liftT >= 1 ? 1 : 1 - Math.pow(2, -10 * liftT))
-        }
-      } else if (isPrevious && nextLineTime > 0) {
-        const outElapsed = Math.max(0, now - nextLineTime)
-        const outT = Math.min(1, outElapsed / OUT_DURATION_MS)
-        const eased = outT < 0.5 ? 4 * outT * outT * outT : 1 - Math.pow(-2 * outT + 2, 3) / 2
-        yOffset = LIFT_PX * (1 - eased)
-      }
-      return item.y + yOffset
-    }, [item.y, startMs, liftDuration, isCurrent, isPrevious, nextLineTime])
-
-    const uniforms = useDerivedValue(() => {
-      const now = position.value + WORD_AHEAD_MS
-      const elapsed = now - startMs
-      const fillPx = Math.min(fullWidth, Math.max(0, (elapsed / wordDuration) * wordWidth))
-      return {
-        originX: item.x,
-        originY: y.value,
-        itemWidthPx: wordWidth,
-        fillPx,
-        softnessPx: SOFTNESS,
-        unsungAlpha: isCurrent ? 0.4 : 0.26,
-        progressOpacity: opacityAnime.value,
-        unsungColor: unplayedRgba,
-        progressColor: playedRgba,
-      }
-    }, [
-      item.x,
-      wordWidth,
-      fullWidth,
-      startMs,
-      wordDuration,
-      isCurrent,
-      y,
-      opacityAnime,
-      playedRgba,
-      unplayedRgba,
-    ])
-
-    return (
-      <Rect x={item.x} y={y} width={wordWidth} height={lineHeight}>
-        <Shader source={effect} uniforms={uniforms as unknown as Uniforms}>
-          <ImageShader
-            image={image.image}
-            tx="clamp"
-            ty="clamp"
-            fit="fill"
-            rect={{ x: 0, y: 0, width: wordWidth, height: lineHeight }}
-          />
-        </Shader>
-      </Rect>
-    )
-  }
-)
 
 const QueWordLine = memo(
   ({
     text,
     words,
     lineTime,
-    nextLineTime = 0,
-    nextWords,
     width,
     fontSize,
     lineHeight,
     textAlign,
     fontWeight,
     isCurrent,
-    flowActive,
     opacityAnime,
     playedColor,
     unplayedColor,
-    textColor,
-    playbackRate,
   }: QueWordLineProps) => {
-    const bold = fontWeight === '700'
-    const { typeface, fontKey } = useQueTypeface(bold)
-    const rnFontFamily = useLyricFontFamily()
-    const fontScale = PixelRatio.getFontScale()
-    const glyphSize = fontSize * fontScale
-    const glyphHeight = lineHeight * fontScale
-    const dpr = PixelRatio.get()
+    const fontFamily = useLyricFontFamily()
+    const { typeface } = useQueTypeface(fontWeight === '700')
+    const layoutKey = `${text}|${width}|${fontSize}|${lineHeight}|${fontWeight}|${fontFamily}`
+    const [layout, setLayout] = useState<{ key: string; lines: TextLine[] }>({
+      key: '',
+      lines: [],
+    })
 
-    const layout = useMemo(() => {
-      if (!typeface || width <= 0 || !words.length) return null
-      const items: LaidWord[] = []
-      const rows: Array<{ start: number; end: number; width: number }> = []
-      let cursorX = 0
-      let rowStart = 0
-      let row = 0
+    const charStartMs = useMemo(() => {
+      if (!words.length) return []
+      const times: number[] = []
+      let prevStart = 0
       for (const word of words) {
-        let wordWidth = measureQueWordWidth(word.text, glyphSize, typeface, bold)
-        if (wordWidth <= 0) wordWidth = measureQueWordWidth(' ', glyphSize, typeface, bold)
-        if (wordWidth <= 0) wordWidth = glyphSize * 0.3
-        if (cursorX > 0 && cursorX + wordWidth > width) {
-          rows.push({ start: rowStart, end: items.length, width: cursorX })
-          cursorX = 0
-          row++
-          rowStart = items.length
-        }
-        items.push({ ...word, x: cursorX, y: row * glyphHeight, w: wordWidth })
-        cursorX += wordWidth
-      }
-      rows.push({ start: rowStart, end: items.length, width: cursorX })
-      for (const rowInfo of rows) {
-        const offset =
-          textAlign === 'center'
-            ? (width - rowInfo.width) / 2
-            : textAlign === 'right'
-              ? width - rowInfo.width
-              : 0
-        const safeOffset = Math.max(0, offset)
-        for (let i = rowInfo.start; i < rowInfo.end; i++) {
-          items[i].x += safeOffset
+        const length = word.text.length
+        if (!length) continue
+        for (let i = 0; i < length; i++) {
+          const time = Math.max(prevStart, word.startTime + (i / length) * word.time)
+          prevStart = time
+          times.push(time + lineTime)
         }
       }
-      return { items, height: (row + 1) * glyphHeight }
-    }, [words, width, glyphSize, glyphHeight, textAlign, typeface, bold])
+      return times
+    }, [words, lineTime])
 
-    const effect = getFillEffect()
+    const wordRanges = useMemo(() => {
+      let pos = 0
+      return words.map((word) => {
+        const start = pos
+        pos += word.text.length
+        return { start, end: pos, word }
+      })
+    }, [words])
 
-    useEffect(() => {
-      if (!isCurrent || !typeface || !nextWords?.length) return
-      const timer = setTimeout(() => {
-        for (const word of nextWords) {
-          if (!word.text) continue
-          getQueWordImage(word.text, glyphSize, glyphHeight, typeface, fontKey, bold, dpr)
-        }
-      }, 80)
-      return () => clearTimeout(timer)
-    }, [isCurrent, typeface, fontKey, nextWords, glyphSize, glyphHeight, bold, dpr])
+    const handleTextLayout = useCallback(
+      (event: NativeSyntheticEvent<TextLayoutEventData>) => {
+        const reported = event.nativeEvent.lines
+        if (!reported.length) return
+        let cursor = 0
+        const raw = reported.map((line) => {
+          const start = cursor
+          cursor += line.text.length
+          const trimmed = line.text.replace(/\s+$/, '')
+          return { text: trimmed, start, end: start + trimmed.length, width: line.width }
+        })
+        const reportedLength = raw.length ? raw[raw.length - 1].start + reported[raw.length - 1].text.length : 0
+        const lines =
+          reportedLength === text.length
+            ? raw
+            : raw.map((line) => {
+                const ratio = text.length / Math.max(1, reportedLength)
+                const start = Math.round(line.start * ratio)
+                const end = Math.round(line.end * ratio)
+                const trimmed = text.slice(start, end).replace(/\s+$/, '')
+                return { text: trimmed, start, end: start + trimmed.length, width: line.width }
+              })
+        setLayout({ key: layoutKey, lines })
+      },
+      [layoutKey, text]
+    )
 
-    const wordImages = useMemo(() => {
-      if (!typeface || !layout) return null
-      const list = layout.items.map((item) =>
-        getQueWordImage(item.text, glyphSize, glyphHeight, typeface, fontKey, bold, dpr)
-      )
-      return list.every(Boolean) ? (list as NonNullable<ReturnType<typeof getQueWordImage>>[]) : null
-    }, [typeface, layout, glyphSize, glyphHeight, fontKey, bold, dpr])
-    const playedRgba = useMemo(() => toRgba(playedColor), [playedColor])
-    const unplayedRgba = useMemo(() => toRgba(unplayedColor), [unplayedColor])
+    const lines = layout.key === layoutKey ? layout.lines : null
+    const baseOpacity = isCurrent ? 0.4 : 0.26
 
-    if (!layout || !effect || !wordImages) {
-      return (
-        <View style={{ width }}>
+    return (
+      <View style={{ width }}>
+        <View
+          pointerEvents="none"
+          style={{ position: 'absolute', left: 0, top: 0, width, opacity: 0 }}
+        >
           <RNText
+            key={layoutKey}
             style={{
+              width,
               fontSize,
               lineHeight,
               fontWeight,
-              fontFamily: rnFontFamily,
-              color: textColor,
-              opacity: isCurrent ? 1 : 0.26,
+              fontFamily,
               includeFontPadding: false,
               textAlign,
+            }}
+            textBreakStrategy="simple"
+            onTextLayout={handleTextLayout}
+          >
+            {text}
+          </RNText>
+        </View>
+        {lines ? (
+          lines.map((line, index) => {
+            const chars = charStartMs.slice(line.start, line.end)
+            let lineEnd = chars.length ? chars[chars.length - 1] + 1 : lineTime + 1
+            for (const range of wordRanges) {
+              if (range.end > line.start && range.start < line.end) {
+                lineEnd = Math.max(lineEnd, lineTime + range.word.startTime + range.word.time)
+              }
+            }
+            return (
+              <SkiaWordLine
+                key={index}
+                text={line.text}
+                charStartMs={chars}
+                lineEndTime={lineEnd}
+                playedColor={playedColor}
+                unplayedColor={unplayedColor}
+                fontSize={fontSize}
+                fontWeight={fontWeight}
+                lineHeight={lineHeight}
+                textAlign={textAlign}
+                isActive
+                rnWidth={line.width}
+                fallbackWidth={line.width}
+                fontFamily={fontFamily}
+                typeface={typeface}
+                baseOpacity={baseOpacity}
+                overlayOpacity={opacityAnime}
+              />
+            )
+          })
+        ) : (
+          <RNText
+            style={{
+              width,
+              fontSize,
+              lineHeight,
+              fontWeight,
+              fontFamily,
+              includeFontPadding: false,
+              textAlign,
+              color: unplayedColor,
+              opacity: baseOpacity,
             }}
             textBreakStrategy="simple"
           >
             {text}
           </RNText>
-        </View>
-      )
-    }
-
-    return (
-      <Canvas style={{ width, height: layout.height }}>
-        {layout.items.map((item, index) => (
-          <QueWordItem
-            key={`${index}-${item.text}-${item.startTime}`}
-            item={item}
-            lineTime={lineTime}
-            nextLineTime={nextLineTime}
-            lineHeight={glyphHeight}
-            image={wordImages[index]}
-            effect={effect}
-            isCurrent={isCurrent}
-            isPrevious={flowActive && !isCurrent}
-            opacityAnime={opacityAnime}
-            playedRgba={playedRgba}
-            unplayedRgba={unplayedRgba}
-            playbackRate={playbackRate}
-          />
-        ))}
-      </Canvas>
+        )}
+      </View>
     )
   }
 )

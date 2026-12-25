@@ -20,7 +20,6 @@ const playedColors = [
   '#ffffff',
 ]
 const unplayColors = [
-  '',
   '#ffffff',
   'rgba(255,255,255,0.45)',
   '#d0d0d0',

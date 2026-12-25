@@ -13,7 +13,7 @@ import { migrateMetaData, migrateListData } from './migrate'
 import { exitApp, tipDialog } from '@/utils/tools'
 import { compareVer } from '@/utils'
 
-const DEFAULT_TUNE_REV = 3
+const DEFAULT_TUNE_REV = 4
 const DEFAULT_TUNE_REV_KEY = 'common.defaultTuneRev'
 
 const primitiveType = ['string', 'boolean', 'number']
@@ -263,12 +263,12 @@ export const initSetting = async () => {
       setting['player.isOldPlayerStyle'] = true
       setting['player.isFixedBottomPlayer'] = false
     }
-    if (tuneRev < 3) {
-      if (setting['player.wordLyricPlayedColor'] === '#ef6976') {
-        setting['player.wordLyricPlayedColor'] = ''
+    if (tuneRev < 4) {
+      if (setting['player.wordLyricPlayedColor'] === '') {
+        setting['player.wordLyricPlayedColor'] = '#ef6976'
       }
-      if (setting['player.wordLyricUnplayColor'] === '#d0d0d0') {
-        setting['player.wordLyricUnplayColor'] = ''
+      if (setting['player.wordLyricUnplayColor'] === '') {
+        setting['player.wordLyricUnplayColor'] = '#d0d0d0'
       }
     }
     if (tuneRev < DEFAULT_TUNE_REV) settingRecord[DEFAULT_TUNE_REV_KEY] = DEFAULT_TUNE_REV
