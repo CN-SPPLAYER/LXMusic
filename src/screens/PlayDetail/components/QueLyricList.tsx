@@ -86,6 +86,8 @@ interface QueLyricLineProps {
   fontFamily: string
   shouldShowWordLyric: boolean
   word: Word[] | null
+  nextWord: Word[] | null
+  nextLineTime: number
   hasTranslation: boolean
   theme: ReturnType<typeof useTheme>
   lyricColors: LyricColors | null
@@ -118,6 +120,8 @@ const QueLyricLine = memo(
     fontFamily,
     shouldShowWordLyric,
     word,
+    nextWord,
+    nextLineTime,
     hasTranslation,
     theme,
     lyricColors,
@@ -262,7 +266,8 @@ const QueLyricLine = memo(
       return Array.from(wordText).length === Array.from(line.text).length
     }, [word, line.text])
     const hasWord = shouldShowWordLyric && !!word && word.length > 0 && wordMatchesText
-    const showFlow = hasWord && flowActive
+    const prewarmNext = hasWord && index === currentLine + 1
+    const showFlow = hasWord && (flowActive || prewarmNext)
 
     const textOpacityStyle = useAnimatedStyle(() => ({
       opacity: showFlow ? 1 : 0.26 + opacityAnime.value * 0.74,
@@ -335,6 +340,8 @@ const QueLyricLine = memo(
                 text={line.text}
                 words={word ?? []}
                 lineTime={line.time}
+                nextLineTime={nextLineTime}
+                nextWords={nextWord}
                 width={width}
                 fontSize={fontSize}
                 fontSizeSp={fontSizeSp}
@@ -343,6 +350,7 @@ const QueLyricLine = memo(
                 fontWeight={fontWeight}
                 isCurrent={isCurrent}
                 flowActive={flowActive}
+                prewarm={prewarmNext}
                 opacityAnime={opacityAnime}
                 playedColor={playedColor}
                 unplayedColor={unplayedColor}
@@ -848,6 +856,8 @@ export default function QueLyricList({
           fontFamily={fontFamily}
           shouldShowWordLyric={shouldShowWordLyric}
           word={wordLines[index] ?? null}
+          nextWord={wordLines[index + 1] ?? null}
+          nextLineTime={lyricLines[index + 1]?.time ?? 0}
           hasTranslation={hasTranslation}
           theme={theme}
           lyricColors={lyricColors}

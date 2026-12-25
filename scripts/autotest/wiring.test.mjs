@@ -226,10 +226,15 @@ test('播放页逐字行必须走 QueLyricList / QueWordLine，译文按整行�
   assert.doesNotMatch(list, /words=\{wordLines\[lineNum\]\}/)
 })
 
-test('应用内逐字必须复用 RN 字体裁切渲染，已读层不得叠在整行未读白字上', () => {
+test('应用内逐字必须走单画布 QueMusic 柔边着色器，逐字状态由连续歌词时钟驱动', () => {
   const src = read('screens/PlayDetail/components/QueWordLine.tsx')
-  assert.match(src, /<KaraokeLine/)
-  assert.match(src, /highlightOpacity=\{opacityAnime\}/)
+  assert.match(src, /useQueTypeface/)
+  assert.match(src, /uniform shader word;/)
+  assert.match(src, /progressOpacity \* \(1\.0 - m\)/)
+  assert.match(src, /const fillPx = Math\.min\(fullWidth, Math\.max\(0, \(elapsed \/ wordDuration\) \* wordWidth\)\)/)
+  assert.match(src, /<Canvas style=\{\{ width, height: layout\.height \}\}>/)
+  assert.equal((src.match(/<Canvas/g) ?? []).length, 1)
+  assert.doesNotMatch(src, /withTiming|useAnimatedReaction|useAnimatedStyle/)
   const lineSrc = read('screens/PlayDetail/components/LyricWord.tsx')
   assert.match(lineSrc, /tailRef/)
   assert.match(lineSrc, /tailInnerRef/)

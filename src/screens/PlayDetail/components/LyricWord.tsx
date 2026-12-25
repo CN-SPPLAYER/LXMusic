@@ -8,17 +8,21 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import Text from '@/components/common/Text'
+import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 import { lyricAnimDriver } from './LyricAnimDriver'
 import KaraokeLine from './KaraokeLyric'
 import LyricDissolve from './LyricDissolve'
 import { type Word } from '@/plugins/lyric'
 import { useSettingValue } from '@/store/setting/hook'
 import { useLyricFontFamily } from '@/core/lyricFont'
-import { useIsPlay } from '@/store/player/hook'
-import playerState from '@/store/player/state'
-import settingState from '@/store/setting/state'
 
 interface LyricWordProps {
   text: string
@@ -232,8 +236,7 @@ const MeasuredLyricWord = ({
   const [measured, setMeasured] = useState(false)
   const [textWidth, setTextWidth] = useState(0)
   const [singleLineWidth, setSingleLineWidth] = useState(0)
-  const scrollX = useSharedValue(0)
-  const scrollStyle = useAnimatedStyle(() => ({ transform: [{ translateX: scrollX.value }] }))
+  const lyricPosition = getCurrentPositionMsShared()
   const measureTextRef = useRef('')
   const [keepHighlight, setKeepHighlight] = useState(isActive)
   const wasActiveRef = useRef(isActive)
@@ -261,7 +264,6 @@ const MeasuredLyricWord = ({
   }, [isActive, highlightOpacity])
   const showHighlight = isActive || keepHighlight
   const usedPlayedColor = isActive ? playedColor : unplayedColor
-  const isPlay = useIsPlay()
   const dissolveEffect = !!useSettingValue('player.lyricDissolveEffect')
   const fontFamily = useLyricFontFamily()
   const [postActive, setPostActive] = useState(false)
@@ -408,50 +410,25 @@ const MeasuredLyricWord = ({
     })
   }, [textLines, wordRanges, charStartMs, lineTime])
 
-  useEffect(() => {
-    if (!scrollWhenOverflow || !isActive || !isPlay) return
-    if (boxWidth <= 0 || textWidth <= boxWidth) {
-      scrollX.value = 0
-      return
-    }
-    const clock = () =>
-      typeof performance !== 'undefined' && typeof performance.now === 'function'
-        ? performance.now()
-        : Date.now()
+  const scrollX = useDerivedValue(() => {
+    if (!scrollWhenOverflow || !isActive) return 0
+    if (boxWidth <= 0 || textWidth <= boxWidth) return 0
     const distance = textWidth - boxWidth
     const fitFrac = Math.min(0.98, boxWidth / textWidth)
     const lineTotal = total ?? wholeTotal ?? 4000
-    let raf = 0
-    let syncStoreMs = -1
-    let syncClockAt = 0
-    const tick = () => {
-      const storeMs = playerState.progress.nowPlayTime * 1000
-      const playing = playerState.isPlay
-      const rate = settingState.setting['player.playbackRate'] || 1
-      if (syncStoreMs !== storeMs || !playing) {
-        syncStoreMs = storeMs
-        syncClockAt = clock()
-      }
-      const currentMs = playing ? storeMs + (clock() - syncClockAt) * rate : storeMs
-      const relMs = currentMs - lineTime
-      const SCROLL_AHEAD_MS = 200
-      const scrollStartMs = fitFrac * lineTotal
-      const scrollEndMs = lineTotal - SCROLL_AHEAD_MS
-      const sp =
-        fitFrac >= 1
-          ? 0
-          : Math.max(
-              0,
-              Math.min(1, (relMs - scrollStartMs) / Math.max(1, scrollEndMs - scrollStartMs))
-            )
-      scrollX.value = -distance * sp
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => {
-      cancelAnimationFrame(raf)
-    }
-  }, [scrollWhenOverflow, isActive, textWidth, boxWidth, lineTime, total, isPlay])
+    const relMs = lyricPosition.value - lineTime
+    const scrollStartMs = fitFrac * lineTotal
+    const scrollEndMs = lineTotal - 200
+    const sp = Math.max(
+      0,
+      Math.min(1, (relMs - scrollStartMs) / Math.max(1, scrollEndMs - scrollStartMs))
+    )
+    return -distance * sp
+  }, [scrollWhenOverflow, isActive, textWidth, boxWidth, lineTime, total, wholeTotal])
+
+  const scrollStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: scrollX.value }],
+  }))
 
   const lineRanges = useMemo<LineRange[]>(() => {
     if (!textLines.length) return []

@@ -146,16 +146,18 @@ const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
           <View collapsable={false} style={styles.pageContainer}>
             <View collapsable={false} style={styles.picPageContainerOld}>
               <Pic componentId={componentId} />
-              <MiniLyric
-                onPress={handleSwitchToLyricPage}
-                labelPrefix="页内"
-                style={[
-                  styles.miniLyricContainer,
-                  styles[
-                    `miniLyricAlign${miniLyricAlign.charAt(0).toUpperCase() + miniLyricAlign.slice(1)}`
-                  ],
-                ]}
-              />
+              {pageIndex === 0 ? (
+                <MiniLyric
+                  onPress={handleSwitchToLyricPage}
+                  labelPrefix="页内"
+                  style={[
+                    styles.miniLyricContainer,
+                    styles[
+                      `miniLyricAlign${miniLyricAlign.charAt(0).toUpperCase() + miniLyricAlign.slice(1)}`
+                    ],
+                  ]}
+                />
+              ) : null}
             </View>
           </View>
           <View collapsable={false}>

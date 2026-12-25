@@ -1,22 +1,20 @@
-import { memo, useMemo } from 'react'
-import { View, type TextStyle } from 'react-native'
-import Animated, {
-  Easing,
-  useAnimatedReaction,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-  type SharedValue,
-} from 'react-native-reanimated'
-import Text from '@/components/common/Text'
+import { memo, useEffect, useMemo, useState } from 'react'
+import { PixelRatio, Text as RNText, View } from 'react-native'
+import { Canvas, ImageShader, Rect, Shader, Skia, type Uniforms } from '@shopify/react-native-skia'
+import { useDerivedValue, type SharedValue } from 'react-native-reanimated'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
+import { useQueTypeface } from '@/core/queLyricFont'
+import { getQueWordImage, measureQueWordWidth } from '@/core/queWordImage'
 import { useLyricFontFamily } from '@/core/lyricFont'
+import { parseColor } from '@/utils/color'
 import type { Word } from '@/plugins/lyric'
 
 interface QueWordLineProps {
   text: string
   words: Word[]
   lineTime: number
+  nextLineTime?: number
+  nextWords?: Word[] | null
   width: number
   fontSize: number
   fontSizeSp: number
@@ -25,196 +23,323 @@ interface QueWordLineProps {
   fontWeight: '700' | '400'
   isCurrent: boolean
   flowActive: boolean
+  prewarm?: boolean
   opacityAnime: SharedValue<number>
   playedColor: string
   unplayedColor: string
   playbackRate: number
 }
 
+interface LaidWord extends Word {
+  x: number
+  y: number
+  w: number
+}
+
 const WORD_AHEAD_MS = 150
+const SOFTNESS = 16
+const LIFT_PX = -3
+const OUT_DURATION_MS = 640
+
+const FILL_SKSL = `
+uniform shader word;
+uniform float originX;
+uniform float originY;
+uniform float itemWidthPx;
+uniform float fillPx;
+uniform float softnessPx;
+uniform float unsungAlpha;
+uniform float progressOpacity;
+uniform float yOffset;
+uniform float4 unsungColor;
+uniform float4 progressColor;
+
+half4 main(float2 p) {
+  float2 local = p - float2(originX, originY + yOffset);
+  half4 c = word.eval(local);
+  if (c.a < 1.0 / 255.0) {
+    return half4(0.0);
+  }
+  float soft = max(softnessPx, 1.0);
+  float m = smoothstep(fillPx - soft, fillPx, p.x - originX);
+  float da = c.a * unsungAlpha;
+  half4 dimmed = half4(unsungColor.rgb * da, da);
+  half4 progress = half4(progressColor.rgb * c.a, c.a);
+  return mix(dimmed, progress, progressOpacity * (1.0 - m));
+}
+`
+
+let fillEffect: ReturnType<typeof Skia.RuntimeEffect.Make> | null | undefined
+const getFillEffect = () => {
+  if (fillEffect === undefined) {
+    try {
+      fillEffect = Skia.RuntimeEffect.Make(FILL_SKSL)
+    } catch {
+      fillEffect = null
+    }
+  }
+  return fillEffect
+}
+
+const toRgba = (color: string): number[] => {
+  const rgb = parseColor(color)
+  return [rgb.r / 255, rgb.g / 255, rgb.b / 255, 1]
+}
+
 
 interface QueWordItemProps {
-  word: Word
+  item: LaidWord
   lineTime: number
-  size: number
-  textStyle: TextStyle
-  playedColor: string
-  unplayedColor: string
+  nextLineTime: number
+  lineHeight: number
+  image: NonNullable<ReturnType<typeof getQueWordImage>>
+  effect: NonNullable<ReturnType<typeof Skia.RuntimeEffect.Make>>
   isCurrent: boolean
-  flowActive: boolean
+  isPrevious: boolean
   opacityAnime: SharedValue<number>
+  playedRgba: number[]
+  unplayedRgba: number[]
   playbackRate: number
 }
 
 const QueWordItem = memo(
   ({
-    word,
+    item,
     lineTime,
-    size,
-    textStyle,
-    playedColor,
-    unplayedColor,
+    nextLineTime,
+    lineHeight,
+    image,
+    effect,
     isCurrent,
-    flowActive,
+    isPrevious,
     opacityAnime,
+    playedRgba,
+    unplayedRgba,
     playbackRate,
   }: QueWordItemProps) => {
     const position = getCurrentPositionMsShared()
-    const translateY = useSharedValue(0)
-    const progress = useSharedValue(0)
-    const startMs = lineTime + word.startTime
-    const wordDuration = Math.max(1, word.time / Math.max(0.1, playbackRate))
+    const wordWidth = Math.max(item.w, 1)
+    const fullWidth = wordWidth + SOFTNESS
+    const startMs = lineTime + item.startTime
+    const wordDuration = Math.max(1, item.time / Math.max(0.1, playbackRate))
+    const liftDuration = Math.max(1, 240 + item.time * 10)
 
-    useAnimatedReaction(
-      () => flowActive && position.value + WORD_AHEAD_MS > startMs,
-      (active, prev) => {
-        if (active === prev) return
-        if (active) {
-          const elapsed = Math.max(0, position.value + WORD_AHEAD_MS - startMs)
-          const done = Math.min(1, elapsed / wordDuration)
-          progress.value = done
-          if (done < 1) {
-            progress.value = withTiming(1, {
-              duration: Math.max(1, wordDuration * (1 - done)),
-              easing: Easing.linear,
-            })
-          }
-        } else {
-          progress.value = withTiming(0, { duration: 160 })
+    const uniforms = useDerivedValue(() => {
+      const now = position.value + WORD_AHEAD_MS
+      const elapsed = now - startMs
+      const fillPx = Math.min(fullWidth, Math.max(0, (elapsed / wordDuration) * wordWidth))
+      let yOffset = 0
+      if (isCurrent) {
+        if (elapsed > 0) {
+          const liftT = Math.min(1, elapsed / liftDuration)
+          yOffset = LIFT_PX * (liftT >= 1 ? 1 : 1 - Math.pow(2, -10 * liftT))
         }
-      },
-      [flowActive, startMs, wordDuration]
-    )
-
-    useAnimatedReaction(
-      () => isCurrent && position.value + WORD_AHEAD_MS > startMs,
-      (active, prev) => {
-        if (active === prev) return
-        if (active) {
-          translateY.value = withTiming(-3, {
-            duration: 240 + word.time * 10,
-            easing: Easing.out(Easing.exp),
-          })
-        } else {
-          translateY.value = withTiming(0, {
-            duration: 640,
-            easing: Easing.inOut(Easing.cubic),
-          })
-        }
-      },
-      [isCurrent, startMs, word.time]
-    )
-
-    const containerStyle = useAnimatedStyle(() => ({
-      transform: [{ translateY: translateY.value }],
-    }))
-
-    const playedLayerStyle = useAnimatedStyle(() => ({
-      opacity: progress.value * opacityAnime.value,
-    }))
-
-    const baseStyle = useAnimatedStyle(() => ({
-      opacity: isCurrent ? 0.4 : 0.26,
-    }))
+      } else if (isPrevious && nextLineTime > 0) {
+        const outElapsed = Math.max(0, now - nextLineTime)
+        const outT = Math.min(1, outElapsed / OUT_DURATION_MS)
+        const eased = outT < 0.5 ? 4 * outT * outT * outT : 1 - Math.pow(-2 * outT + 2, 3) / 2
+        yOffset = LIFT_PX * (1 - eased)
+      }
+      return {
+        originX: item.x,
+        originY: item.y,
+        itemWidthPx: wordWidth,
+        fillPx,
+        softnessPx: SOFTNESS,
+        unsungAlpha: isCurrent ? 0.4 : 0.26,
+        progressOpacity: opacityAnime.value,
+        yOffset,
+        unsungColor: unplayedRgba,
+        progressColor: playedRgba,
+      }
+    }, [
+      item.x,
+      item.y,
+      wordWidth,
+      fullWidth,
+      startMs,
+      wordDuration,
+      liftDuration,
+      isCurrent,
+      isPrevious,
+      nextLineTime,
+      opacityAnime,
+      playedRgba,
+      unplayedRgba,
+    ])
 
     return (
-      <Animated.View style={containerStyle}>
-        <Animated.View style={baseStyle}>
-          <Text
-            size={size}
-            color={unplayedColor}
-            style={textStyle}
-            numberOfLines={1}
-            ellipsizeMode="clip"
-            textBreakStrategy="simple"
-          >
-            {word.text}
-          </Text>
-        </Animated.View>
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            {
-              position: 'absolute',
-              left: 0,
-              top: 0,
-              right: 0,
-              bottom: 0,
-            },
-            playedLayerStyle,
-          ]}
-        >
-          <Text
-            size={size}
-            color={playedColor}
-            style={textStyle}
-            numberOfLines={1}
-            ellipsizeMode="clip"
-            textBreakStrategy="simple"
-          >
-            {word.text}
-          </Text>
-        </Animated.View>
-      </Animated.View>
+      <Rect x={item.x} y={item.y} width={wordWidth} height={lineHeight}>
+        <Shader source={effect} uniforms={uniforms as unknown as Uniforms}>
+          <ImageShader
+            image={image.image}
+            tx="clamp"
+            ty="clamp"
+            fit="fill"
+            rect={{ x: 0, y: 0, width: wordWidth, height: lineHeight }}
+          />
+        </Shader>
+      </Rect>
     )
   }
 )
 
 const QueWordLine = memo(
   ({
+    text,
     words,
     lineTime,
+    nextLineTime = 0,
+    nextWords,
     width,
-    fontSizeSp,
+    fontSize,
     lineHeight,
     textAlign,
     fontWeight,
     isCurrent,
     flowActive,
+    prewarm = false,
     opacityAnime,
     playedColor,
     unplayedColor,
     playbackRate,
   }: QueWordLineProps) => {
-    const fontFamily = useLyricFontFamily()
-    const justifyContent =
-      textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
+    const position = getCurrentPositionMsShared()
+    const bold = fontWeight === '700'
+    const { typeface, fontKey } = useQueTypeface(bold)
+    const rnFontFamily = useLyricFontFamily()
+    const fontScale = PixelRatio.getFontScale()
+    const glyphSize = fontSize * fontScale
+    const glyphHeight = lineHeight * fontScale
+    const dpr = PixelRatio.get()
+    const [prepared, setPrepared] = useState(false)
 
-    const textStyle: TextStyle = useMemo(
-      () => ({
-        fontWeight,
-        lineHeight,
-        fontFamily,
-        includeFontPadding: false,
-      }),
-      [fontWeight, lineHeight, fontFamily]
-    )
+    useEffect(() => {
+      setPrepared(false)
+    }, [words, typeface, glyphSize, glyphHeight, bold])
+
+    const layout = useMemo(() => {
+      if (!typeface || width <= 0 || !words.length) return null
+      const items: LaidWord[] = []
+      const rows: Array<{ start: number; end: number; width: number }> = []
+      let cursorX = 0
+      let rowStart = 0
+      let row = 0
+      for (const word of words) {
+        let wordWidth = measureQueWordWidth(word.text, glyphSize, typeface, bold)
+        if (wordWidth <= 0 && word.text.trim() === '') {
+          wordWidth = measureQueWordWidth(' ', glyphSize, typeface, bold)
+        }
+        if (cursorX > 0 && cursorX + wordWidth > width) {
+          rows.push({ start: rowStart, end: items.length, width: cursorX })
+          cursorX = 0
+          row++
+          rowStart = items.length
+        }
+        items.push({ ...word, x: cursorX, y: row * glyphHeight, w: wordWidth })
+        cursorX += wordWidth
+      }
+      rows.push({ start: rowStart, end: items.length, width: cursorX })
+      for (const rowInfo of rows) {
+        const offset =
+          textAlign === 'center'
+            ? (width - rowInfo.width) / 2
+            : textAlign === 'right'
+              ? width - rowInfo.width
+              : 0
+        const safeOffset = Math.max(0, offset)
+        for (let i = rowInfo.start; i < rowInfo.end; i++) {
+          items[i].x += safeOffset
+        }
+      }
+      return { items, height: (row + 1) * glyphHeight }
+    }, [words, width, glyphSize, glyphHeight, textAlign, typeface, bold])
+
+    const effect = getFillEffect()
+    const warmOnly = prewarm && !isCurrent && !flowActive
+    const warm = warmOnly && !prepared
+    useEffect(() => {
+      if (!warm || !typeface || !layout) return
+      let cancelled = false
+      const timer = setTimeout(() => {
+        for (const item of layout.items) {
+          getQueWordImage(item.text, glyphSize, glyphHeight, typeface, fontKey, bold, dpr)
+        }
+        if (!cancelled) setPrepared(true)
+      }, 80)
+      return () => {
+        cancelled = true
+        clearTimeout(timer)
+      }
+    }, [warm, typeface, layout, glyphSize, glyphHeight, fontKey, bold, dpr])
+
+    useEffect(() => {
+      if (!isCurrent || !typeface || !nextWords?.length) return
+      const timer = setTimeout(() => {
+        for (const word of nextWords) {
+          if (!word.text) continue
+          getQueWordImage(word.text, glyphSize, glyphHeight, typeface, fontKey, bold, dpr)
+        }
+      }, 80)
+      return () => clearTimeout(timer)
+    }, [isCurrent, typeface, fontKey, nextWords, glyphSize, glyphHeight, bold, dpr])
+
+    const wordImages = useMemo(() => {
+      if (!typeface || !layout || warmOnly) return null
+      const list = layout.items.map((item) =>
+        getQueWordImage(item.text, glyphSize, glyphHeight, typeface, fontKey, bold, dpr)
+      )
+      return list.every(Boolean) ? (list as NonNullable<ReturnType<typeof getQueWordImage>>[]) : null
+    }, [typeface, layout, glyphSize, glyphHeight, fontKey, bold, dpr, warmOnly])
+    const playedRgba = useMemo(() => toRgba(playedColor), [playedColor])
+    const unplayedRgba = useMemo(() => toRgba(unplayedColor), [unplayedColor])
+
+    if (!layout || !effect || !wordImages) {
+      const fallbackColor = flowActive && !isCurrent ? playedColor : unplayedColor
+      const fallbackOpacity = isCurrent ? 0.4 : flowActive ? 0.7 : 0.26
+      return (
+        <View style={{ width }}>
+          <RNText
+            style={{
+              fontSize,
+              lineHeight,
+              fontWeight,
+              fontFamily: rnFontFamily,
+              color: fallbackColor,
+              opacity: fallbackOpacity,
+              includeFontPadding: false,
+              textAlign,
+            }}
+            numberOfLines={1}
+            ellipsizeMode="clip"
+            textBreakStrategy="simple"
+          >
+            {text}
+          </RNText>
+        </View>
+      )
+    }
 
     return (
-      <View
-        style={{
-          width,
-          flexDirection: 'row',
-          flexWrap: 'wrap',
-          justifyContent,
-        }}
-      >
-        {words.map((word, index) => (
+      <Canvas style={{ width, height: layout.height }}>
+        {layout.items.map((item, index) => (
           <QueWordItem
-            key={`${index}-${word.text}-${word.startTime}`}
-            word={word}
+            key={`${index}-${item.text}-${item.startTime}`}
+            item={item}
             lineTime={lineTime}
-            size={fontSizeSp}
-            textStyle={textStyle}
-            playedColor={playedColor}
-            unplayedColor={unplayedColor}
+            nextLineTime={nextLineTime}
+            lineHeight={glyphHeight}
+            image={wordImages[index]}
+            effect={effect}
             isCurrent={isCurrent}
-            flowActive={flowActive}
+            isPrevious={flowActive && !isCurrent}
             opacityAnime={opacityAnime}
+            playedRgba={playedRgba}
+            unplayedRgba={unplayedRgba}
             playbackRate={playbackRate}
           />
         ))}
-      </View>
+      </Canvas>
     )
   }
 )
