@@ -202,10 +202,12 @@ test('单行逐字渲染不得被提前 return 挡掉（封面页假逐字的根
 test('逐字行时间标签必须走统一实现，禁止各平台各自补零', () => {
   const wy = read('utils/musicSdk/wy/lyric.js')
   const mg = read('utils/musicSdk/mg/lyric.js')
+  const kg = read('utils/musicSdk/kg/lyric.js')
   const tx = read('utils/musicSdk/tx/utils/qrcParse.js')
   for (const [name, src] of [
     ['wy', wy],
     ['mg', mg],
+    ['kg', kg],
     ['tx', tx],
   ]) {
     assert.match(src, /formatWordLyricTime/, `${name} 必须复用 lyricTimeFormat`)
@@ -233,7 +235,7 @@ test('应用内逐字必须走单画布 QueMusic 柔边着色器，逐字状态�
   assert.match(src, /uniform shader word;/)
   assert.match(src, /progressOpacity \* \(1\.0 - m\)/)
   assert.match(src, /const fillPx = Math\.min\(fullWidth, Math\.max\(0, \(elapsed \/ wordDuration\) \* wordWidth\)\)/)
-  assert.match(src, /<Canvas style=\{\{ width, height: layout\.height \}\}>/)
+  assert.match(src, /<Canvas style=\{\{ width, height: layout\.height \+ LIFT_PAD, marginTop: -LIFT_PAD \}\}>/)
   assert.equal((src.match(/<Canvas/g) ?? []).length, 1)
   assert.doesNotMatch(src, /withTiming|useAnimatedReaction|useAnimatedStyle/)
   const lineSrc = read('screens/PlayDetail/components/LyricWord.tsx')

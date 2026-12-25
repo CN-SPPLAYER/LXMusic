@@ -1,6 +1,7 @@
 import { httpFetch } from '../../request'
 import { decodeLyric } from './util'
 import { decodeName } from '../../index'
+import { formatWordLyricTime } from '../lyricTimeFormat'
 
 const headExp = /^.*\[id:\$\w+\]\n/
 
@@ -28,15 +29,7 @@ const parseLyric = (str) => {
   let i = 0
   let lxlyric = str.replace(/\[((\d+),\d+)\].*/g, (str) => {
     let result = str.match(/\[((\d+),\d+)\].*/)
-    let time = parseInt(result[2])
-    let ms = time % 1000
-    time /= 1000
-    let m = parseInt(time / 60)
-      .toString()
-      .padStart(2, '0')
-    time %= 60
-    let s = parseInt(time).toString().padStart(2, '0')
-    time = `${m}:${s}.${ms}`
+    const time = formatWordLyricTime(parseInt(result[2])).slice(1, -1)
     if (rlyric) rlyric[i] = `[${time}]${rlyric[i]?.join('') ?? ''}`
     if (tlyric) tlyric[i] = `[${time}]${tlyric[i]?.join('') ?? ''}`
     i++

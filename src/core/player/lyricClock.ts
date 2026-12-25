@@ -1,4 +1,4 @@
-import { makeMutable, type SharedValue } from 'react-native-reanimated'
+import { makeMutable, useFrameCallback, type SharedValue } from 'react-native-reanimated'
 
 const positionShared = makeMutable(0)
 const basePosition = makeMutable(0)
@@ -64,4 +64,11 @@ export function tickLyricClock() {
   if (!playingShared.value) return
   const now = Date.now()
   positionShared.value = basePosition.value + (now - baseTime.value) * rateShared.value
+}
+
+export function useLyricClockTicker() {
+  useFrameCallback(() => {
+    'worklet'
+    tickLyricClock()
+  })
 }

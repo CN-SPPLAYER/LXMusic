@@ -62,6 +62,19 @@ test('逐字与整行文本不一致时不得按字数重采样伪造', () => {
   assert.equal(table[0], null)
 })
 
+test('逐字与整行文本同长度但内容不同也必须拒绝', () => {
+  const table = buildWordLineTable([{ time: 1000, text: '第一条歌词', extendedLyrics: [] }], [
+    {
+      time: 1000,
+      words: [
+        { text: '完全无关', startTime: 0, time: 800 },
+        { text: '一', startTime: 800, time: 800 },
+      ],
+    },
+  ])
+  assert.equal(table[0], null)
+})
+
 test('逐字首尾空格与整行不同时修整并保留', () => {
   const table = buildWordLineTable([{ time: 1000, text: ' hello ', extendedLyrics: [] }], [
     {

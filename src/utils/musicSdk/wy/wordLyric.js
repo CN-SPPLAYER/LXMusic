@@ -23,11 +23,11 @@ const parseTagTime = (tag) => {
   if (dotIndex >= 0) {
     const fractionMatched = /^(\d{1,3})/.exec(last.slice(dotIndex + 1))
     if (!fractionMatched) return null
-    fraction = Number(fractionMatched[1])
+    fraction = Number(fractionMatched[1].padEnd(3, '0'))
     parts[lastIndex] = last.slice(0, dotIndex)
   } else if (parts.length === 3) {
     if (!/^\d{1,3}$/.test(parts[2])) return null
-    fraction = Number(parts[2])
+    fraction = Number(parts[2].padEnd(3, '0'))
     parts.pop()
   } else if (parts.length === 1) {
     return null
@@ -52,10 +52,10 @@ const normalizeInlineTimeTags = (text) => {
     if (!parts) return tag
     const [, first, second, third, fraction] = parts
     if (second == null) return tag
-    if (fraction != null) return tag
     const minutes = first.padStart(2, '0')
     const seconds = second.padStart(2, '0')
-    if (third != null) return `[${minutes}:${seconds}.${third}]`
+    if (fraction != null) return `[${minutes}:${seconds}.${fraction.padEnd(3, '0').slice(0, 3)}]`
+    if (third != null) return `[${minutes}:${seconds}.${third.padStart(3, '0')}]`
     return `[${minutes}:${seconds}.000]`
   })
 }

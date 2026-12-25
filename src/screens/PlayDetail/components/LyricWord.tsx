@@ -487,12 +487,13 @@ const MeasuredLyricWord = ({
 
   const renderScrollLine = () => {
     const skia = skiaLines?.[0]
+    const lineEndCap = lineTime + (total ?? wholeTotal ?? 4000)
     if (showHighlight && skia && skia.chars.length === text.length && skia.lineEnd > 0) {
       const line = (
         <KaraokeLine
           text={text}
           chars={skia.chars}
-          lineEnd={skia.lineEnd}
+          lineEnd={Math.min(skia.lineEnd, lineEndCap)}
           unplayedColor={unplayedColor}
           playedColor={playedColor}
           size={size}
@@ -507,7 +508,7 @@ const MeasuredLyricWord = ({
         return withDissolve(
           line,
           text,
-          resolveEnd(skia.lineEnd, lineTime + (total ?? wholeTotal ?? 4000)),
+          resolveEnd(skia.lineEnd, lineEndCap),
           'scroll-line'
         )
       }

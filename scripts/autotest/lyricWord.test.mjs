@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { parseWordLyric } = require('../../.tmp/autotest/src/plugins/lyricWord.js')
+const { parseWordLyric, convertAbsoluteWordLyric } = require('../../.tmp/autotest/src/plugins/lyricWord.js')
 
 const joinWords = (words) => words.map((w) => w.text).join('')
 
@@ -62,12 +62,61 @@ test('QQ qrc：`[start,dur](a,b,c)词` 归一化成相对逐字', () => {
   )
 })
 
+test('QRC/KRC 已归一化 `<offset,dur,0>` 与 `[start,dur]<offset,dur>` 也能解析', () => {
+  const parsed = parseWordLyric(
+    ['[12000,900]<0,300,0>歌<300,300,0>词', '[20000,500]<0,250>一<250,250>二'].join('\n')
+  )
+  assert.equal(parsed.length, 2)
+  assert.equal(parsed[0].time, 12000)
+  assert.equal(parsed[1].time, 20000)
+  assert.deepEqual(
+    parsed[1].words.map((w) => [w.text, w.startTime, w.time]),
+    [
+      ['一', 0, 250],
+      ['二', 250, 250],
+    ]
+  )
+})
+
 test('A2 风格 `[mm:ss.xxx]<mm:ss.xxx>词` 也能解析', () => {
   const parsed = parseWordLyric('[00:01.000]<00:01.000>Hello <00:01.500>world')
   assert.equal(parsed.length, 1)
   assert.equal(parsed[0].time, 1000)
   assert.equal(joinWords(parsed[0].words), 'Hello world')
   assert.equal(parsed[0].words[1].startTime, 500)
+})
+
+test('A2 风格一两位小数时间必须补零到毫秒', () => {
+  const parsed = parseWordLyric('[00:01.5]<00:01.5>Hello <00:02.05>world')
+  assert.equal(parsed.length, 1)
+  assert.equal(parsed[0].time, 1500)
+  assert.deepEqual(
+    parsed[0].words.map((w) => [w.text, w.startTime, w.time]),
+    [
+      ['Hello ', 0, 550],
+      ['world', 550, 550],
+    ]
+  )
+})
+
+test('本地绝对时间逐字转换：行内末词时长不得跨到下一行', () => {
+  const converted = convertAbsoluteWordLyric(
+    ['[00:01.00]<00:01.00>第一<00:01.50>行', '[00:10.00]<00:10.00>下一<00:10.40>行'].join('\n')
+  )
+  assert.ok(converted)
+  const parsed = parseWordLyric(converted.lxlyric)
+  assert.equal(parsed.length, 2)
+  assert.equal(parsed[0].time, 1000)
+  assert.deepEqual(
+    parsed[0].words.map((w) => [w.text, w.startTime, w.time]),
+    [
+      ['第一', 0, 500],
+      ['行', 500, 500],
+    ]
+  )
+  assert.equal(parsed[1].time, 10000)
+  assert.equal(parsed[1].words[0].startTime, 0)
+  assert.equal(parsed[1].words[1].startTime, 400)
 })
 
 test('force-word 标记行与 offset 行不得产生逐字条目', () => {

@@ -21,11 +21,13 @@ import {
   endPlayDetailProfileSync,
 } from '@/core/playDetailProfile'
 import usePlainBlurBackground from './usePlainBlurBackground'
+import { useLyricClockTicker } from '@/core/player/lyricClock'
 import { log } from '@/utils/log'
 
 const FIRST_LAYOUT_TIMEOUT = 1800
 
 export default ({ componentId }: { componentId: string }) => {
+  useLyricClockTicker()
   const isHorizontalMode = useOrientation() === 'horizontal'
   const style = useSettingValue('playDetail.style.newUI')
   const profiles = useSettingValue('playDetail.profiles')

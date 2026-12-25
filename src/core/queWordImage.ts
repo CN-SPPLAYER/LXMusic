@@ -7,6 +7,17 @@ export interface QueWordImage {
 }
 
 const cache = new Map<string, QueWordImage | null>()
+const MAX_CACHE_ENTRIES = 480
+
+const remember = (key: string, value: QueWordImage | null) => {
+  cache.delete(key)
+  cache.set(key, value)
+  while (cache.size > MAX_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
+}
 
 const makeFont = (fontSize: number, typeface: SkTypeface | null, bold: boolean) => {
   const font = Skia.Font(typeface ?? undefined, fontSize)
@@ -39,7 +50,11 @@ export const getQueWordImage = (
   dpr: number
 ): QueWordImage | null => {
   const key = `${fontKey}|${bold ? 1 : 0}|${fontSize}|${lineHeight}|${dpr}|${text}`
-  if (cache.has(key)) return cache.get(key) ?? null
+  if (cache.has(key)) {
+    const hit = cache.get(key) ?? null
+    remember(key, hit)
+    return hit
+  }
   try {
     const font = makeFont(fontSize * dpr, typeface, bold)
     const widthDp = font.getTextWidth(text) / dpr
@@ -47,7 +62,7 @@ export const getQueWordImage = (
     const heightPx = Math.max(1, Math.ceil(lineHeight * dpr))
     const surface = Skia.Surface.Make(widthPx, heightPx)
     if (!surface) {
-      cache.set(key, null)
+      remember(key, null)
       return null
     }
     const canvas = surface.getCanvas()
@@ -63,10 +78,10 @@ export const getQueWordImage = (
       width: Number.isFinite(widthDp) && widthDp > 0 ? widthDp : 0,
       height: lineHeight,
     }
-    cache.set(key, entry)
+    remember(key, entry)
     return entry
   } catch {
-    cache.set(key, null)
+    remember(key, null)
     return null
   }
 }

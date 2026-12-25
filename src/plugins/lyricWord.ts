@@ -8,6 +8,12 @@ const lineTimeTag = /^\[(\d+):(\d+)(?:\.(\d+))?\]/
 const parseTime = (minutes: string, seconds: string, fraction = '') =>
   (Number(minutes) * 60 + Number(seconds)) * 1000 + Number(fraction || '0')
 
+const parseFractionMs = (fraction = '') =>
+  Number((fraction || '0').padEnd(3, '0').slice(0, 3))
+
+const parseTimeMs = (minutes: string, seconds: string, fraction = '') =>
+  (Number(minutes) * 60 + Number(seconds)) * 1000 + parseFractionMs(fraction)
+
 const formatTime = (time: number) => {
   const minutes = Math.floor(time / 60_000)
     .toString()
@@ -33,7 +39,7 @@ const INLINE_LINE = /^\[([\d:.]+)\](.*)$/
 const parseTimestampMs = (raw: string): number => {
   const [minutePart, secondPart = '0'] = raw.split(':')
   const [second, fraction = '0'] = secondPart.split('.')
-  return parseTime(minutePart, second, fraction)
+  return parseTimeMs(minutePart, second, fraction)
 }
 
 interface RawWordToken {
@@ -69,7 +75,15 @@ const normalizeQrcLine = (line: string): string | null => {
   const body = matched[3]
   let tokens: RawWordToken[]
 
-  if (body.startsWith('(')) {
+  if (body.startsWith('<')) {
+    tokens = []
+    const re = /<(\d+),(\d+)(?:,\d+)?>([^<]*)/g
+    let m: RegExpExecArray | null
+    while ((m = re.exec(body)) !== null) {
+      if (!m[3]) continue
+      tokens.push({ text: m[3], start: Number(m[1]), duration: Number(m[2]) })
+    }
+  } else if (body.startsWith('(')) {
     tokens = []
     const re = /\((\d+),(\d+)(?:,\d+)?\)([^()]*)/g
     let m: RegExpExecArray | null
@@ -170,7 +184,7 @@ export const parseWordLyric = (text: string): ParsedWordLine[] => {
     const lineTime = parseTime(match[1], match[2], match[3])
     const content = raw.slice(match[0].length)
     const words: ParsedWord[] = []
-    const wordTimeTag = /<(\d+),(\d+)>([^<]*)/g
+    const wordTimeTag = /<(\d+),(\d+)(?:,\d+)?>([^<]*)/g
     let wordMatch: RegExpExecArray | null
     while ((wordMatch = wordTimeTag.exec(content))) {
       if (!wordMatch[3]) continue
@@ -217,7 +231,7 @@ export const convertAbsoluteWordLyric = (rawLyric: string): ConvertedAbsoluteWor
     if (!matches.length) {
       if (lineMatch && content.trim()) {
         timedLines.push({
-          start: parseTime(lineMatch[1], lineMatch[2], lineMatch[3]),
+          start: parseTimeMs(lineMatch[1], lineMatch[2], lineMatch[3]),
           text: content.trim(),
         })
       }
@@ -228,25 +242,26 @@ export const convertAbsoluteWordLyric = (rawLyric: string): ConvertedAbsoluteWor
       const textEnd = matches[index + 1]?.index ?? content.length
       tokens.push({
         line: lineIndex,
-        start: parseTime(match[1], match[2], match[3]),
+        start: parseTimeMs(match[1], match[2], match[3]),
         text: content.slice(textStart, textEnd),
       })
     })
   })
 
-  const words = tokens
-    .map((token, index) => ({
-      ...token,
-      duration: Math.max(1, (tokens[index + 1]?.start ?? token.start + 500) - token.start),
-    }))
-    .filter((token) => token.text.length > 0)
-  if (!words.length) return null
-
-  const wordsByLine = new Map<number, AbsoluteToken[]>()
-  for (const word of words) {
-    const lineWords = wordsByLine.get(word.line)
-    if (lineWords) lineWords.push(word)
-    else wordsByLine.set(word.line, [word])
+  const wordsByLine = new Map<number, Array<AbsoluteToken & { duration: number }>>()
+  for (const token of tokens) {
+    if (!token.text.length) continue
+    const lineWords = wordsByLine.get(token.line)
+    if (lineWords) lineWords.push({ ...token, duration: 1 })
+    else wordsByLine.set(token.line, [{ ...token, duration: 1 }])
+  }
+  if (!wordsByLine.size) return null
+  for (const lineWords of wordsByLine.values()) {
+    for (let index = 0; index < lineWords.length; index++) {
+      const token = lineWords[index]
+      const next = lineWords[index + 1]
+      token.duration = Math.max(1, (next?.start ?? token.start + 500) - token.start)
+    }
   }
 
   const lyricLines: string[] = []

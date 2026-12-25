@@ -16,9 +16,9 @@ const fillZeroDurations = (words: Word[]): Word[] => {
 }
 
 const fitsText = (words: Word[], text: string) => {
-  let length = 0
-  for (const word of words) length += Array.from(word.text).length
-  return length === Array.from(text).length
+  let joined = ''
+  for (const word of words) joined += word.text
+  return joined === text
 }
 
 const refitEdges = (words: Word[], text: string): Word[] | null => {
