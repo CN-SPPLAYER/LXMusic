@@ -18,7 +18,7 @@ import Animated, {
 import Text from '@/components/common/Text'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 import { lyricAnimDriver } from './LyricAnimDriver'
-import KaraokeLine from './KaraokeLyric'
+import KaraokeLine from './KaraokeLine'
 import LyricDissolve from './LyricDissolve'
 import { type Word } from '@/plugins/lyric'
 import { useSettingValue } from '@/store/setting/hook'
