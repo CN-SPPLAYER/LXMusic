@@ -263,7 +263,7 @@ const QueLyricLine = memo(
     const wordMatchesText = useMemo(() => {
       if (!word || word.length === 0) return false
       const wordText = word.map((item) => item.text).join('')
-      return Array.from(wordText).length === Array.from(line.text).length
+      return wordText === line.text
     }, [word, line.text])
     const hasWord = shouldShowWordLyric && !!word && word.length > 0 && wordMatchesText
     const prewarmNext = hasWord && index === currentLine + 1

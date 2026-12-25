@@ -171,8 +171,9 @@ test('跨平台逐字补全必须用真实歌词接口，并按整行文本匹�
   const src = read('utils/musicSdk/wy/foreignWordLyric.js')
   assert.match(src, /findMusic/)
   assert.match(src, /getLyric\(candidate\)\.promise/)
-  assert.match(src, /pickWords\(foreignMap, line\.text\)/)
+  assert.match(src, /fitWordsToText\(chosen\.words, line\.text\)/)
   assert.match(src, /isSameLineTextKey/)
+  assert.match(src, /lineTextKey/)
   assert.doesNotMatch(src, /tokenize|synthWords|estimateLineDuration/)
   const wyLyric = read('utils/musicSdk/wy/lyric.js')
   assert.match(wyLyric, /fetchForeignWordLyric\(songInfo, info\.lyric, info\.lxlyric\)/)
@@ -195,7 +196,7 @@ test('单行逐字渲染不得被提前 return 挡掉（封面页假逐字的根
     src,
     /if \(scrollWhenOverflow \|\| numberOfLines === 1\) \{[\s\S]{0,200}setTextLines\(\[\{ text, start: 0, end: text\.length \}\]\)/
   )
-  assert.match(src, /if \(numberOfLines === 1 && !scrollWhenOverflow\) \{[\s\S]{0,120}renderScrollLine\(\)/)
+  assert.match(src, /if \(numberOfLines === 1 && !scrollWhenOverflow\) \{[\s\S]{0,900}renderScrollLine\(\)/)
 })
 
 test('逐字行时间标签必须走统一实现，禁止各平台各自补零', () => {

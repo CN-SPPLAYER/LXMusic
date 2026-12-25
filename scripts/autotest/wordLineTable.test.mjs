@@ -1,0 +1,76 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import path from 'node:path'
+
+const require = createRequire(import.meta.url)
+const babel = require('@babel/core')
+const root = path.resolve(import.meta.dirname, '..', '..')
+const source = path.join(root, 'src', 'plugins', 'wordLineTable.ts')
+
+const code = babel.transformFileSync(source, {
+  configFile: false,
+  babelrc: false,
+  plugins: [
+    require.resolve('@babel/plugin-transform-typescript'),
+    require.resolve('@babel/plugin-transform-modules-commonjs'),
+  ],
+}).code
+const mod = { exports: {} }
+new Function('module', 'exports', code)(mod, mod.exports)
+const { buildWordLineTable } = mod.exports
+
+const lines = [
+  { time: 1000, text: '第一条歌词', extendedLyrics: [] },
+  { time: 3000, text: '第二条歌词', extendedLyrics: [] },
+]
+
+test('无真实逐字时不得本地合成假逐字', () => {
+  const table = buildWordLineTable(lines, [])
+  assert.deepEqual(table, [null, null])
+})
+
+test('真实逐字与整行文本一致时原样保留时间', () => {
+  const table = buildWordLineTable(lines, [
+    {
+      time: 1000,
+      words: [
+        { text: '第一', startTime: 0, time: 400 },
+        { text: '条', startTime: 400, time: 300 },
+        { text: '歌词', startTime: 700, time: 500 },
+      ],
+    },
+  ])
+  assert.deepEqual(table[0], [
+    { text: '第一', startTime: 0, time: 400 },
+    { text: '条', startTime: 400, time: 300 },
+    { text: '歌词', startTime: 700, time: 500 },
+  ])
+  assert.equal(table[1], null)
+})
+
+test('逐字与整行文本不一致时不得按字数重采样伪造', () => {
+  const table = buildWordLineTable(lines, [
+    {
+      time: 1000,
+      words: [
+        { text: '完全无关', startTime: 0, time: 800 },
+        { text: '一二三', startTime: 800, time: 800 },
+      ],
+    },
+  ])
+  assert.equal(table[0], null)
+})
+
+test('逐字首尾空格与整行不同时修整并保留', () => {
+  const table = buildWordLineTable([{ time: 1000, text: ' hello ', extendedLyrics: [] }], [
+    {
+      time: 1000,
+      words: [
+        { text: 'hello', startTime: 0, time: 600 },
+        { text: ' ', startTime: 600, time: 200 },
+      ],
+    },
+  ])
+  assert.equal(table[0].map((word) => word.text).join(''), ' hello ')
+})

@@ -50,12 +50,11 @@ uniform float fillPx;
 uniform float softnessPx;
 uniform float unsungAlpha;
 uniform float progressOpacity;
-uniform float yOffset;
 uniform float4 unsungColor;
 uniform float4 progressColor;
 
 half4 main(float2 p) {
-  float2 local = p - float2(originX, originY + yOffset);
+  float2 local = p - float2(originX, originY);
   half4 c = word.eval(local);
   if (c.a < 1.0 / 255.0) {
     return half4(0.0);
@@ -124,10 +123,9 @@ const QueWordItem = memo(
     const wordDuration = Math.max(1, item.time / Math.max(0.1, playbackRate))
     const liftDuration = Math.max(1, 240 + item.time * 10)
 
-    const uniforms = useDerivedValue(() => {
+    const y = useDerivedValue(() => {
       const now = position.value + WORD_AHEAD_MS
       const elapsed = now - startMs
-      const fillPx = Math.min(fullWidth, Math.max(0, (elapsed / wordDuration) * wordWidth))
       let yOffset = 0
       if (isCurrent) {
         if (elapsed > 0) {
@@ -140,36 +138,39 @@ const QueWordItem = memo(
         const eased = outT < 0.5 ? 4 * outT * outT * outT : 1 - Math.pow(-2 * outT + 2, 3) / 2
         yOffset = LIFT_PX * (1 - eased)
       }
+      return item.y + yOffset
+    }, [item.y, startMs, liftDuration, isCurrent, isPrevious, nextLineTime])
+
+    const uniforms = useDerivedValue(() => {
+      const now = position.value + WORD_AHEAD_MS
+      const elapsed = now - startMs
+      const fillPx = Math.min(fullWidth, Math.max(0, (elapsed / wordDuration) * wordWidth))
       return {
         originX: item.x,
-        originY: item.y,
+        originY: y.value,
         itemWidthPx: wordWidth,
         fillPx,
         softnessPx: SOFTNESS,
         unsungAlpha: isCurrent ? 0.4 : 0.26,
         progressOpacity: opacityAnime.value,
-        yOffset,
         unsungColor: unplayedRgba,
         progressColor: playedRgba,
       }
     }, [
       item.x,
-      item.y,
       wordWidth,
       fullWidth,
       startMs,
       wordDuration,
-      liftDuration,
       isCurrent,
-      isPrevious,
-      nextLineTime,
+      y,
       opacityAnime,
       playedRgba,
       unplayedRgba,
     ])
 
     return (
-      <Rect x={item.x} y={item.y} width={wordWidth} height={lineHeight}>
+      <Rect x={item.x} y={y} width={wordWidth} height={lineHeight}>
         <Shader source={effect} uniforms={uniforms as unknown as Uniforms}>
           <ImageShader
             image={image.image}
@@ -227,9 +228,8 @@ const QueWordLine = memo(
       let row = 0
       for (const word of words) {
         let wordWidth = measureQueWordWidth(word.text, glyphSize, typeface, bold)
-        if (wordWidth <= 0 && word.text.trim() === '') {
-          wordWidth = measureQueWordWidth(' ', glyphSize, typeface, bold)
-        }
+        if (wordWidth <= 0) wordWidth = measureQueWordWidth(' ', glyphSize, typeface, bold)
+        if (wordWidth <= 0) wordWidth = glyphSize * 0.3
         if (cursorX > 0 && cursorX + wordWidth > width) {
           rows.push({ start: rowStart, end: items.length, width: cursorX })
           cursorX = 0
