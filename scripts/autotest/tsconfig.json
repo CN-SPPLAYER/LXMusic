@@ -15,6 +15,7 @@
     "../../src/core/apiSourceReconcile.ts",
     "../../src/screens/Home/Vertical/localMusicPageState.ts",
     "../../src/plugins/lyricWord.ts",
-    "../../src/utils/musicSdk/lyricTimeFormat.ts"
+    "../../src/utils/musicSdk/lyricTimeFormat.ts",
+    "../../src/utils/userApiImport.ts"
   ]
 }

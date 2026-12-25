@@ -48,9 +48,10 @@ const Title = () => {
   const handleAlbumPress = useCallback(() => {
     if (!musicInfo) return
     if (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg') return
-    const albumId = (musicInfo.meta as any)?.albumId || musicInfo.albumId
-    const albumName = musicInfo.meta?.albumName || musicInfo.albumName
-    const albumMid = (musicInfo.meta as any)?.albumMid || musicInfo.albumMid || albumId
+    const meta = musicInfo.meta
+    const albumId = meta && 'albumId' in meta && meta.albumId != null ? meta.albumId : undefined
+    const albumName = meta && 'albumName' in meta ? meta.albumName : ''
+    const albumMid = meta && 'albumMid' in meta && meta.albumMid ? meta.albumMid : albumId
     if (!albumId || !albumName) return
     if (musicInfo.source === 'tx') {
       navigations.pushAlbumDetailScreen(
@@ -64,6 +65,51 @@ const Title = () => {
       )
     }
   }, [musicInfo])
+
+  const albumMeta = musicInfo?.meta
+  const albumName =
+    albumMeta && 'albumName' in albumMeta && typeof albumMeta.albumName === 'string'
+      ? albumMeta.albumName
+      : ''
+  const albumId =
+    albumMeta && 'albumId' in albumMeta && albumMeta.albumId != null ? albumMeta.albumId : undefined
+  const canOpenAlbum = Boolean(
+    albumId &&
+      musicInfo &&
+      (musicInfo.source === 'wy' || musicInfo.source === 'tx' || musicInfo.source === 'kg')
+  )
+
+  const albumRender = useMemo(() => {
+    if (!albumName) return null
+    return (
+      <>
+        <Text size={12} color={theme['c-font-label']}>
+          {' · '}
+        </Text>
+        {canOpenAlbum ? (
+          <TouchableOpacity onPress={handleAlbumPress}>
+            <Text
+              style={[styles.singerText, { fontSize: s(12) }]}
+              size={12}
+              color={theme['c-font-label']}
+              numberOfLines={1}
+            >
+              {albumName}
+            </Text>
+          </TouchableOpacity>
+        ) : (
+          <Text
+            style={[styles.singerText, { fontSize: s(12) }]}
+            size={12}
+            color={theme['c-font-label']}
+            numberOfLines={1}
+          >
+            {albumName}
+          </Text>
+        )}
+      </>
+    )
+  }, [albumName, canOpenAlbum, handleAlbumPress, theme, s])
 
   const singerRender = useMemo(() => {
     if (!musicInfo) return null
@@ -90,6 +136,7 @@ const Title = () => {
               {musicInfo.singer}
             </Text>
           </TouchableOpacity>
+          {albumRender}
         </View>
       )
     }
@@ -105,9 +152,10 @@ const Title = () => {
             {musicInfo.artists.map((artist) => artist.name).join(' / ')}
           </Text>
         </TouchableOpacity>
+        {albumRender}
       </View>
     )
-  }, [musicInfo, theme, handleArtistPress])
+  }, [musicInfo, theme, handleArtistPress, albumRender, s])
 
   return (
     <View style={styles.titleContent}>

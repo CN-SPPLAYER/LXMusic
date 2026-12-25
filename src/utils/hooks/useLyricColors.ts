@@ -31,10 +31,10 @@ export default function useLyricColors(): LyricColors | null {
     const rgba = (alpha: number) => toCssRgba(rgb, alpha)
     return {
       active: customPlayed || ink,
-      inactive: rgba(isLightText ? 0.8 : 0.74),
-      activeTranslation: customPlayed || ink,
-      inactiveTranslation: rgba(isLightText ? 0.62 : 0.56),
-      wordUnplayed: customUnplay || rgba(isLightText ? 0.44 : 0.38),
+      inactive: rgba(isLightText ? 0.46 : 0.44),
+      activeTranslation: customPlayed || rgba(isLightText ? 0.78 : 0.72),
+      inactiveTranslation: rgba(isLightText ? 0.42 : 0.36),
+      wordUnplayed: customUnplay || rgba(isLightText ? 0.34 : 0.3),
     }
   }, [ink, customPlayed, customUnplay])
 }

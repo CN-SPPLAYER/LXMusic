@@ -7,7 +7,7 @@ export interface QueWordImage {
 }
 
 const cache = new Map<string, QueWordImage | null>()
-const MAX_CACHE_ENTRIES = 480
+const MAX_CACHE_ENTRIES = 1600
 
 const remember = (key: string, value: QueWordImage | null) => {
   cache.delete(key)

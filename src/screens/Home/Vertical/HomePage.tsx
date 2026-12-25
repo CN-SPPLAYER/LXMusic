@@ -148,6 +148,41 @@ const S = StyleSheet.create({
     textShadowRadius: 3,
   },
   featureCard: { overflow: 'hidden', justifyContent: 'space-between' },
+  featureSplit: { justifyContent: 'flex-start' },
+  splitCover: {
+    width: '100%',
+    height: '58%',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  splitBody: {
+    flex: 1,
+    paddingLeft: scaleSizeW(10),
+    paddingRight: scaleSizeW(46),
+    paddingVertical: scaleSizeH(8),
+    justifyContent: 'center',
+  },
+  featureBanner: { justifyContent: 'flex-start' },
+  bannerBody: {
+    flex: 1,
+    paddingLeft: scaleSizeW(12),
+    paddingRight: scaleSizeW(48),
+    paddingVertical: scaleSizeH(12),
+    justifyContent: 'space-between',
+  },
+  bannerTitle: { fontWeight: '700' },
+  bannerSub: { marginTop: scaleSizeH(6) },
+  cardPlayBtnAbs: {
+    position: 'absolute',
+    right: scaleSizeW(10),
+    bottom: scaleSizeH(10),
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   featureCover: { ...StyleSheet.absoluteFillObject },
   actionHeart: {
     ...StyleSheet.absoluteFillObject,
@@ -926,10 +961,24 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   )
 
   const renderFeatureCard = useCallback(
-    ({ item: card }: { item: FeatureCard }) => {
+    ({ item: card, index }: { item: FeatureCard; index: number }) => {
       const wide = feed.source === 'tx'
       const first = card.songs[0]
       const isDaily = card.label === DAILY_CARD_LABEL
+      const variant =
+        card.action === 'heartbeat'
+          ? 'banner'
+          : card.id === DAILY_CARD_ID
+            ? 'poster'
+            : card.label.includes('猜你喜欢') || card.label.includes('推荐新歌')
+              ? 'split'
+              : card.label.includes('雷达')
+                ? 'banner'
+                : index % 3 === 0
+                  ? 'poster'
+                  : index % 3 === 1
+                    ? 'split'
+                    : 'banner'
       const openCard = () => {
         if (card.playlist) {
           openPlaylistTarget(card.playlist)
@@ -1023,6 +1072,132 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
           </TouchableOpacity>
         )
       }
+      const playBtnStyle = variant === 'poster' ? S.featurePlayBtn : S.cardPlayBtnAbs
+      const playBtn =
+        isDaily || card.playlist ? (
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={isDaily ? onPlayPress : onCardPress}
+            style={[playBtnStyle, { backgroundColor: '#fff' }]}
+          >
+            <Icon name={iconName} size={18} color={card.background} />
+          </TouchableOpacity>
+        ) : (
+          <View style={[playBtnStyle, { backgroundColor: '#fff' }]}>
+            <Icon name={iconName} size={18} color={card.background} />
+          </View>
+        )
+      const pillRender =
+        card.stream === 'wyRoam' ? (
+          <TouchableOpacity
+            activeOpacity={0.7}
+            disabled={roamBusy}
+            onPress={handleOpenRoam}
+            style={S.cardPill}
+          >
+            <Text size={10} color="#fff" numberOfLines={1}>
+              {roamBusy ? '···' : `${roamLabel} ▾`}
+            </Text>
+          </TouchableOpacity>
+        ) : card.id === DAILY_CARD_ID ? (
+          <TouchableOpacity
+            activeOpacity={0.7}
+            disabled={recBusy}
+            onPress={handleOpenStylized}
+            style={S.cardPill}
+          >
+            <Text size={10} color="#fff" numberOfLines={1}>
+              {recBusy ? '···' : dailyPillLabel}
+            </Text>
+          </TouchableOpacity>
+        ) : null
+      if (variant === 'split') {
+        return (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={onCardPress}
+            style={[
+              S.featureCard,
+              S.featureSplit,
+              {
+                width: PX.rowTallW,
+                height: PX.rowTallH,
+                borderRadius: RADIUS.playlistCard,
+                backgroundColor: card.background,
+              },
+            ]}
+          >
+            <View style={S.splitCover}>
+              {card.action === 'heartbeat' ? (
+                <View style={S.actionHeart}>
+                  <Icon name="love-filled" size={46} color="rgba(255,255,255,0.92)" />
+                </View>
+              ) : (
+                <Cover
+                  url={card.cover}
+                  w={PX.rowTallW}
+                  h={PX.rowTallH * 0.58}
+                  radius={0}
+                />
+              )}
+            </View>
+            <View style={S.splitBody}>
+              <Text size={13} color="#fff" numberOfLines={1}>
+                {card.label}
+              </Text>
+              <Text size={11} color="rgba(255,255,255,0.8)" numberOfLines={1}>
+                {card.action === 'heartbeat' ? t('home_heartbeat_sub') : (first?.name ?? '')}
+              </Text>
+              <Text size={11} color="rgba(255,255,255,0.65)" numberOfLines={1}>
+                {card.action === 'heartbeat' ? '' : (first?.singer ?? '')}
+              </Text>
+              {playBtn}
+            </View>
+            {pillRender}
+          </TouchableOpacity>
+        )
+      }
+      if (variant === 'banner') {
+        return (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={onCardPress}
+            style={[
+              S.featureCard,
+              S.featureBanner,
+              {
+                width: PX.rowTallW,
+                height: PX.rowTallH,
+                borderRadius: RADIUS.playlistCard,
+                backgroundColor: card.background,
+              },
+            ]}
+          >
+            <View style={S.bannerBody}>
+              <View>
+                <Text size={18} color="#fff" numberOfLines={2} style={S.bannerTitle}>
+                  {card.label}
+                </Text>
+                <Text
+                  size={12}
+                  color="rgba(255,255,255,0.85)"
+                  numberOfLines={1}
+                  style={S.bannerSub}
+                >
+                  {card.action === 'heartbeat' ? t('home_heartbeat_sub') : (first?.name ?? '')}
+                </Text>
+                {card.action === 'heartbeat' ? null : (
+                  <Text size={11} color="rgba(255,255,255,0.68)" numberOfLines={1}>
+                    {first?.singer ?? ''}
+                  </Text>
+                )}
+              </View>
+              {playBtn}
+            </View>
+            {pillRender}
+          </TouchableOpacity>
+        )
+      }
       return (
         <TouchableOpacity
           activeOpacity={0.8}
@@ -1052,29 +1227,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
               {card.label}
             </Text>
           </View>
-          {card.stream === 'wyRoam' ? (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              disabled={roamBusy}
-              onPress={handleOpenRoam}
-              style={S.cardPill}
-            >
-              <Text size={10} color="#fff" numberOfLines={1}>
-                {roamBusy ? '···' : `${roamLabel} ▾`}
-              </Text>
-            </TouchableOpacity>
-          ) : card.id === DAILY_CARD_ID ? (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              disabled={recBusy}
-              onPress={handleOpenStylized}
-              style={S.cardPill}
-            >
-              <Text size={10} color="#fff" numberOfLines={1}>
-                {recBusy ? '···' : dailyPillLabel}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
+          {pillRender}
           <View style={S.featureBottom}>
             <View style={S.featureBottomText}>
               <Text size={13} color="#fff" numberOfLines={1}>
@@ -1084,19 +1237,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
                 {card.action === 'heartbeat' ? '' : (first?.singer ?? '')}
               </Text>
             </View>
-            {isDaily ? (
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={onPlayPress}
-                style={[S.featurePlayBtn, { backgroundColor: '#fff' }]}
-              >
-                <Icon name={iconName} size={18} color={card.background} />
-              </TouchableOpacity>
-            ) : (
-              <View style={[S.featurePlayBtn, { backgroundColor: '#fff' }]}>
-                <Icon name={iconName} size={18} color={card.background} />
-              </View>
-            )}
+            {playBtn}
           </View>
         </TouchableOpacity>
       )

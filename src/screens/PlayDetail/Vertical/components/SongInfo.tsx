@@ -48,9 +48,10 @@ export default memo(() => {
   const handleAlbumPress = () => {
     if (!musicInfo) return
     if (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg') return
-    const albumId = (musicInfo.meta as any)?.albumId || musicInfo.albumId
-    const albumName = musicInfo.meta?.albumName || musicInfo.albumName
-    const albumMid = (musicInfo.meta as any)?.albumMid || musicInfo.albumMid || albumId
+    const meta = musicInfo.meta
+    const albumId = meta && 'albumId' in meta && meta.albumId != null ? meta.albumId : undefined
+    const albumName = meta && 'albumName' in meta ? meta.albumName : ''
+    const albumMid = meta && 'albumMid' in meta && meta.albumMid ? meta.albumMid : albumId
     if (!albumId || !albumName) return
     if (musicInfo.source === 'tx') {
       navigations.pushAlbumDetailScreen(
@@ -114,7 +115,18 @@ export default memo(() => {
     else if ('flac' in typesMap) tags.push('SQ')
     else if ('320k' in typesMap) tags.push('HQ')
   }
-  const albumName = musicInfo?.meta?.albumName || musicInfo?.albumName || ''
+  const albumMeta = musicInfo?.meta
+  const albumName =
+    albumMeta && 'albumName' in albumMeta && typeof albumMeta.albumName === 'string'
+      ? albumMeta.albumName
+      : ''
+  const albumId =
+    albumMeta && 'albumId' in albumMeta && albumMeta.albumId != null ? albumMeta.albumId : undefined
+  const canOpenAlbum = Boolean(
+    albumId &&
+      musicInfo &&
+      (musicInfo.source === 'wy' || musicInfo.source === 'tx' || musicInfo.source === 'kg')
+  )
   const artists = musicInfo?.artists || []
 
   const wySongId = (musicInfo?.source === 'wy' && musicInfo.meta?.songId) || ''
@@ -211,6 +223,24 @@ export default memo(() => {
             </Text>
           </TouchableOpacity>
         )}
+        {albumName ? (
+          <>
+            <Text style={styles.separator} size={16} color={secondaryColor}>
+              {' · '}
+            </Text>
+            {canOpenAlbum ? (
+              <TouchableOpacity style={styles.albumButton} onPress={handleAlbumPress}>
+                <Text style={styles.albumText} size={16} color={secondaryColor} numberOfLines={1}>
+                  {albumName}
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <Text style={styles.albumText} size={16} color={secondaryColor} numberOfLines={1}>
+                {albumName}
+              </Text>
+            )}
+          </>
+        ) : null}
         {tags.map((tag) => (
           <View
             key={tag}

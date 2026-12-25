@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import { PixelRatio, Text as RNText, View } from 'react-native'
 import { Canvas, ImageShader, Rect, Shader, Skia, type Uniforms } from '@shopify/react-native-skia'
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated'
@@ -23,8 +23,6 @@ interface QueWordLineProps {
   fontWeight: '700' | '400'
   isCurrent: boolean
   flowActive: boolean
-  prewarm?: boolean
-  waiting?: boolean
   opacityAnime: SharedValue<number>
   playedColor: string
   unplayedColor: string
@@ -38,15 +36,16 @@ interface LaidWord extends Word {
   w: number
 }
 
+const WORD_AHEAD_MS = 150
 const SOFTNESS = 16
 const LIFT_PX = -3
-const LIFT_PAD = -LIFT_PX
 const OUT_DURATION_MS = 640
 
 const FILL_SKSL = `
 uniform shader word;
 uniform float originX;
 uniform float originY;
+uniform float itemWidthPx;
 uniform float fillPx;
 uniform float softnessPx;
 uniform float unsungAlpha;
@@ -62,10 +61,9 @@ half4 main(float2 p) {
   }
   float soft = max(softnessPx, 1.0);
   float m = smoothstep(fillPx - soft, fillPx, p.x - originX);
-  float da = c.a * unsungAlpha * unsungColor.a;
+  float da = c.a * unsungAlpha;
   half4 dimmed = half4(unsungColor.rgb * da, da);
-  float pa = progressColor.a * c.a;
-  half4 progress = half4(progressColor.rgb * pa, pa);
+  half4 progress = half4(progressColor.rgb * c.a, c.a);
   return mix(dimmed, progress, progressOpacity * (1.0 - m));
 }
 `
@@ -82,55 +80,11 @@ const getFillEffect = () => {
   return fillEffect
 }
 
-const parseColorAlpha = (color: string): number => {
-  const trimmed = color.trim()
-  if (trimmed.startsWith('#')) {
-    const hex = trimmed.slice(1)
-    if (hex.length === 8) {
-      const alpha = parseInt(hex.slice(6, 8), 16)
-      return Number.isNaN(alpha) ? 1 : alpha / 255
-    }
-    if (hex.length === 4) {
-      const alpha = parseInt(hex[3] + hex[3], 16)
-      return Number.isNaN(alpha) ? 1 : alpha / 255
-    }
-    return 1
-  }
-  const matched = trimmed.match(/rgba?\(([^)]+)\)/)
-  if (!matched) return 1
-  const parts = matched[1].split(',').map((part) => parseFloat(part))
-  if (parts.length < 4 || Number.isNaN(parts[3])) return 1
-  return Math.min(1, Math.max(0, parts[3]))
-}
-
 const toRgba = (color: string): number[] => {
   const rgb = parseColor(color)
-  return [rgb.r / 255, rgb.g / 255, rgb.b / 255, parseColorAlpha(color)]
+  return [rgb.r / 255, rgb.g / 255, rgb.b / 255, 1]
 }
 
-const computeLiftOffset = (
-  now: number,
-  startMs: number,
-  liftDuration: number,
-  isCurrent: boolean,
-  isPrevious: boolean,
-  nextLineTime: number
-) => {
-  'worklet'
-  if (isCurrent) {
-    const elapsed = now - startMs
-    if (elapsed <= 0) return 0
-    const liftT = Math.min(1, elapsed / liftDuration)
-    return LIFT_PX * (liftT >= 1 ? 1 : 1 - Math.pow(2, -10 * liftT))
-  }
-  if (isPrevious && nextLineTime > 0) {
-    const outElapsed = Math.max(0, now - nextLineTime)
-    const outT = Math.min(1, outElapsed / OUT_DURATION_MS)
-    const eased = outT < 0.5 ? 4 * outT * outT * outT : 1 - Math.pow(-2 * outT + 2, 3) / 2
-    return LIFT_PX * (1 - eased)
-  }
-  return 0
-}
 
 interface QueWordItemProps {
   item: LaidWord
@@ -170,22 +124,31 @@ const QueWordItem = memo(
     const liftDuration = Math.max(1, 240 + item.time * 10)
 
     const y = useDerivedValue(() => {
-      return (
-        item.y +
-        computeLiftOffset(position.value, startMs, liftDuration, isCurrent, isPrevious, nextLineTime)
-      )
+      const now = position.value + WORD_AHEAD_MS
+      const elapsed = now - startMs
+      let yOffset = 0
+      if (isCurrent) {
+        if (elapsed > 0) {
+          const liftT = Math.min(1, elapsed / liftDuration)
+          yOffset = LIFT_PX * (liftT >= 1 ? 1 : 1 - Math.pow(2, -10 * liftT))
+        }
+      } else if (isPrevious && nextLineTime > 0) {
+        const outElapsed = Math.max(0, now - nextLineTime)
+        const outT = Math.min(1, outElapsed / OUT_DURATION_MS)
+        const eased = outT < 0.5 ? 4 * outT * outT * outT : 1 - Math.pow(-2 * outT + 2, 3) / 2
+        yOffset = LIFT_PX * (1 - eased)
+      }
+      return item.y + yOffset
     }, [item.y, startMs, liftDuration, isCurrent, isPrevious, nextLineTime])
 
     const uniforms = useDerivedValue(() => {
-      const now = position.value
+      const now = position.value + WORD_AHEAD_MS
       const elapsed = now - startMs
       const fillPx = Math.min(fullWidth, Math.max(0, (elapsed / wordDuration) * wordWidth))
-      const originY =
-        item.y +
-        computeLiftOffset(now, startMs, liftDuration, isCurrent, isPrevious, nextLineTime)
       return {
         originX: item.x,
-        originY,
+        originY: y.value,
+        itemWidthPx: wordWidth,
         fillPx,
         softnessPx: SOFTNESS,
         unsungAlpha: isCurrent ? 0.4 : 0.26,
@@ -195,15 +158,12 @@ const QueWordItem = memo(
       }
     }, [
       item.x,
-      item.y,
       wordWidth,
       fullWidth,
       startMs,
       wordDuration,
-      liftDuration,
       isCurrent,
-      isPrevious,
-      nextLineTime,
+      y,
       opacityAnime,
       playedRgba,
       unplayedRgba,
@@ -239,8 +199,6 @@ const QueWordLine = memo(
     fontWeight,
     isCurrent,
     flowActive,
-    prewarm = false,
-    waiting = false,
     opacityAnime,
     playedColor,
     unplayedColor,
@@ -254,11 +212,6 @@ const QueWordLine = memo(
     const glyphSize = fontSize * fontScale
     const glyphHeight = lineHeight * fontScale
     const dpr = PixelRatio.get()
-    const [prepared, setPrepared] = useState(false)
-
-    useEffect(() => {
-      setPrepared(false)
-    }, [words, typeface, glyphSize, glyphHeight, bold])
 
     const layout = useMemo(() => {
       if (!typeface || width <= 0 || !words.length) return null
@@ -277,7 +230,7 @@ const QueWordLine = memo(
           row++
           rowStart = items.length
         }
-        items.push({ ...word, x: cursorX, y: row * glyphHeight + LIFT_PAD, w: wordWidth })
+        items.push({ ...word, x: cursorX, y: row * glyphHeight, w: wordWidth })
         cursorX += wordWidth
       }
       rows.push({ start: rowStart, end: items.length, width: cursorX })
@@ -288,30 +241,15 @@ const QueWordLine = memo(
             : textAlign === 'right'
               ? width - rowInfo.width
               : 0
+        const safeOffset = Math.max(0, offset)
         for (let i = rowInfo.start; i < rowInfo.end; i++) {
-          items[i].x += offset
+          items[i].x += safeOffset
         }
       }
       return { items, height: (row + 1) * glyphHeight }
     }, [words, width, glyphSize, glyphHeight, textAlign, typeface, bold])
 
     const effect = getFillEffect()
-    const warmOnly = prewarm && !isCurrent && !flowActive
-    const warm = warmOnly && !prepared
-    useEffect(() => {
-      if (!warm || !typeface || !layout) return
-      let cancelled = false
-      const timer = setTimeout(() => {
-        for (const item of layout.items) {
-          getQueWordImage(item.text, glyphSize, glyphHeight, typeface, fontKey, bold, dpr)
-        }
-        if (!cancelled) setPrepared(true)
-      }, 80)
-      return () => {
-        cancelled = true
-        clearTimeout(timer)
-      }
-    }, [warm, typeface, layout, glyphSize, glyphHeight, fontKey, bold, dpr])
 
     useEffect(() => {
       if (!isCurrent || !typeface || !nextWords?.length) return
@@ -325,12 +263,12 @@ const QueWordLine = memo(
     }, [isCurrent, typeface, fontKey, nextWords, glyphSize, glyphHeight, bold, dpr])
 
     const wordImages = useMemo(() => {
-      if (!typeface || !layout || warmOnly) return null
+      if (!typeface || !layout) return null
       const list = layout.items.map((item) =>
         getQueWordImage(item.text, glyphSize, glyphHeight, typeface, fontKey, bold, dpr)
       )
       return list.every(Boolean) ? (list as NonNullable<ReturnType<typeof getQueWordImage>>[]) : null
-    }, [typeface, layout, glyphSize, glyphHeight, fontKey, bold, dpr, warmOnly])
+    }, [typeface, layout, glyphSize, glyphHeight, fontKey, bold, dpr])
     const playedRgba = useMemo(() => toRgba(playedColor), [playedColor])
     const unplayedRgba = useMemo(() => toRgba(unplayedColor), [unplayedColor])
 
@@ -344,7 +282,7 @@ const QueWordLine = memo(
               fontWeight,
               fontFamily: rnFontFamily,
               color: textColor,
-              opacity: isCurrent ? (waiting ? 0.4 : 1) : 0.26,
+              opacity: isCurrent ? 1 : 0.26,
               includeFontPadding: false,
               textAlign,
             }}
@@ -357,7 +295,7 @@ const QueWordLine = memo(
     }
 
     return (
-      <Canvas style={{ width, height: layout.height + LIFT_PAD, marginTop: -LIFT_PAD }}>
+      <Canvas style={{ width, height: layout.height }}>
         {layout.items.map((item, index) => (
           <QueWordItem
             key={`${index}-${item.text}-${item.startTime}`}
