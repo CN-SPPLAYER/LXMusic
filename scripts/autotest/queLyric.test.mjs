@@ -67,11 +67,40 @@ test('逐字行由官方 SkiaWordLine 的测量字形与裁切宽度驱动', () 
   assert.match(list, /wordMatchesText/)
   assert.match(list, /<QueWordLine/)
   assert.match(list, /textColor=\{textColor\}/)
-  assert.match(list, /position\.value \+ 150/)
+  assert.match(list, /const currentLine =\s*activeLine >= 0 && activeLine < lyricLines\.length \? activeLine : 0/)
+  assert.doesNotMatch(list, /setLiveLine/)
   assert.doesNotMatch(list, /BlurBackdropView/)
   assert.doesNotMatch(list, /ImageShader/)
   const page = read('src/screens/PlayDetail/index.tsx')
   assert.match(page, /useLyricClockTicker\(\)/)
+})
+
+test('全页歌词与迷你歌词共用连续时钟计算行索引', () => {
+  const hook = read('src/screens/PlayDetail/components/useActiveLyricLine.ts')
+  assert.match(hook, /getCurrentPositionMsShared\(\)/)
+  assert.match(hook, /findLyricLineIndex\(lineTimes, position\.value, aheadMs\)/)
+  assert.match(hook, /runOnJS\(applyLine\)\(line, epoch\)/)
+  for (const file of [
+    'src/screens/PlayDetail/Vertical/Lyric.tsx',
+    'src/screens/PlayDetail/Horizontal/Lyric.tsx',
+    'src/screens/PlayDetail/components/MiniLyric.tsx',
+  ]) {
+    const src = read(file)
+    assert.match(src, /useActiveLyricLine\(lyricLines/)
+    assert.doesNotMatch(src, /useLrcPlay/)
+  }
+  const timeline = read('src/core/player/lyricTimeline.ts')
+  assert.match(timeline, /LYRIC_LINE_AHEAD_MS = 150/)
+  assert.match(timeline, /return index < 0 \? 0 : index/)
+  const clock = read('src/core/player/lyricClock.ts')
+  assert.match(clock, /runOnUI\(applyPlaybackSync\)/)
+  assert.match(clock, /const projectedTarget = targetMs \+ elapsed \* rate/)
+  assert.match(clock, /runOnUI\(freezeLyricClock\)/)
+  const progress = read('src/core/init/player/playProgress.ts')
+  assert.match(progress, /if \(seekPending\) return/)
+  assert.match(progress, /resetLyricClock\(time \* 1000, playerState\.isPlay, rate\)/)
+  assert.match(progress, /if \(version !== seekVersion \|\| !seekPending\) return/)
+  assert.match(progress, /pauseLyricClock\(\)/)
 })
 
 test('封面页与歌词页共用同一逐字裁切实现，不再异步测字导致跳变', () => {

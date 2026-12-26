@@ -10,7 +10,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated'
-import { isCurrentWordLyricForced, useLrcPlay, useLrcSet, useLrcWordSet } from '@/plugins/lyric'
+import { isCurrentWordLyricForced, useLrcSet, useLrcWordSet } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 import { scaleSizeW, setSpText } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
@@ -21,6 +21,7 @@ import LyricWord from './LyricWord'
 import { buildSyncedWords } from './syncedWordLyric'
 import useLyricColors from '@/utils/hooks/useLyricColors'
 import { useLyricFontFamily } from '@/core/lyricFont'
+import { useActiveLyricLine } from './useActiveLyricLine'
 
 const CONTAINER_PADDING_VERTICAL = 10
 const MAX_PREVIEW_LINES = 2
@@ -55,9 +56,9 @@ const MiniLyric = ({
   availableHeight?: number
 }) => {
   const theme = useTheme()
-  const { line: activeLine } = useLrcPlay()
   const lyricLines = useLrcSet()
   const wordLines = useLrcWordSet()
+  const activeLine = useActiveLyricLine(lyricLines, 10)
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
   const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
   const dissolveEffect = !!useSettingValue('player.lyricDissolveEffect')
@@ -79,6 +80,7 @@ const MiniLyric = ({
   const displayIndexRef = useRef(activeLine)
   const transitionIdRef = useRef(0)
   const transitionRunningRef = useRef(false)
+  const prevLyricLinesRef = useRef(lyricLines)
   const handoff = useSharedValue(1)
   const direction = useSharedValue(1)
   const slideMotion = useSharedValue(1)
@@ -94,14 +96,17 @@ const MiniLyric = ({
   }, [finishHandoff])
 
   useEffect(() => {
+    const linesChanged = prevLyricLinesRef.current !== lyricLines
+    prevLyricLinesRef.current = lyricLines
     const prev = displayIndexRef.current
-    if (prev === activeLine) return
+    if (!linesChanged && prev === activeLine) return
 
     transitionIdRef.current += 1
     const transitionId = transitionIdRef.current
     cancelAnimation(handoff)
 
     if (
+      linesChanged ||
       activeLine < 0 ||
       prev < 0 ||
       !lyricLines[prev] ||

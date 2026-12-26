@@ -14,6 +14,8 @@ import { LIST_IDS } from '@/config/constant.ts'
 import listState from '@/store/list/state'
 import {
   forceResyncLyricClock,
+  pauseLyricClock,
+  resetLyricClock,
   syncLyricClock,
   stopLyricClock,
 } from '@/core/player/lyricClock'
@@ -83,8 +85,11 @@ const delaySavePlayInfo = throttleBackgroundTimer(() => {
 export default () => {
   let updateTimeout: number | null = null
   let isScreenOn = true
+  let seekVersion = 0
+  let seekPending = false
 
   const getCurrentTime = (forceResync = false) => {
+    if (seekPending) return
     const id = playerState.musicInfo.id
     const startedAt = Date.now()
     void getPosition().then((rawPosition) => {
@@ -157,18 +162,29 @@ export default () => {
 
   const setProgress = (time: number, maxTime?: number) => {
     if (!playerState.musicInfo.id) return
+    const rate = settingState.setting['player.playbackRate'] || 1
+    seekVersion += 1
+    const version = seekVersion
+    seekPending = true
     setNowPlayTime(time)
     updateScrobblePlayTime(time)
-    syncLyricClock(
-      time * 1000,
-      playerState.isPlay,
-      settingState.setting['player.playbackRate'] || 1
-    )
-    void setCurrentTime(time)
+    resetLyricClock(time * 1000, playerState.isPlay, rate)
     if (maxTime != null) {
       setMaxplayTime(maxTime)
       updateScrobbleTotalTime(maxTime)
     }
+    const finishSeek = () => {
+      if (version !== seekVersion || !seekPending) return
+      seekPending = false
+      getCurrentTime(true)
+    }
+    const seekTimer = BackgroundTimer.setTimeout(finishSeek, 800)
+    void setCurrentTime(time)
+      .catch(() => {})
+      .finally(() => {
+        BackgroundTimer.clearTimeout(seekTimer)
+        finishSeek()
+      })
   }
 
   const handlePlay = () => {
@@ -179,10 +195,12 @@ export default () => {
   const handlePause = () => {
     clearUpdateTimeout()
     flushPlayHistory()
-    stopLyricClock(playerState.progress.nowPlayTime * 1000)
+    pauseLyricClock()
   }
 
   const handleStop = () => {
+    seekVersion += 1
+    seekPending = false
     clearUpdateTimeout()
     flushPlayHistory()
     setNowPlayTime(0)
@@ -191,10 +209,14 @@ export default () => {
   }
 
   const handleError = () => {
+    seekVersion += 1
+    seekPending = false
     clearUpdateTimeout()
   }
 
   const handleSetPlayInfo = () => {
+    seekVersion += 1
+    seekPending = false
     handlePause()
     if (!playerState.playMusicInfo.isTempPlay) {
       const playMusicInfo = playerState.playMusicInfo

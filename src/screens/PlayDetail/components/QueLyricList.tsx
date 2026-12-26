@@ -520,54 +520,23 @@ export default function QueLyricList({
   const [linesVersion, setLinesVersion] = useState(0)
   const [waitingLine, setWaitingLine] = useState(-1)
   const [dragging, setDragging] = useState(false)
-  const [liveLine, setLiveLine] = useState(() => (activeLine >= 0 ? activeLine : 0))
 
   const heightsRef = useRef<number[]>([])
   const scroll = useSharedValue(0)
   const rafRef = useRef<number | null>(null)
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const lineTimes = useMemo(() => lyricLines.map((line) => line.time), [lyricLines])
   useEffect(() => {
     heightsRef.current = []
     scroll.value = 0
     setDragging(false)
     setWaitingLine(-1)
-    setLiveLine(activeLine >= 0 ? activeLine : 0)
     setLayoutVersion((v) => v + 1)
     setLinesVersion((v) => v + 1)
   }, [lyricLines, scroll])
 
-  useAnimatedReaction(
-    () => {
-      const t = position.value + 150
-      const arr = lineTimes
-      let low = 0
-      let high = arr.length - 1
-      let idx = -1
-      while (low <= high) {
-        const mid = (low + high) >> 1
-        if (arr[mid] <= t) {
-          idx = mid
-          low = mid + 1
-        } else {
-          high = mid - 1
-        }
-      }
-      return idx
-    },
-    (idx, prev) => {
-      if (idx >= 0 && idx !== prev) runOnJS(setLiveLine)(idx)
-    },
-    [lineTimes]
-  )
-
   const currentLine =
-    liveLine >= 0 && liveLine < lyricLines.length
-      ? liveLine
-      : activeLine >= 0 && activeLine < lyricLines.length
-        ? activeLine
-        : 0
+    activeLine >= 0 && activeLine < lyricLines.length ? activeLine : 0
   const waiting = waitingLine === currentLine
 
   const lineSpacing = fontSize * 1.25

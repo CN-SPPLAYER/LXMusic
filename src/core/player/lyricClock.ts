@@ -1,69 +1,105 @@
-import { makeMutable, useFrameCallback, type SharedValue } from 'react-native-reanimated'
+import { makeMutable, runOnUI, useFrameCallback, type SharedValue } from 'react-native-reanimated'
+import {
+  IDLE_LYRIC_CLOCK,
+  lyricClockPositionAt,
+  normalizeLyricPlaybackRate,
+  resetLyricClockSnapshot,
+  syncLyricClockSnapshot,
+  type LyricClockSnapshot,
+} from './lyricClockCore'
 
 const positionShared = makeMutable(0)
-const basePosition = makeMutable(0)
-const baseTime = makeMutable(0)
-const rateShared = makeMutable(1)
-const playingShared = makeMutable(false)
+const clockState = makeMutable<LyricClockSnapshot>(IDLE_LYRIC_CLOCK)
+let shadowPlaying = false
+let shadowRate = 1
+
+const commitSnapshot = (next: LyricClockSnapshot) => {
+  shadowPlaying = next.playing
+  shadowRate = next.rate
+  clockState.value = next
+}
+
+const applyPlaybackSync = (
+  targetMs: number,
+  rate: number,
+  sampledAt: number
+) => {
+  'worklet'
+  const current = clockState.value
+  if (!current.playing) return
+  const now = Date.now()
+  const elapsed = Math.max(0, now - sampledAt)
+  const projectedTarget = targetMs + elapsed * rate
+  const next = syncLyricClockSnapshot(current, projectedTarget, true, rate, now)
+  if (next === current) return
+  clockState.value = next
+}
+
+const freezeLyricClock = () => {
+  'worklet'
+  const current = clockState.value
+  if (!current.playing) return
+  const now = Date.now()
+  const positionMs = lyricClockPositionAt(current, now)
+  clockState.value = {
+    positionMs,
+    anchorMs: now,
+    rate: current.rate,
+    speedScale: 1,
+    playing: false,
+  }
+  positionShared.value = positionMs
+}
 
 export function getCurrentPositionMsShared(): SharedValue<number> {
   return positionShared
 }
 
-const SYNC_DRIFT_TOLERANCE_MS = 150
-
-const startClock = (positionMs: number, rate: number) => {
-  const now = Date.now()
-  basePosition.value = positionMs
-  baseTime.value = now
-  rateShared.value = rate
-  playingShared.value = true
-  positionShared.value = positionMs
+export function resetLyricClock(positionMs: number, isPlay: boolean, rate: number) {
+  const next = resetLyricClockSnapshot(positionMs, isPlay, rate, Date.now())
+  commitSnapshot(next)
+  positionShared.value = next.positionMs
 }
 
 export function stopLyricClock(positionMs: number) {
-  const now = Date.now()
-  basePosition.value = positionMs
-  baseTime.value = now
-  playingShared.value = false
-  positionShared.value = positionMs
+  resetLyricClock(positionMs, false, shadowRate)
+}
+
+export function pauseLyricClock() {
+  if (!shadowPlaying) return
+  shadowPlaying = false
+  runOnUI(freezeLyricClock)()
 }
 
 export function forceResyncLyricClock(positionMs: number, isPlay: boolean, rate: number) {
-  if (!isPlay) {
-    stopLyricClock(positionMs)
-    return
-  }
-  startClock(positionMs, rate)
+  resetLyricClock(positionMs, isPlay, rate)
 }
 
 export function syncLyricClock(positionMs: number, isPlay: boolean, rate: number) {
   if (!isPlay) {
-    stopLyricClock(positionMs)
+    if (shadowPlaying) pauseLyricClock()
     return
   }
-  if (!playingShared.value) {
-    startClock(positionMs, rate)
+  if (!Number.isFinite(positionMs)) return
+  if (!shadowPlaying) {
+    resetLyricClock(positionMs, true, rate)
     return
   }
-  const now = Date.now()
-  const current = basePosition.value + (now - baseTime.value) * rateShared.value
-  const drift = positionMs - current
-  if (Math.abs(drift) > SYNC_DRIFT_TOLERANCE_MS) {
-    startClock(positionMs, rate)
-    return
-  }
-  if (drift === 0 && Math.abs(rate - rateShared.value) < 0.001) return
-  basePosition.value += drift / 4
-  baseTime.value = now
-  rateShared.value = rate
+  const sampledAt = Date.now()
+  shadowRate = normalizeLyricPlaybackRate(rate)
+  runOnUI(applyPlaybackSync)(positionMs, shadowRate, sampledAt)
 }
 
 export function tickLyricClock() {
   'worklet'
-  if (!playingShared.value) return
+  const snapshot = clockState.value
+  if (!snapshot.playing) {
+    if (positionShared.value !== snapshot.positionMs) positionShared.value = snapshot.positionMs
+    return
+  }
   const now = Date.now()
-  positionShared.value = basePosition.value + (now - baseTime.value) * rateShared.value
+  if (now < snapshot.anchorMs) return
+  positionShared.value = lyricClockPositionAt(snapshot, now)
 }
 
 export function useLyricClockTicker() {
