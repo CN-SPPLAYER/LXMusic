@@ -10,7 +10,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated'
-import { isCurrentWordLyricForced, useLrcPlay, useLrcSet, useLrcWordSet } from '@/plugins/lyric'
+import { isCurrentWordLyricForced, useLrcSet, useLrcWordSet } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 import { scaleSizeW, setSpText } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
@@ -21,6 +21,7 @@ import LyricWord from './LyricWord'
 import { buildSyncedWords } from './syncedWordLyric'
 import useLyricColors from '@/utils/hooks/useLyricColors'
 import { useLyricFontFamily } from '@/core/lyricFont'
+import { useActiveLyricLine } from './useActiveLyricLine'
 
 const CONTAINER_PADDING_VERTICAL = 10
 const MAX_PREVIEW_ROWS = 5
@@ -57,9 +58,7 @@ const MiniLyric = ({
   const theme = useTheme()
   const lyricLines = useLrcSet()
   const wordLines = useLrcWordSet()
-  const { line } = useLrcPlay()
-  const activeLine =
-    lyricLines.length > 0 ? Math.min(Math.max(line, 0), lyricLines.length - 1) : 0
+  const activeLine = useActiveLyricLine(lyricLines, 30)
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
   const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
   const dissolveEffect = !!useSettingValue('player.lyricDissolveEffect')

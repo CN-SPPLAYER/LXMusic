@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, PanResponder } from 'react-native'
 import {
   isCurrentWordLyricForced,
-  useLrcPlay,
   useLrcSet,
   useLrcWordSet,
 } from '@/plugins/lyric'
@@ -14,13 +13,12 @@ import { setSpText } from '@/utils/pixelRatio'
 import settingState from '@/store/setting/state'
 import PlayLine, { type PlayLineType } from '../components/PlayLine'
 import QueLyricList from '../components/QueLyricList'
+import { useActiveLyricLine } from '../components/useActiveLyricLine'
 
 export default () => {
   const lyricLines = useLrcSet()
   const wordLines = useLrcWordSet()
-  const { line } = useLrcPlay()
-  const activeLine =
-    lyricLines.length > 0 ? Math.min(Math.max(line, 0), lyricLines.length - 1) : 0
+  const activeLine = useActiveLyricLine(lyricLines)
   const lrcFontSize = usePlayDetailProfileValue('playDetail.horizontal.style.lrcFontSize')
   const lyricTextAlign = usePlayDetailProfileValue('playDetail.style.align')
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')

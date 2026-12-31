@@ -32,9 +32,7 @@ test('多音源并发竞速取播放地址并在主源失败时自动切换其�
 
 test('间奏等待三个点跟随歌词对齐方式摆放', () => {
   const list = read('src/screens/PlayDetail/components/QueLyricList.tsx')
-  assert.match(list, /textAlign: 'left' \| 'center' \| 'right'\n  viewportWidth: number/)
-  assert.match(list, /textAlign === 'right'\n\s*\? Math\.max\(LINE_PADDING_H, viewportWidth - LINE_PADDING_H - dotsWidth\)/)
-  assert.match(list, /'center bottom'/)
-  assert.match(list, /'right bottom'/)
-  assert.match(list, /textAlign=\{textAlign\}\n\s*viewportWidth=\{viewport\.width\}/)
+  assert.match(list, /<InterludeDots/)
+  assert.match(list, /align=\{textAlign\}/)
+  assert.doesNotMatch(list, /QueWaitDots/)
 })

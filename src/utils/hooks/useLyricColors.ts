@@ -30,7 +30,7 @@ export default function useLyricColors(): LyricColors | null {
     const isLightText = luminance(rgb) > 0.5
     const rgba = (alpha: number) => toCssRgba(rgb, alpha)
     return {
-      active: customPlayed || ink,
+      active: customPlayed || '#ef6976',
       inactive: rgba(isLightText ? 0.46 : 0.44),
       activeTranslation: customPlayed || rgba(isLightText ? 0.78 : 0.72),
       inactiveTranslation: rgba(isLightText ? 0.42 : 0.36),

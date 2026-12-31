@@ -7,7 +7,6 @@ import {
 } from 'react-native'
 import {
   isCurrentWordLyricForced,
-  useLrcPlay,
   useLrcSet,
   useLrcWordSet,
 } from '@/plugins/lyric'
@@ -30,6 +29,7 @@ import LiquidGlass, {
 import usePlayerInk from '../usePlayerInk'
 import { parseColor, toCssRgba } from '@/utils/color'
 import QueLyricList from '../components/QueLyricList'
+import { useActiveLyricLine } from '../components/useActiveLyricLine'
 
 const LyricHeader = memo(() => {
   const musicInfo = usePlayerMusicInfo()
@@ -89,9 +89,7 @@ const LyricHeader = memo(() => {
 export default ({ active = true }: { active?: boolean }) => {
   const lyricLines = useLrcSet()
   const wordLines = useLrcWordSet()
-  const { line } = useLrcPlay()
-  const activeLine =
-    lyricLines.length > 0 ? Math.min(Math.max(line, 0), lyricLines.length - 1) : 0
+  const activeLine = useActiveLyricLine(lyricLines)
   const theme = useTheme()
 
   const lrcFontSize = usePlayDetailProfileValue('playDetail.vertical.style.lrcFontSize')
