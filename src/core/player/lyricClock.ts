@@ -10,21 +10,36 @@ import {
 
 const positionShared = makeMutable(0)
 const clockState = makeMutable<LyricClockSnapshot>(IDLE_LYRIC_CLOCK)
+const clockGen = makeMutable(0)
+let jsGen = 0
 let shadowPlaying = false
 let shadowRate = 1
+
+const applyReset = (next: LyricClockSnapshot, gen: number) => {
+  'worklet'
+  if (gen < clockGen.value) return
+  clockGen.value = gen
+  clockState.value = next
+  positionShared.value = next.positionMs
+}
 
 const commitSnapshot = (next: LyricClockSnapshot) => {
   shadowPlaying = next.playing
   shadowRate = next.rate
-  clockState.value = next
+  jsGen += 1
+  const gen = jsGen
+  positionShared.value = next.positionMs
+  runOnUI(applyReset)(next, gen)
 }
 
 const applyPlaybackSync = (
   targetMs: number,
   rate: number,
-  sampledAt: number
+  sampledAt: number,
+  gen: number
 ) => {
   'worklet'
+  if (gen !== clockGen.value) return
   const current = clockState.value
   if (!current.playing) return
   const now = Date.now()
@@ -35,8 +50,9 @@ const applyPlaybackSync = (
   clockState.value = next
 }
 
-const freezeLyricClock = () => {
+const freezeLyricClock = (gen: number) => {
   'worklet'
+  if (gen < clockGen.value) return
   const current = clockState.value
   if (!current.playing) return
   const now = Date.now()
@@ -68,7 +84,7 @@ export function stopLyricClock(positionMs: number) {
 export function pauseLyricClock() {
   if (!shadowPlaying) return
   shadowPlaying = false
-  runOnUI(freezeLyricClock)()
+  runOnUI(freezeLyricClock)(jsGen)
 }
 
 export function forceResyncLyricClock(positionMs: number, isPlay: boolean, rate: number) {
@@ -87,7 +103,7 @@ export function syncLyricClock(positionMs: number, isPlay: boolean, rate: number
   }
   const sampledAt = Date.now()
   shadowRate = normalizeLyricPlaybackRate(rate)
-  runOnUI(applyPlaybackSync)(positionMs, shadowRate, sampledAt)
+  runOnUI(applyPlaybackSync)(positionMs, shadowRate, sampledAt, jsGen)
 }
 
 export function tickLyricClock() {

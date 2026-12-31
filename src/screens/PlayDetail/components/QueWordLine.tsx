@@ -6,6 +6,7 @@ import {
   type TextLayoutEventData,
 } from 'react-native'
 import type { SharedValue } from 'react-native-reanimated'
+import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 import { useLyricFontFamily } from '@/core/lyricFont'
 import { useQueTypeface } from '@/core/queLyricFont'
 import type { Word } from '@/plugins/lyric'
@@ -40,8 +41,7 @@ interface TextLine {
 }
 
 const QueWordLine = memo(
-  ({
-    text,
+  ({text,
     words,
     lineTime,
     width,
@@ -50,7 +50,6 @@ const QueWordLine = memo(
     textAlign,
     fontWeight,
     isCurrent,
-    opacityAnime,
     playedColor,
     unplayedColor,
   }: QueWordLineProps) => {
@@ -167,7 +166,6 @@ const QueWordLine = memo(
                 fontFamily={fontFamily}
                 typeface={typeface}
                 baseOpacity={baseOpacity}
-                overlayOpacity={opacityAnime}
                 aheadMs={120}
               />
             )
@@ -182,7 +180,10 @@ const QueWordLine = memo(
               fontFamily,
               includeFontPadding: false,
               textAlign,
-              color: unplayedColor,
+              color:
+                getCurrentPositionMsShared().value + 120 >= lineTime
+                  ? playedColor
+                  : unplayedColor,
               opacity: baseOpacity,
             }}
             textBreakStrategy="simple"

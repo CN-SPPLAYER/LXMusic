@@ -260,7 +260,7 @@ const MeasuredLyricWord = ({
     setKeepHighlight(false)
   }, [isActive, highlightOpacity])
   const showHighlight = isActive || keepHighlight
-  const usedPlayedColor = isActive ? playedColor : unplayedColor
+  const usedPlayedColor = showHighlight ? playedColor : unplayedColor
   const dissolveEffect = !!useSettingValue('player.lyricDissolveEffect')
   const fontFamily = useLyricFontFamily()
   const [postActive, setPostActive] = useState(false)
@@ -369,7 +369,11 @@ const MeasuredLyricWord = ({
   }, [words])
 
   const totalCharCount = wordRanges.length ? wordRanges[wordRanges.length - 1].end : 0
-  const isWordsForThisText = totalCharCount > 0 && totalCharCount === text.length
+  const isWordsForThisText =
+    totalCharCount > 0 &&
+    totalCharCount === text.length &&
+    words != null &&
+    words.map((w) => w.text).join('') === text
   const wholeTotal = words?.length
     ? words[words.length - 1].startTime + words[words.length - 1].time
     : 4000
@@ -524,7 +528,7 @@ const MeasuredLyricWord = ({
           fontWeight={fontWeight}
           lineHeight={lineHeight}
           clipMode={true}
-          isActive={isActive}
+          isActive={showHighlight}
         />
       )
     }
@@ -635,7 +639,7 @@ const MeasuredLyricWord = ({
         fontWeight={fontWeight}
         lineHeight={lineHeight}
         clipMode={true}
-        isActive={isActive}
+        isActive={showHighlight}
       />,
       line.text,
       endMs,
@@ -728,7 +732,7 @@ const MeasuredLyricWord = ({
           textAlign={textAlign}
           fontWeight={fontWeight}
           lineHeight={lineHeight}
-          isActive={isActive}
+          isActive={showHighlight}
         />
       )}
     </View>
