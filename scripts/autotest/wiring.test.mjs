@@ -196,7 +196,7 @@ test('单行逐字渲染不得被提前 return 挡掉（封面页假逐字的根
     src,
     /if \(scrollWhenOverflow \|\| numberOfLines === 1\) \{[\s\S]{0,200}setTextLines\(\[\{ text, start: 0, end: text\.length \}\]\)/
   )
-  assert.match(src, /if \(numberOfLines === 1 && !scrollWhenOverflow\) \{/)
+  assert.match(src, /if \(numberOfLines === 1 && !scrollWhenOverflow\) \{[\s\S]{0,900}renderScrollLine\(\)/)
 })
 
 test('逐字行时间标签必须走统一实现，禁止各平台各自补零', () => {
@@ -218,30 +218,36 @@ test('逐字行时间标签必须走统一实现，禁止各平台各自补零',
   }
 })
 
-test('播放页歌词走 FlatList 与 LyricWord，译文按整行显示', () => {
+test('播放页逐字行必须走 QueLyricList / QueWordLine，译文按整行显示', () => {
   const vertical = read('screens/PlayDetail/Vertical/Lyric.tsx')
-  assert.match(vertical, /<FlatList/)
-  assert.match(vertical, /<LrcLine/)
-  assert.match(vertical, /line\.extendedLyrics\.map/)
+  assert.match(vertical, /<QueLyricList/)
   const horizontal = read('screens/PlayDetail/Horizontal/Lyric.tsx')
-  assert.match(horizontal, /<FlatList/)
-  assert.match(horizontal, /<LrcLine/)
-  const word = read('screens/PlayDetail/components/LyricWord.tsx')
-  assert.match(word, /<SkiaWordLine/)
-  assert.match(word, /lyricAnimDriver/)
+  assert.match(horizontal, /<QueLyricList/)
+  const list = read('screens/PlayDetail/components/QueLyricList.tsx')
+  assert.match(list, /<QueWordLine/)
+  assert.match(list, /line\.extendedLyrics/)
+  assert.doesNotMatch(list, /words=\{wordLines\[lineNum\]\}/)
 })
 
 test('应用内逐字统一走 SkiaWordLine 字形测量与连续歌词时钟裁切', () => {
+  const src = read('screens/PlayDetail/components/QueWordLine.tsx')
+  assert.match(src, /useQueTypeface/)
+  assert.match(src, /<SkiaWordLine/)
+  assert.match(src, /onTextLayout=\{handleTextLayout\}/)
+  assert.doesNotMatch(src, /<Canvas|RuntimeEffect|ImageShader/)
   const fill = read('screens/PlayDetail/components/SkiaWordLine.tsx')
   assert.match(fill, /Skia\.ParagraphBuilder\.Make/)
   assert.match(fill, /getRectsForRange\(i, i \+ 1\)/)
   assert.match(fill, /const clip = useDerivedValue\(\(\) =>/)
   assert.match(fill, /useAnimatedStyle\(\(\) => \(\{ width: clip\.value \}\)\)/)
-  assert.match(fill, /const t1 = isLast \? lineEndTime : times\[i \+ 1\]/)
+  assert.match(fill, /const t1 = isLast \? lineEndTime : times\[index \+ 1\]/)
+  const karaoke = read('screens/PlayDetail/components/KaraokeLine.tsx')
+  assert.match(karaoke, /<SkiaWordLine/)
   const lineSrc = read('screens/PlayDetail/components/LyricWord.tsx')
-  assert.match(lineSrc, /<SkiaWordLine/)
+  assert.match(lineSrc, /tailRef/)
+  assert.match(lineSrc, /tailInnerRef/)
   const driver = read('screens/PlayDetail/components/LyricAnimDriver.ts')
-  assert.match(driver, /setNativeProps/)
+  assert.match(driver, /translateX: -\(textLeft \+ w\)/)
 })
 
 test('桌面逐字必须左右双裁切，禁止叠加模式覆盖未读白字', () => {
@@ -335,6 +341,8 @@ test('歌词时钟在播放详情页根部持续驱动', () => {
   assert.match(page, /useLyricClockTicker\(\)/)
   const clock = read('core/player/lyricClock.ts')
   assert.match(clock, /export function useLyricClockTicker/)
+  const list = read('screens/PlayDetail/components/QueLyricList.tsx')
+  assert.doesNotMatch(list, /tickLyricClock\(\)/)
 })
 
 test('上游近期通用修复已同步到本地：事件发送保护、开关单色、构建信息、备份拆分、音源去重、存储校验', () => {
