@@ -9,7 +9,6 @@ import {
 } from 'react'
 import {
   PanResponder,
-  Pressable,
   StyleSheet,
   View,
   type LayoutChangeEvent,
@@ -47,6 +46,10 @@ const FADE_BOTTOM = 0.3
 const LINE_PADDING_H = 10
 const WINDOW_ABOVE = 6
 const WINDOW_BELOW = 14
+const AUTO_RETURN_MS = 5000
+const RETURN_DURATION_MS = 560
+const RETURN_EASING = Easing.bezier(0.22, 1, 0.36, 1)
+const DRAG_START_DISTANCE = 4
 
 interface QueLyricListProps {
   lyricLines: Line[]
@@ -90,9 +93,7 @@ interface QueLyricLineProps {
   hasTranslation: boolean
   theme: ReturnType<typeof useTheme>
   lyricColors: LyricColors | null
-  enablePress: boolean
   playbackRate: number
-  onPress: (index: number) => void
   onLayoutHeight: (index: number, height: number) => void
 }
 
@@ -124,9 +125,7 @@ const QueLyricLine = memo(
     hasTranslation,
     theme,
     lyricColors,
-    enablePress,
     playbackRate,
-    onPress,
     onLayoutHeight,
   }: QueLyricLineProps) => {
     const isCurrent = index === currentLine
@@ -236,10 +235,13 @@ const QueLyricLine = memo(
       }
       const nextOpacity = isCurrent && !waiting ? 1 : 0
       if (opacityAnime.value !== nextOpacity) {
-        opacityAnime.value = withTiming(nextOpacity, {
-          duration: 320,
-          easing: Easing.linear,
-        })
+        if (nextOpacity === 1) opacityAnime.value = 1
+        else {
+          opacityAnime.value = withTiming(0, {
+            duration: 320,
+            easing: Easing.linear,
+          })
+        }
       }
     }, [isCurrent, waiting, scale, opacityAnime])
 
@@ -301,10 +303,6 @@ const QueLyricLine = memo(
       },
       [onLayoutHeight, index]
     )
-
-    const handlePress = useCallback(() => {
-      onPress(index)
-    }, [onPress, index])
 
     const mainTextStyle = {
       color: textColor,
@@ -380,13 +378,7 @@ const QueLyricLine = memo(
           rowStyle,
         ]}
       >
-        {enablePress ? (
-          <Pressable onPress={handlePress} style={styles.linePress}>
-            {body}
-          </Pressable>
-        ) : (
-          body
-        )}
+        {body}
       </Animated.View>
     )
   }
@@ -617,6 +609,9 @@ export default function QueLyricList({
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout
     if (width <= 0 || height <= 0) return
+    containerRef.current?.measureInWindow((_x, y) => {
+      containerTopRef.current = y
+    })
     setViewport((prev) =>
       Math.abs(prev.width - width) < 0.5 && Math.abs(prev.height - height) < 0.5
         ? prev
@@ -669,6 +664,14 @@ export default function QueLyricList({
   estimatedRef.current = estimatedHeight
   const onDragChangeRef = useRef(onDragChange)
   onDragChangeRef.current = onDragChange
+  const draggingRef = useRef(dragging)
+  draggingRef.current = dragging
+  const enablePressRef = useRef(enablePress)
+  enablePressRef.current = enablePress
+  const onPressLineRef = useRef(onPressLine)
+  onPressLineRef.current = onPressLine
+  const containerRef = useRef<View>(null)
+  const containerTopRef = useRef(0)
 
   const resolveDragLine = useCallback((scrollOffset: number) => {
     const vp = viewportRef.current
@@ -691,29 +694,85 @@ export default function QueLyricList({
     return best
   }, [])
 
-  const panStateRef = useRef({ startScroll: 0, lastIndex: -1 })
+  const resolveTapLine = useCallback(
+    (localY: number) => {
+      const vp = viewportRef.current
+      const prefixArr = prefixRef.current
+      const cur = currentLineRef.current
+      const align = vp.height * ALIGN_POS
+      const base = prefixArr[cur] ?? 0
+      const offset = scroll.value
+      for (let i = 0; i < lyricLinesRef.current.length; i++) {
+        const rowY = (prefixArr[i] ?? 0) - base + align + offset
+        const rowHeight = heightsRefLatest.current[i] ?? estimatedRef.current
+        if (localY >= rowY && localY <= rowY + rowHeight) return i
+      }
+      return -1
+    },
+    [scroll]
+  )
+
+  const runReturn = useCallback(() => {
+    if (scrollTimerRef.current) {
+      clearTimeout(scrollTimerRef.current)
+      scrollTimerRef.current = null
+    }
+    scroll.value = withTiming(
+      0,
+      { duration: RETURN_DURATION_MS, easing: RETURN_EASING },
+      (finished) => {
+        if (finished) runOnJS(setDragging)(false)
+      }
+    )
+  }, [scroll])
+
+  const scheduleReturn = useCallback(() => {
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current)
+    scrollTimerRef.current = setTimeout(() => {
+      scrollTimerRef.current = null
+      scroll.value = withTiming(
+        0,
+        { duration: RETURN_DURATION_MS, easing: RETURN_EASING },
+        (finished) => {
+          if (finished) runOnJS(setDragging)(false)
+        }
+      )
+    }, AUTO_RETURN_MS)
+  }, [scroll])
+
+  const panStateRef = useRef({
+    startScroll: 0,
+    lastIndex: -1,
+    moved: false,
+    dragStartDy: 0,
+  })
 
   const panResponder = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponderCapture: (evt, gesture) => {
-          if (evt.nativeEvent.touches.length !== 1) return false
-          return (
-            Math.abs(gesture.dy) > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.2
-          )
-        },
+        onStartShouldSetPanResponderCapture: (evt) => evt.nativeEvent.touches.length === 1,
+        onMoveShouldSetPanResponderCapture: () => false,
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
           if (scrollTimerRef.current) {
             clearTimeout(scrollTimerRef.current)
             scrollTimerRef.current = null
           }
-          panStateRef.current.startScroll = scroll.value
-          panStateRef.current.lastIndex = -1
-          setDragging(true)
+          const ps = panStateRef.current
+          ps.startScroll = scroll.value
+          ps.lastIndex = -1
+          ps.moved = false
+          ps.dragStartDy = 0
         },
         onPanResponderMove: (_evt, gesture) => {
+          const ps = panStateRef.current
+          if (!ps.moved) {
+            if (Math.abs(gesture.dy) < DRAG_START_DISTANCE) return
+            ps.moved = true
+            ps.dragStartDy = gesture.dy
+            setDragging(true)
+          }
           const vp = viewportRef.current
           const prefixArr = prefixRef.current
           const lastIndex = Math.max(0, lyricLinesRef.current.length - 1)
@@ -722,47 +781,44 @@ export default function QueLyricList({
             (heightsRefLatest.current[lastIndex] ?? estimatedRef.current)
           const min = -Math.max(0, total - vp.height * 0.3)
           const max = Math.max(0, vp.height * 0.6)
-          const next = Math.min(max, Math.max(min, panStateRef.current.startScroll + gesture.dy))
+          const delta = gesture.dy - ps.dragStartDy
+          const next = Math.min(max, Math.max(min, ps.startScroll + delta))
           scroll.value = next
           const handler = onDragChangeRef.current
           if (!handler) return
           const lineIndex = resolveDragLine(next)
-          if (lineIndex !== panStateRef.current.lastIndex) {
-            panStateRef.current.lastIndex = lineIndex
+          if (lineIndex !== ps.lastIndex) {
+            ps.lastIndex = lineIndex
             handler(true, lineIndex)
           }
         },
-        onPanResponderRelease: () => {
+        onPanResponderRelease: (evt, gesture) => {
+          const ps = panStateRef.current
           const handler = onDragChangeRef.current
-          if (handler) handler(false, panStateRef.current.lastIndex)
-          panStateRef.current.lastIndex = -1
-          if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current)
-          scrollTimerRef.current = setTimeout(() => {
-            scrollTimerRef.current = null
-            scroll.value = withTiming(
-              0,
-              {
-                duration: 640,
-                easing: Easing.out(Easing.exp),
-              },
-              (finished) => {
-                if (finished) runOnJS(setDragging)(false)
-              }
-            )
-          }, 1200)
+          if (ps.moved) {
+            if (handler) handler(false, ps.lastIndex)
+            ps.lastIndex = -1
+            ps.moved = false
+            scheduleReturn()
+            return
+          }
+          if (enablePressRef.current) {
+            const localY = gesture.y0 - containerTopRef.current
+            const lineIndex = resolveTapLine(localY)
+            if (lineIndex >= 0) onPressLineRef.current(lineIndex)
+          }
+          if (draggingRef.current || Math.abs(scroll.value) > 1) scheduleReturn()
         },
         onPanResponderTerminate: () => {
           const handler = onDragChangeRef.current
-          if (handler) handler(false, panStateRef.current.lastIndex)
-          panStateRef.current.lastIndex = -1
-          scroll.value = withTiming(0, {
-            duration: 640,
-            easing: Easing.out(Easing.exp),
-          })
-          setDragging(false)
+          const ps = panStateRef.current
+          if (handler) handler(false, ps.lastIndex)
+          ps.lastIndex = -1
+          ps.moved = false
+          runReturn()
         },
       }),
-    [scroll, resolveDragLine]
+    [scroll, resolveDragLine, resolveTapLine, scheduleReturn, runReturn]
   )
 
   const baseY = prefix[currentLine] ?? 0
@@ -825,9 +881,7 @@ export default function QueLyricList({
           hasTranslation={hasTranslation}
           theme={theme}
           lyricColors={lyricColors}
-          enablePress={enablePress}
           playbackRate={playbackRate}
-          onPress={onPressLine}
           onLayoutHeight={handleLineHeight}
         />
       )
@@ -853,6 +907,7 @@ export default function QueLyricList({
 
   return (
     <View
+      ref={containerRef}
       style={styles.container}
       onLayout={handleLayout}
       {...panResponder.panHandlers}
@@ -870,9 +925,6 @@ const styles = StyleSheet.create({
   lineRow: {
     position: 'absolute',
     top: 0,
-  },
-  linePress: {
-    width: '100%',
   },
   waitDots: {
     position: 'absolute',

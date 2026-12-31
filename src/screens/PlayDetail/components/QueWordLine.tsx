@@ -168,6 +168,7 @@ const QueWordLine = memo(
                 typeface={typeface}
                 baseOpacity={baseOpacity}
                 overlayOpacity={opacityAnime}
+                aheadMs={120}
               />
             )
           })

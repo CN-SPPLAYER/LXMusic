@@ -34,7 +34,7 @@ const KaraokeLine = memo(
     playedColor,
     rnWidth = 0,
     highlightOpacity,
-    aheadMs = 10,
+    aheadMs = 120,
   }: KaraokeLineProps) => {
     const fontFamily = useLyricFontFamily()
     const { typeface } = useQueTypeface(fontWeight === '700' || fontWeight === 'bold')

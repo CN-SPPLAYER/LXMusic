@@ -240,15 +240,12 @@ const MeasuredLyricWord = ({
   const measureTextRef = useRef('')
   const [keepHighlight, setKeepHighlight] = useState(isActive)
   const wasActiveRef = useRef(isActive)
-  const highlightOpacity = useSharedValue(0)
+  const highlightOpacity = useSharedValue(isActive ? 1 : 0)
   useEffect(() => {
     if (isActive) {
       wasActiveRef.current = true
       setKeepHighlight(true)
-      highlightOpacity.value = withTiming(1, {
-        duration: 180,
-        easing: Easing.out(Easing.cubic),
-      })
+      highlightOpacity.value = 1
       return
     }
     if (wasActiveRef.current) {
