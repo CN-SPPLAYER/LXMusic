@@ -24,7 +24,7 @@ import { useLyricFontFamily } from '@/core/lyricFont'
 import { useActiveLyricLine } from './useActiveLyricLine'
 
 const CONTAINER_PADDING_VERTICAL = 10
-const MAX_PREVIEW_LINES = 2
+const MAX_PREVIEW_ROWS = 5
 
 const SLIDE_OUT = scaleSizeW(12)
 const SLIDE_IN = scaleSizeW(16)
@@ -137,26 +137,20 @@ const MiniLyric = ({
     )
   }, [activeLine, lyricLines, handoff, direction, slideMotion, handleHandoff])
 
-  const rows: MiniRow[] | null = useMemo(() => {
-    if (!availableHeight || availableHeight <= 0) return null
-    const maxRows = Math.max(
-      1,
-      Math.floor((availableHeight - CONTAINER_PADDING_VERTICAL * 2) / rowLineHeight)
-    )
+  const rows: MiniRow[] = useMemo(() => {
     const out: MiniRow[] = []
     let usedRows = 0
     for (let i = displayIndex < 0 ? 0 : displayIndex; i < lyricLines.length; i++) {
-      if (out.length >= MAX_PREVIEW_LINES) break
       const line = lyricLines[i]
       if (!line) break
-      const trans = line.extendedLyrics.length > 0 ? line.extendedLyrics[0] : null
+      const trans = line.extendedLyrics.find((lrc) => lrc.trim() !== '') ?? null
       const need = trans ? 2 : 1
-      if (out.length > 0 && usedRows + need > maxRows) break
+      if (out.length > 0 && usedRows + need > MAX_PREVIEW_ROWS) break
       out.push({ index: i, text: line.text, trans, active: i === displayIndex })
       usedRows += need
     }
     return out
-  }, [availableHeight, displayIndex, lyricLines, rowLineHeight])
+  }, [displayIndex, lyricLines])
 
   const timingFor = (index: number) => {
     const line = lyricLines[index]
@@ -177,13 +171,20 @@ const MiniLyric = ({
     () =>
       lyricLines.map((line, index) => {
         const words = shouldShowWordLyric ? wordLines[index] : null
-        if (!words?.length || !line.extendedLyrics.length) return []
-        return line.extendedLyrics.map((lrc) => buildSyncedWords(lrc, words))
+        const trans = line.extendedLyrics.find((lrc) => lrc.trim() !== '')
+        if (!words?.length || !trans) return []
+        return [buildSyncedWords(trans, words)]
       }),
     [lyricLines, wordLines, shouldShowWordLyric]
   )
 
+  const outgoingDissolved =
+    dissolveEffect && shouldShowWordLyric && (wordLines[outgoingIndex ?? -1]?.length ?? 0) > 0
+  const outgoingFade = !outgoingDissolved
   const outgoingStyle = useAnimatedStyle(() => ({
+    opacity: outgoingFade
+      ? interpolate(handoff.value, [0, 0.4, 1], [1, 0, 0], Extrapolation.CLAMP)
+      : 1,
     transform: [
       {
         translateY:
@@ -192,7 +193,7 @@ const MiniLyric = ({
           interpolate(handoff.value, [0, 1], [0, SLIDE_OUT], Extrapolation.CLAMP),
       },
     ],
-  }))
+  }), [outgoingFade])
 
   const incomingStyle = useAnimatedStyle(() => ({
     opacity: interpolate(handoff.value, [0, 0.25, 0.8, 1], [0, 0, 1, 1], Extrapolation.CLAMP),
@@ -209,7 +210,7 @@ const MiniLyric = ({
   const renderLine = (index: number, opts: { karaoke: boolean; dim: boolean }) => {
     const line = lyricLines[index]
     if (!line) return null
-    const trans = line.extendedLyrics.length > 0 ? line.extendedLyrics[0] : null
+    const trans = line.extendedLyrics.find((lrc) => lrc.trim() !== '') ?? null
     const words = shouldShowWordLyric ? wordLines[index] : null
     const timing = timingFor(index)
     if (opts.karaoke) {
@@ -289,11 +290,9 @@ const MiniLyric = ({
     )
   }
 
-  const previewRows = (rows ?? []).filter((r) => r.index !== displayIndex && r.index > displayIndex)
+  const previewRows = rows.filter((r) => r.index !== displayIndex && r.index > displayIndex)
   const outgoingLyric = outgoingIndex != null ? lyricLines[outgoingIndex] : null
-  const outgoingDissolved =
-    dissolveEffect && shouldShowWordLyric && (wordLines[outgoingIndex ?? -1]?.length ?? 0) > 0
-  const hasContent = (rows ? rows.length > 0 : !!lyricLines[displayIndex]) || outgoingLyric != null
+  const hasContent = rows.length > 0 || outgoingLyric != null
 
   return (
     <TouchableOpacity
@@ -303,9 +302,9 @@ const MiniLyric = ({
     >
       {hasContent ? (
         <View style={styles.stage}>
-          {outgoingIndex != null && outgoingLyric && !outgoingDissolved ? (
+          {outgoingIndex != null && outgoingLyric ? (
             <Animated.View pointerEvents="none" style={[styles.layer, outgoingStyle]}>
-              {renderLine(outgoingIndex, { karaoke: false, dim: true })}
+              {renderLine(outgoingIndex, { karaoke: true, dim: true })}
             </Animated.View>
           ) : null}
           <Animated.View style={incomingStyle}>

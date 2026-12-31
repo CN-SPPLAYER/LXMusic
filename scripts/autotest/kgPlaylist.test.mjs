@@ -39,6 +39,7 @@ test('歌词未读行使用未读颜色，当前行才使用已读颜色', () =>
   const src = read('src/screens/PlayDetail/components/QueLyricList.tsx')
   assert.match(src, /const textColor = isCurrent \? activeTextColor : inactiveTextColor/)
   assert.match(src, /lyricColors\.inactive/)
-  assert.match(src, /toCssRgb\(parseColor\(lyricColors\.inactive\)\)/)
+  assert.match(src, /lyricColors \? lyricColors\.inactive : theme\['c-450'\]/)
+  assert.doesNotMatch(src, /toCssRgb\(parseColor\(lyricColors\.inactive\)\)/)
   assert.match(src, /const playedColor = lyricColors\?\.active \?\? activeTextColor/)
 })

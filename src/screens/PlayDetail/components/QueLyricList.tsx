@@ -32,7 +32,6 @@ import type { Line, Word, WordLines } from '@/plugins/lyric'
 import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
 import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
-import { parseColor, toCssRgb } from '@/utils/color'
 import QueWordLine from './QueWordLine'
 
 const ALIGN_POS = 0.32
@@ -131,7 +130,7 @@ const QueLyricLine = memo(
     onLayoutHeight,
   }: QueLyricLineProps) => {
     const isCurrent = index === currentLine
-    const flowActive = isCurrent || index === currentLine - 1
+    const flowActive = isCurrent
     const y = useSharedValue(targetY)
     const target = useSharedValue(targetY)
     const velocity = useSharedValue(0)
@@ -278,14 +277,12 @@ const QueLyricLine = memo(
     const activeTextColor =
       lyricColors?.active ??
       (theme.isDark ? theme['c-font'] : theme['c-primary-font-active'])
-    const inactiveTextColor = lyricColors
-      ? toCssRgb(parseColor(lyricColors.inactive))
-      : theme['c-450']
+    const inactiveTextColor = lyricColors ? lyricColors.inactive : theme['c-450']
     const textColor = isCurrent ? activeTextColor : inactiveTextColor
     const transColor = isCurrent
       ? (lyricColors?.activeTranslation ?? theme['c-primary'])
       : lyricColors
-        ? toCssRgb(parseColor(lyricColors.inactiveTranslation))
+        ? lyricColors.inactiveTranslation
         : theme['c-450']
     const playedColor = lyricColors?.active ?? activeTextColor
     const unplayedColor = lyricColors?.wordUnplayed ?? theme['c-450']
@@ -703,10 +700,10 @@ export default function QueLyricList({
         onMoveShouldSetPanResponderCapture: (evt, gesture) => {
           if (evt.nativeEvent.touches.length !== 1) return false
           return (
-            Math.abs(gesture.dy) > 12 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.5
+            Math.abs(gesture.dy) > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.2
           )
         },
-        onPanResponderTerminationRequest: () => true,
+        onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
           if (scrollTimerRef.current) {
             clearTimeout(scrollTimerRef.current)

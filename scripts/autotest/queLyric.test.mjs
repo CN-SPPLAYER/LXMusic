@@ -39,7 +39,7 @@ test('Que 歌词弹簧、等待点与缩放参数对齐 QueMusic', () => {
   assert.match(src, /Math\.exp\(-z \* w \* dt\)/)
   assert.match(src, /0\.26 \+ opacityAnime\.value \* 0\.74/)
   assert.match(src, /0\.3 \+ opacityAnime\.value \* 0\.12/)
-  assert.match(src, /const flowActive = isCurrent \|\| index === currentLine - 1/)
+  assert.match(src, /const flowActive = isCurrent\n/)
   assert.match(src, /const showFlow = hasWord && flowActive/)
   assert.match(src, /transformOrigin: 'left bottom'/)
   assert.match(src, /linesVersion/)
@@ -141,6 +141,23 @@ test('播放详情页不常驻跑马灯 rAF 与大面积溶解粒子', () => {
   assert.match(two, /pageIndex === playerPageIndex \? \(\s*<MiniLyric/)
   const one = read('src/screens/PlayDetail/Vertical/StyleOne.tsx')
   assert.match(one, /pageIndex === 0 \? \(\s*<MiniLyric/)
+})
+
+test('封面页歌词固定五行含翻译且保留消失动画，歌词页可纵向拖动', () => {
+  const mini = read('src/screens/PlayDetail/components/MiniLyric.tsx')
+  assert.match(mini, /const MAX_PREVIEW_ROWS = 5/)
+  assert.match(mini, /line\.extendedLyrics\.find\(\(lrc\) => lrc\.trim\(\) !== ''\)/)
+  assert.match(mini, /outgoingIndex != null && outgoingLyric \?/)
+  assert.match(mini, /renderLine\(outgoingIndex, \{ karaoke: true, dim: true \}\)/)
+  assert.match(mini, /outgoingFade/)
+  const dissolve = read('src/screens/PlayDetail/components/LyricDissolve.tsx')
+  assert.match(dissolve, /const DISSOLVE_MS = 280/)
+  assert.match(dissolve, /runOnJS\(setDissolving\)\(true\)/)
+  const list = read('src/screens/PlayDetail/components/QueLyricList.tsx')
+  assert.match(list, /Math\.abs\(gesture\.dy\) > 8/)
+  assert.match(list, /onPanResponderTerminationRequest: \(\) => false/)
+  const pkg = read('package.json')
+  assert.match(pkg, /apply-pager-view-patch\.js/)
 })
 
 test('Que 背景与暂停淡入淡出接线完整', () => {

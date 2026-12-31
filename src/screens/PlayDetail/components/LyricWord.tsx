@@ -549,12 +549,12 @@ const MeasuredLyricWord = ({
     skiaEnd && skiaEnd > lineTime + 300 ? skiaEnd : fallback
 
   const withDissolve = (node: ReactNode, text: string, endMs: number, key: string) => {
-    const dissolveEnd = dissolveAt && dissolveAt > 0 ? dissolveAt : endMs
+    const dissolveEnd = dissolveAt && dissolveAt > lineTime ? dissolveAt : endMs
     if (!allowDissolve || !dissolveEffect || dissolveEnd <= 0) return node
     if (!isActive && !postActive) return node
     return (
       <LyricDissolve
-        key={key}
+        key={`${key}-${dissolveEnd}-${text}`}
         text={text}
         lineEnd={dissolveEnd}
         size={size}

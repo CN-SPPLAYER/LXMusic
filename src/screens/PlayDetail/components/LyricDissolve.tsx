@@ -21,8 +21,7 @@ interface LyricDissolveProps {
   children: React.ReactNode
 }
 
-const DISSOLVE_MS = 20
-const LEAD_MS = 80
+const DISSOLVE_MS = 280
 const BLOCK_DELAYS = [0.62, 0.08, 0.44, 0, 0.71, 0.28]
 const BLOCK_COUNT = BLOCK_DELAYS.length
 const BLOCK_DRIFT_X = [3, -4, 2, -2, 5, -3]
@@ -78,7 +77,7 @@ const DissolveBlock = memo(
     const animated = useAnimatedStyle(() => {
       const elapsed = clock.value - start.value
       if (start.value <= 0 || elapsed < 0) {
-        return { opacity: 0, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] }
+        return { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] }
       }
       const raw = elapsed / DISSOLVE_MS
       const local = Math.max(0, Math.min(1, (raw - delay) / Math.max(0.1, 1 - delay)))
@@ -128,17 +127,15 @@ const LyricDissolve = memo(
     const [box, setBox] = useState({ width: 0, height: 0 })
 
     useAnimatedReaction(
-      () => {
-        if (lineEnd <= 0) return 0
-        if (clock.value >= lineEnd) return 2
-        if (clock.value >= lineEnd - LEAD_MS) return 1
-        return 0
-      },
-      (stage, prev) => {
-        if (stage === prev) return
-        if (stage === 1) runOnJS(setDissolving)(true)
-        else if (stage === 0) runOnJS(setDissolving)(false)
-        if (stage === 2) runOnJS(setCleared)(true)
+      () => lineEnd > 0 && clock.value >= lineEnd,
+      (hit, prev) => {
+        if (hit === prev) return
+        if (hit) {
+          runOnJS(setDissolving)(true)
+          return
+        }
+        runOnJS(setDissolving)(false)
+        runOnJS(setCleared)(false)
       },
       [lineEnd]
     )
@@ -148,16 +145,9 @@ const LyricDissolve = memo(
         setCleared(false)
         return
       }
-      const anchor = lineEnd - DISSOLVE_MS
-      const now = clock.value
-      if (now - lineEnd > DISSOLVE_MS * 4) {
-        setCleared(false)
-        return
-      }
-      start.value = anchor
+      start.value = lineEnd
       setCleared(false)
-      const total = Math.max(0, anchor - now) + DISSOLVE_MS + 16
-      const timer = setTimeout(() => setCleared(true), total)
+      const timer = setTimeout(() => runOnJS(setCleared)(true), DISSOLVE_MS + 16)
       return () => clearTimeout(timer)
     }, [dissolving, lineEnd, clock, start])
 
@@ -176,14 +166,16 @@ const LyricDissolve = memo(
     const segWidth = (index: number) => segLeft(index + 1) - segLeft(index)
     const boxHeight = box.height || lineHeight
 
+    const showBlocks = dissolving && !cleared && box.width > 0
+
     return (
       <View
         onLayout={handleLayout}
         pointerEvents="none"
         style={{ minHeight: lineHeight, width: '100%', overflow: 'visible' }}
       >
-        {!cleared ? children : null}
-        {dissolving && box.width > 0 ? (
+        {!showBlocks && !cleared ? children : null}
+        {showBlocks ? (
           <View
             pointerEvents="none"
             style={{
