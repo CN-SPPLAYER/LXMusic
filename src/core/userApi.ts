@@ -20,8 +20,7 @@ import settingState from '@/store/setting/state'
 import { updateSetting } from './common'
 import { planApiSourceReconcile } from './apiSourceReconcile'
 
-export type UserApiAdapter = {
-  getMusicUrl?: (
+export type UserApiAdapter = {  getMusicUrl?: (
     songInfo: LX.Music.MusicInfo,
     quality: LX.Quality
   ) => {

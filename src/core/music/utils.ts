@@ -688,14 +688,129 @@ export const getOnlineOtherSourceMusicUrl = async ({
 
 const getUserDefinedSourceList = (
   excludeSourceId?: string,
-  platform?: LX.OnlineSource
+  platform?: LX.OnlineSource,
+  excludeIds?: Set<string>
 ): Array<{ id: string; name: string }> => {
   const currentSource = platform
     ? getConfiguredUserApiId(platform)
     : settingState.setting['common.apiSource']
   return userApiState.list
-    .filter((api) => api.id !== excludeSourceId && api.id !== currentSource)
+    .filter(
+      (api) =>
+        api.id !== excludeSourceId &&
+        api.id !== currentSource &&
+        !excludeIds?.has(api.id) &&
+        (!platform ||
+          !api.sources ||
+          !api.sources[platform] ||
+          api.sources[platform]?.actions?.includes('musicUrl') !== false)
+    )
+    .sort((a, b) => (a.origin === 'cloud' ? 0 : 1) - (b.origin === 'cloud' ? 0 : 1))
     .map((api) => ({ id: api.id, name: api.name }))
+}
+
+interface ConcurrentPluginUrlResult {
+  url: string
+  type: LX.Quality
+  isQualityFallback?: boolean
+}
+
+const requestSinglePluginUrl = async (
+  apiSourceId: string,
+  musicInfo: LX.Music.MusicInfoOnline,
+  quality: LX.Quality,
+  timeoutMs: number,
+  cancelRef: { cancelled: boolean; cancelers: Array<() => void> }
+): Promise<ConcurrentPluginUrlResult | null> => {
+  let timer: number | null = null
+  try {
+    if (!/^user_api/.test(apiSourceId) || cancelRef.cancelled) return null
+    await setUserApi(apiSourceId)
+    if (cancelRef.cancelled) return null
+    const adapter = getUserApiAdapterById(apiSourceId, musicInfo.source)
+    if (!adapter?.getMusicUrl) return null
+    const req = adapter.getMusicUrl(toOldMusicInfo(musicInfo), quality)
+    if (req.canceleFn) cancelRef.cancelers.push(req.canceleFn)
+    const timeout = new Promise<never>((_, reject) => {
+      timer = BackgroundTimer.setTimeout(() => reject(new Error('plugin_url_timeout')), timeoutMs)
+    })
+    const result = await Promise.race([req.promise, timeout])
+    if (cancelRef.cancelled || !result?.url || result.url.length < 10) return null
+    const resolved = await toQmcRefResolved(result, musicInfo)
+    const candidateUrl = typeof resolved === 'string' && resolved ? resolved : result.url
+    const probeUrl = isQmcRef(candidateUrl)
+      ? await resolvePlayableUrl(candidateUrl, qmcRequestContextOf(musicInfo.source))
+      : candidateUrl
+    const { valid } = await validateAudioUrl(
+      probeUrl || candidateUrl,
+      quality,
+      musicInfo.meta?._qualitys,
+      undefined,
+      { timeout: 3500, source: musicInfo.source }
+    )
+    if (cancelRef.cancelled || !valid) return null
+    return { url: candidateUrl, type: result.type, isQualityFallback: result.isQualityFallback }
+  } catch {
+    return null
+  } finally {
+    if (timer != null) BackgroundTimer.clearTimeout(timer)
+  }
+}
+
+const racePluginUrls = async (
+  candidates: Array<{ id: string; name: string }>,
+  musicInfo: LX.Music.MusicInfoOnline,
+  targetQuality: LX.Quality,
+  concurrency = 4,
+  timeoutMs = 6500
+): Promise<{
+  result: ConcurrentPluginUrlResult
+  source: { id: string; name: string }
+} | null> => {
+  const queue = candidates.slice(0, 12)
+  if (!queue.length) return null
+  return new Promise((resolve) => {
+    let running = 0
+    let finished = 0
+    let nextIndex = 0
+    let settled = false
+    const cancelRef: { cancelled: boolean; cancelers: Array<() => void> } = {
+      cancelled: false,
+      cancelers: [],
+    }
+    const launch = () => {
+      if (settled) return
+      while (running < concurrency && nextIndex < queue.length && !settled) {
+        const source = queue[nextIndex++]
+        running++
+        void requestSinglePluginUrl(source.id, musicInfo, targetQuality, timeoutMs, cancelRef).then(
+          (result) => {
+            running--
+            finished++
+            if (settled) return
+            if (result) {
+              settled = true
+              cancelRef.cancelled = true
+              for (const cancel of cancelRef.cancelers) {
+                try {
+                  cancel()
+                } catch {}
+              }
+              resolve({ result, source })
+              return
+            }
+            if (finished >= queue.length) {
+              settled = true
+              resolve(null)
+              return
+            }
+            launch()
+          }
+        )
+      }
+    }
+    launch()
+  })
 }
 
 export const tryUserDefinedSourceToggle = async ({
@@ -717,124 +832,40 @@ export const tryUserDefinedSourceToggle = async ({
 }> => {
   const preferredQuality = getPreferredQuality(musicInfo.source)
   const sourceList = getUserDefinedSourceList(undefined, musicInfo.source)
+  const candidateCount = Math.min(sourceList.length, Math.max(maxRetry, 8))
 
-  console.log(
-    '[PLAYER][quality_strategy] switch_source current_source=',
-    musicInfo.source,
-    '| api_source=',
-    getConfiguredUserApiId(musicInfo.source)
+  log.info(`PLAY_STRATEGY SWITCH_SOURCE event=start mode=concurrent max_attempts=${candidateCount}`)
+
+  const raced = await racePluginUrls(
+    sourceList.slice(0, candidateCount),
+    musicInfo,
+    preferredQuality,
+    4,
+    6500
   )
+  if (!raced || global.lx.isPlayedStop) {
+    throw new Error(global.i18n.t('toggle_source_failed'))
+  }
+
+  const { result, source } = raced
+  const playableUrl = isQmcRef(result.url)
+    ? await resolvePlayableUrl(result.url, qmcRequestContextOf(musicInfo.source))
+    : result.url
+  const declaredQuality =
+    result.isQualityFallback !== true && QUALITY_RANK.includes(result.type)
+      ? result.type
+      : null
   console.log(
-    '[PLAYER][quality_strategy] switch_source available_plugins=',
-    sourceList.map((source) => `${source.name}(${source.id})`).join(', ') || 'none'
+    `PLAY_STRATEGY SWITCH_SOURCE event=succeeded mode=concurrent source="${source.name}" source_id=${source.id}`
   )
-  console.log('PLAY_STRATEGY SWITCH_SOURCE event=start max_attempts=', maxRetry)
-
-  let triedCount = 0
-  const PLUGIN_TIMEOUT_MS = 8000
-
-  const tryWithApiSource = async (
-    apiSourceId: string
-  ): Promise<{ url: string; type: LX.Quality; isQualityFallback?: boolean } | null> => {
-    try {
-      if (!/^user_api/.test(apiSourceId)) {
-        console.log(
-          `[PLAYER][quality_strategy] switch_source skip_non_plugin id=${apiSourceId} reason=platform_switch_belongs_to_togglePlatform`
-        )
-        return null
-      }
-      await setUserApi(apiSourceId)
-      const adapter = getUserApiAdapterById(apiSourceId, musicInfo.source)
-      if (!adapter?.getMusicUrl) return null
-      const result = await adapter.getMusicUrl(toOldMusicInfo(musicInfo), preferredQuality).promise
-      if (!result.url) return null
-      const ref = await toQmcRefResolved(result as any, musicInfo)
-      if (ref === result.url) return result
-      console.log(
-        `[QMC] 切源命中加密音质 format=${(result as any).format || 'unknown'} action=use_local_stream`
-      )
-      const playable = await resolvePlayableUrl(ref, qmcRequestContextOf(musicInfo.source))
-      return { ...result, url: playable || ref }
-    } catch (err: unknown) {
-      console.log(
-        `[PLAYER][quality_strategy] switch_source get_music_url_error: ${err instanceof Error ? err.message : String(err)}`
-      )
-      return null
-    }
+  onToggleSource(musicInfo)
+  return {
+    url: playableUrl || result.url,
+    musicInfo,
+    quality: declaredQuality ?? preferredQuality,
+    qualityDeclared: declaredQuality != null,
+    isFromCache: false,
   }
-
-  const tryWithApiSourceWithTimeout = async (
-    apiSourceId: string
-  ): Promise<{ url: string; type: LX.Quality; isQualityFallback?: boolean } | null> => {
-    const timeout = new Promise<null>((resolve) =>
-      setTimeout(() => resolve(null), PLUGIN_TIMEOUT_MS)
-    )
-    return Promise.race([tryWithApiSource(apiSourceId), timeout])
-  }
-
-  for (const source of sourceList) {
-    if (triedCount >= maxRetry) break
-    if (global.lx.isPlayedStop) break
-
-    triedCount++
-    console.log(
-      `[PLAYER][quality_strategy] switch_source attempt=${triedCount} plugin="${source.name}" (${source.id})`
-    )
-
-    try {
-      const result = await tryWithApiSourceWithTimeout(source.id)
-
-      if (result?.url) {
-        console.log(
-          `PLAY_STRATEGY SWITCH_SOURCE event=url_returned source=${source.name} action=validate`
-        )
-        const { valid, actualQuality, qualityConfidence } = await validateAudioUrl(
-          result.url,
-          preferredQuality,
-          musicInfo.meta._qualitys,
-          (msg) => console.log(`URL_VALIDATE ${msg}`),
-          { source: musicInfo.source }
-        )
-        if (!valid) {
-          console.log(
-            `PLAY_STRATEGY SWITCH_SOURCE event=url_unplayable source=${source.name} action=next`
-          )
-          continue
-        }
-        const confirmedQuality =
-          qualityConfidence === 'confirmed' &&
-          actualQuality &&
-          QUALITY_RANK.includes(actualQuality as LX.Quality)
-            ? (actualQuality as LX.Quality)
-            : null
-        const declaredQuality =
-          result.isQualityFallback !== true && QUALITY_RANK.includes(result.type)
-            ? result.type
-            : null
-        console.log(`PLAY_STRATEGY SWITCH_SOURCE event=succeeded`)
-        console.log(
-          `PLAY_STRATEGY SWITCH_SOURCE event=selected source=${source.name} source_id=${source.id}`
-        )
-        onToggleSource(musicInfo)
-        return {
-          url: result.url,
-          musicInfo,
-          quality: confirmedQuality ?? declaredQuality ?? preferredQuality,
-          qualityDeclared: confirmedQuality != null || declaredQuality != null,
-          isFromCache: false,
-        }
-      }
-      console.log(
-        `PLAY_STRATEGY SWITCH_SOURCE event=timeout_or_empty source=${source.name} action=next`
-      )
-    } catch (err: unknown) {
-      console.log(
-        `[PLAYER][quality_strategy] switch_source request_failed plugin="${source.name}": ${err instanceof Error ? err.message : String(err)}`
-      )
-    }
-  }
-
-  throw new Error(global.i18n.t('toggle_source_failed'))
 }
 
 const MAIN_PROCESS_TIMEOUT_DEFAULT_SEC = 8
@@ -1062,6 +1093,31 @@ const handleGetOnlineMusicUrlInner = async ({
       }
     })
     .catch(async (err: any) => {
+      if (allowToggleSource !== false) {
+        const candidates = getUserDefinedSourceList(undefined, musicInfo.source)
+        const raced = await racePluginUrls(candidates, musicInfo, targetQuality, 4, 6500)
+        if (raced) {
+          log.info(
+            `[API][fetch] concurrent_fallback_success plugin=${raced.source.name} id=${raced.source.id}`
+          )
+          const playableUrl = isQmcRef(raced.result.url)
+            ? await resolvePlayableUrl(
+                raced.result.url,
+                qmcRequestContextOf(musicInfo.source)
+              )
+            : raced.result.url
+          const declared =
+            raced.result.isQualityFallback !== true &&
+            QUALITY_RANK.includes(raced.result.type)
+          return {
+            musicInfo,
+            url: playableUrl || raced.result.url,
+            quality: declared ? raced.result.type : targetQuality,
+            qualityDeclared: declared,
+            isFromCache: false,
+          }
+        }
+      }
       throw err
     })
 }

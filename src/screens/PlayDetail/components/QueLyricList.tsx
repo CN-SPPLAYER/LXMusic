@@ -391,10 +391,20 @@ interface QueWaitDotsProps {
   playbackRate: number
   lyricHeight: number
   alignY: number
+  textAlign: 'left' | 'center' | 'right'
+  viewportWidth: number
 }
 
 const QueWaitDots = memo(
-  ({ visible, lightDuration, playbackRate, lyricHeight, alignY }: QueWaitDotsProps) => {
+  ({
+    visible,
+    lightDuration,
+    playbackRate,
+    lyricHeight,
+    alignY,
+    textAlign,
+    viewportWidth,
+  }: QueWaitDotsProps) => {
     const opacity = useSharedValue(0)
     const scale = useSharedValue(0)
     const light = useSharedValue(0)
@@ -459,6 +469,19 @@ const QueWaitDots = memo(
       height: dotSize,
       borderRadius: dotSize / 2,
     }
+    const dotsWidth = dotSize * 4
+    const left =
+      textAlign === 'right'
+        ? Math.max(LINE_PADDING_H, viewportWidth - LINE_PADDING_H - dotsWidth)
+        : textAlign === 'center'
+          ? Math.max(LINE_PADDING_H, (viewportWidth - dotsWidth) / 2)
+          : LINE_PADDING_H
+    const transformOrigin =
+      textAlign === 'center'
+        ? 'center bottom'
+        : textAlign === 'right'
+          ? 'right bottom'
+          : 'left bottom'
 
     return (
       <Animated.View
@@ -466,11 +489,11 @@ const QueWaitDots = memo(
         style={[
           styles.waitDots,
           {
-            left: LINE_PADDING_H,
-            width: dotSize * 4,
+            left,
+            width: dotsWidth,
             height: dotSize,
             gap: dotSize * 0.5,
-            transformOrigin: 'left bottom',
+            transformOrigin,
           },
           containerStyle,
         ]}
@@ -964,6 +987,8 @@ export default function QueLyricList({
           playbackRate={playbackRate}
           lyricHeight={fontSize}
           alignY={alignY}
+          textAlign={textAlign}
+          viewportWidth={viewport.width}
         />
       </Animated.View>
     )

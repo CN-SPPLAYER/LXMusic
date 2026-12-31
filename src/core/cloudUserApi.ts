@@ -13,7 +13,6 @@ import {
 } from '@/config/cloudUserApi'
 import {
   getUserApiList,
-  getUserApiScript,
   parseUserApiScriptInfo,
   upsertCloudUserApi,
 } from '@/utils/data'
@@ -76,13 +75,25 @@ const fetchText = async (url: string): Promise<string> => {
   return res.text()
 }
 
-const pickCloudFile = (items: GiteeContentItem[]): GiteeContentItem | null => {
+const pickCloudFiles = (items: GiteeContentItem[]): GiteeContentItem[] => {
   const files = items.filter(
     (item) => item && item.type === 'file' && typeof item.name === 'string' && /\.js$/i.test(item.name)
   )
-  if (!files.length) return null
-  files.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))
-  return files[0]
+  return files.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))
+}
+
+const hashFileKey = (value: string): string => {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash.toString(36)
+}
+
+const cloudIdForIndex = (index: number, file: GiteeContentItem): string => {
+  if (index === 0) return CLOUD_USER_API_ID
+  return `${CLOUD_USER_API_ID}_${hashFileKey(file.path || file.name || String(index))}`
 }
 
 const cloudFileUrl = (item: GiteeContentItem): string => {
@@ -91,21 +102,35 @@ const cloudFileUrl = (item: GiteeContentItem): string => {
   return `${CLOUD_USER_API_RAW_BASE}/${path}`
 }
 
+const isCloudUserApiId = (id: string): boolean =>
+  id === CLOUD_USER_API_ID || id.startsWith(`${CLOUD_USER_API_ID}_`)
+
 const isCloudConfigured = (): boolean => {
   const setting = settingState.setting
-  if (setting['common.apiSource'] === CLOUD_USER_API_ID) return true
+  if (isCloudUserApiId(setting['common.apiSource'])) return true
   if (setting['common.apiSourceMode'] !== 'platform') return false
-  return Object.values(setting['common.apiSourceBySource'] ?? {}).includes(CLOUD_USER_API_ID)
+  return Object.values(setting['common.apiSourceBySource'] ?? {}).some((id) =>
+    isCloudUserApiId(id || '')
+  )
 }
 
-const removeCloudUserApis = async (keepId?: string): Promise<string[]> => {
+const removeCloudUserApis = async (keepIds?: string[]): Promise<string[]> => {
   const list = await getUserApiList()
   const ids = list
-    .filter((api) => api.origin === 'cloud' && api.id !== keepId)
+    .filter((api) => api.origin === 'cloud' && (!keepIds || !keepIds.includes(api.id)))
     .map((api) => api.id)
   if (!ids.length) return []
   await removeUserApi(ids)
   return ids
+}
+
+const loadCloudRuntimes = async (ids: string[]): Promise<void> => {
+  await Promise.allSettled(
+    ids.map(async (id) => {
+      await setUserApi(id, false)
+      await waitUserApiReady(id, 8000)
+    })
+  )
 }
 
 const doSync = async (options: { autoSelect?: boolean } = {}): Promise<CloudSyncResult> => {
@@ -113,21 +138,6 @@ const doSync = async (options: { autoSelect?: boolean } = {}): Promise<CloudSync
     options.autoSelect && !settingState.setting['common.apiSource']
   )
   const shouldLoad = isCloudConfigured() || shouldAutoSelect
-
-  const loadCloudApi = async (changed: boolean): Promise<boolean> => {
-    if (!shouldLoad) return false
-    if (changed) destroyUserApi(CLOUD_USER_API_ID)
-    await setUserApi(CLOUD_USER_API_ID, false)
-    try {
-      await waitUserApiReady(CLOUD_USER_API_ID, 8000)
-      return true
-    } catch (error) {
-      logWarn(
-        `load_failed reason=${error instanceof Error ? error.message : String(error)}`
-      )
-      return false
-    }
-  }
 
   const selectCloudApiIfNeeded = async () => {
     if (!shouldAutoSelect || settingState.setting['common.apiSource']) return
@@ -143,12 +153,13 @@ const doSync = async (options: { autoSelect?: boolean } = {}): Promise<CloudSync
     logInfo(`auto_select id=${CLOUD_USER_API_ID}`)
     setApiSource(CLOUD_USER_API_ID)
   }
+
   try {
     const items = await fetchJson(CLOUD_USER_API_LIST_URL)
     if (!Array.isArray(items)) throw new Error('invalid cloud listing')
 
-    const file = pickCloudFile(items as GiteeContentItem[])
-    if (!file) {
+    const files = pickCloudFiles(items as GiteeContentItem[])
+    if (!files.length) {
       const removed = await removeCloudUserApis()
       if (removed.length) {
         logInfo(`removed_cloud_api ids=${removed.join(',')} reason=cloud_empty`)
@@ -158,37 +169,54 @@ const doSync = async (options: { autoSelect?: boolean } = {}): Promise<CloudSync
       return { action: 'unchanged' }
     }
 
+    const keepIds = files.map((file, index) => cloudIdForIndex(index, file))
     const list = await getUserApiList()
-    const existing = list.find((api) => api.id === CLOUD_USER_API_ID && api.origin === 'cloud')
-    const existingScript = existing ? await getUserApiScript(CLOUD_USER_API_ID) : ''
-    if (existing && existingScript && file.sha && existing.cloudFileSha === file.sha) {
-      const ready = await loadCloudApi(false)
-      void selectCloudApiIfNeeded()
-      if (ready) logInfo(`sync_checked action=unchanged file=${file.name} sha=${file.sha}`)
-      return { action: 'unchanged', id: CLOUD_USER_API_ID, file: file.name }
+    let anyInstalled = false
+    let anyUpdated = false
+
+    const downloads = files.map((file, index) => {
+      const id = keepIds[index]
+      const existing = list.find((api) => api.id === id && api.origin === 'cloud')
+      if (existing && existing.cloudFileSha && file.sha && existing.cloudFileSha === file.sha) {
+        return Promise.resolve({ index, file, script: null as string | null })
+      }
+      return fetchText(cloudFileUrl(file))
+        .then((raw) => ({ index, file, script: raw.replace(/^\uFEFF/, '') }))
+        .catch((error) => {
+          logWarn(
+            `download_failed file=${file.name} reason=${error instanceof Error ? error.message : String(error)}`
+          )
+          return { index, file, script: null as string | null }
+        })
+    })
+
+    const results = await Promise.all(downloads)
+    for (const { index, file, script } of results) {
+      if (script == null) continue
+      if (!parseUserApiScriptInfo(script)) {
+        logWarn(`skip_invalid_script file=${file.name}`)
+        continue
+      }
+      const id = keepIds[index]
+      const { changed, isNew } = await upsertCloudUserApi(id, script, file.sha)
+      if (changed && isUserApiRuntimeReady(id)) destroyUserApi(id)
+      if (changed && isNew) anyInstalled = true
+      else if (changed) anyUpdated = true
+      logInfo(
+        `upsert_cloud file=${file.name} id=${id} action=${changed ? (isNew ? 'installed' : 'updated') : 'unchanged'} size=${script.length}`
+      )
     }
-
-    const script = (await fetchText(cloudFileUrl(file))).replace(/^﻿/, '')
-    if (!parseUserApiScriptInfo(script)) throw new Error('cloud script has no valid header')
-
-    const { changed, isNew } = await upsertCloudUserApi(CLOUD_USER_API_ID, script, file.sha)
     setUserApiList(await getUserApiList())
 
-    await loadCloudApi(changed)
+    if (shouldLoad) await loadCloudRuntimes(keepIds)
     void selectCloudApiIfNeeded()
 
-    const stale = await removeCloudUserApis(CLOUD_USER_API_ID)
+    const stale = await removeCloudUserApis(keepIds)
     if (stale.length) logInfo(`removed_stale_cloud_api ids=${stale.join(',')}`)
 
-    logInfo(
-      `sync_done action=${changed ? (isNew ? 'installed' : 'updated') : 'unchanged'} ` +
-        `file=${file.name} size=${script.length} sha=${file.sha ?? '-'}`
-    )
-    return {
-      action: changed ? (isNew ? 'installed' : 'updated') : 'unchanged',
-      id: CLOUD_USER_API_ID,
-      file: file.name,
-    }
+    const action = anyInstalled ? 'installed' : anyUpdated ? 'updated' : 'unchanged'
+    logInfo(`sync_done action=${action} count=${files.length} primary=${files[0]?.name ?? '-'}`)
+    return { action, id: keepIds[0], file: files[0]?.name }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     logWarn(`sync_failed reason=${message}`)

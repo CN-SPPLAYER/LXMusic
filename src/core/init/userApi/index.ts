@@ -358,7 +358,10 @@ export default async (setting: LX.AppSetting) => {
       log.warn('ACCOUNT user_api_downgraded reason=unsupported fallback=single_plugin_mode')
     }
   }
-  const pluginsToLoad = list.filter((api) => configuredApiIds.has(api.id))
+  const pluginsToLoad = list.filter(
+    (api) =>
+      configuredApiIds.has(api.id) || (supportsMultiUserApi && api.origin === 'cloud')
+  )
   void Promise.allSettled(pluginsToLoad.map((api) => setUserApi(api.id, false)))
 
   initCloudUserApiSync()

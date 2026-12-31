@@ -116,7 +116,7 @@ test('云端音源必须从 Gitee 音源目录拉取，槽位 id 必须以 user_
 test('云端同步只更新/卸载 origin 为 cloud 的插件，用户音源不受影响', () => {
   const src = read('core/cloudUserApi.ts')
   assert.match(src, /api\.origin === 'cloud'/)
-  assert.match(src, /upsertCloudUserApi\(CLOUD_USER_API_ID, script, file\.sha\)/)
+  assert.match(src, /upsertCloudUserApi\(id, script, file\.sha\)/)
   assert.match(src, /removeCloudUserApis/)
   assert.doesNotMatch(src, /removeUserApi\(list\.filter/)
 })
@@ -124,13 +124,13 @@ test('云端同步只更新/卸载 origin 为 cloud 的插件，用户音源不�
 test('云端音源启动检查必须按 Gitee sha 跳过下载，未变化不重载', () => {
   const src = read('core/cloudUserApi.ts')
   assert.match(src, /existing\.cloudFileSha === file\.sha/)
-  assert.match(src, /sync_checked action=unchanged/)
-  assert.match(src, /if \(!shouldLoad\) return false/)
+  assert.match(src, /if \(shouldLoad\) await loadCloudRuntimes\(keepIds\)/)
+  assert.match(src, /if \(changed && isUserApiRuntimeReady\(id\)\) destroyUserApi\(id\)/)
 })
 
 test('云端目录为空时必须卸载云端音源（而不是保留旧脚本）', () => {
   const src = read('core/cloudUserApi.ts')
-  assert.match(src, /if \(!file\) \{[\s\S]{0,400}removeCloudUserApis\(\)/)
+  assert.match(src, /if \(!files\.length\) \{[\s\S]{0,400}removeCloudUserApis\(\)/)
   assert.match(src, /removed_cloud_api/)
 })
 
