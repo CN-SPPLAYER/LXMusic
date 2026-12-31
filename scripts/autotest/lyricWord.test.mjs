@@ -3,9 +3,15 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { parseWordLyric, convertAbsoluteWordLyric } = require('../../.tmp/autotest/src/plugins/lyricWord.js')
+const { parseWordLyric, convertAbsoluteWordLyric, normalizeLineFractions } = require('../../.tmp/autotest/src/plugins/lyricWord.js')
 
 const joinWords = (words) => words.map((w) => w.text).join('')
+
+test('fractional timestamps use the same units for inline and absolute words', () => {
+  assert.equal(normalizeLineFractions('[00:01.5][00:02.05][00:03.005]A'), '[00:01.500][00:02.050][00:03.005]A')
+  assert.equal(parseWordLyric('[00:01.5]<0,300>A')[0].time, 1500)
+  assert.equal(parseWordLyric('[00:02.05]<0,300>B')[0].time, 2050)
+})
 
 test('wy yrc：逐字文本必须与整行文本逐字符相等（含首尾空格）', () => {
   const lxlyric = [

@@ -40,8 +40,19 @@ test('采样抖动只调整推进速度，播放时钟位置和当前行不回�
     maxLag = Math.max(maxLag, Math.abs(now - position))
   }
   assert.ok(syncCount > 100)
-  assert.ok(maxLag < 200)
+  assert.ok(maxLag < 150, `peak error ${maxLag} ms`)
   assert.equal(lastLine, 9)
+})
+
+test('word fill respects playback boundaries, seeks and recycled rows', () => {
+  const { wordProgress } = require('../../.tmp/autotest/src/core/player/lyricTimeline.js')
+  assert.equal(typeof wordProgress, 'function')
+  assert.equal(wordProgress(false, 2500, 1000, 500, 3000), 0)
+  assert.equal(wordProgress(true, 999, 1000, 500, 3000), 0)
+  assert.equal(wordProgress(true, 1250, 1000, 500, 3000), 0.5)
+  assert.equal(wordProgress(true, 1500, 1000, 500, 3000), 1)
+  assert.equal(wordProgress(true, 3000, 1000, 500, 3000), 0)
+  assert.equal(wordProgress(true, 1000, 1000, 500, 3000), 0)
 })
 
 test('正向大幅落后会立即对齐，回退样本不会产生倒放或瞬时跳变', () => {

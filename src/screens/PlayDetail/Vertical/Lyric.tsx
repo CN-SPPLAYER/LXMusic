@@ -5,11 +5,7 @@ import {
   PanResponder,
   useWindowDimensions,
 } from 'react-native'
-import {
-  isCurrentWordLyricForced,
-  useLrcSet,
-  useLrcWordSet,
-} from '@/plugins/lyric'
+import { useLyricLines } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { useTheme } from '@/store/theme/hook'
@@ -87,15 +83,14 @@ const LyricHeader = memo(() => {
 })
 
 export default ({ active = true }: { active?: boolean }) => {
-  const lyricLines = useLrcSet()
-  const wordLines = useLrcWordSet()
+  const { lyricLines, wordLines, forced } = useLyricLines()
   const activeLine = useActiveLyricLine(lyricLines)
   const theme = useTheme()
 
   const lrcFontSize = usePlayDetailProfileValue('playDetail.vertical.style.lrcFontSize')
   const lyricTextAlign = usePlayDetailProfileValue('playDetail.style.align')
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
-  const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
+  const shouldShowWordLyric = isWordLyricEnabled || forced
   const isLyricBold = useSettingValue('player.isLyricBold')
   const [previewFontSize, setPreviewFontSize] = useState<number | null>(null)
   const activeLrcFontSize = previewFontSize ?? lrcFontSize

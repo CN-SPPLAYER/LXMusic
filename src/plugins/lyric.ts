@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Lyric, { type Lines } from 'lrc-file-parser'
-import { parseWordLyric } from './lyricWord'
+import { log } from '@/utils/log'
+import { normalizeLineFractions, parseWordLyric } from './lyricWord'
 import { buildWordLineTable } from './wordLineTable'
 import { getLogFilter } from '@/utils/debugLog'
 
@@ -10,7 +11,6 @@ export type WordLines = (Word[] | null)[]
 
 type PlayHook = (line: number, text: string) => void
 type SetLyricHook = (lines: Lines) => void
-type WordSetHook = (lines: WordLines) => void
 
 const lrcTools = {
   isInited: false,
@@ -21,7 +21,6 @@ const lrcTools = {
   setLyricHooks: [] as SetLyricHook[],
   wordText: '',
   wordLines: [] as WordLines,
-  wordSetHooks: [] as WordSetHook[],
   isPlay: false,
   isShowTranslation: false,
   isShowRoma: false,
@@ -51,16 +50,12 @@ const lrcTools = {
     this.wordLines = buildWordLineTable(lines, parsedWordLines)
     for (const hook of this.playHooks) hook(-1, '')
     for (const hook of this.setLyricHooks) hook(lines)
-    for (const hook of this.wordSetHooks) hook(this.wordLines)
     if (getLogFilter('lyric')) {
       const blankLines = lines.filter(
         (line) => !line.text.trim() && line.extendedLyrics.every((lrc) => !lrc.trim())
       ).length
-      console.log(
+      log.info(
         `[LYRIC][parse] | main_lines=${lines.length} blank_lines=${blankLines} word_lines=${this.wordLines.filter(Boolean).length}`
-      )
-      console.log(
-        `[LYRIC][parse] head5=${JSON.stringify(lines.slice(0, 5).map((line) => ({ time: line.time, text: line.text })))}`
       )
     }
   },
@@ -78,19 +73,12 @@ const lrcTools = {
   removeSetLyricHook(hook: SetLyricHook) {
     this.setLyricHooks.splice(this.setLyricHooks.indexOf(hook), 1)
   },
-  addWordSetHook(hook: WordSetHook) {
-    this.wordSetHooks.push(hook)
-    hook(this.wordLines)
-  },
-  removeWordSetHook(hook: WordSetHook) {
-    this.wordSetHooks.splice(this.wordSetHooks.indexOf(hook), 1)
-  },
   setLyric(wordLyric?: string) {
     const extendedLyrics = [] as string[]
     if (this.isShowTranslation && this.translationText) extendedLyrics.push(this.translationText)
     if (this.isShowRoma && this.romaText) extendedLyrics.push(this.romaText)
     this.wordText = wordLyric ?? ''
-    this.lrc?.setLyric(this.lyricText, extendedLyrics)
+    this.lrc?.setLyric(normalizeLineFractions(this.lyricText), extendedLyrics.map(normalizeLineFractions))
   },
 }
 
@@ -112,10 +100,9 @@ export const setLyric = (
   lrcTools.romaText = romalrc
   lrcTools.setLyric(wordLyric)
   if (getLogFilter('lyric')) {
-    console.log(
+    log.info(
       `[LYRIC][set] | chars=${lyric.length} translation=${translation ? 'yes' : 'no'} romaji=${romalrc ? 'yes' : 'no'} word_by_word=${wordLyric ? 'yes' : 'no'}`
     )
-    console.log(`[LYRIC][set] lyric:\n${lyric || '(empty)'}`)
   }
 }
 export const setPlaybackRate = (playbackRate: number) => {
@@ -174,32 +161,18 @@ export const useLrcPlay = (autoUpdate = true) => {
   return lrcInfo
 }
 
-export const useLrcSet = () => {
-  const [lines, setLines] = useState<Lines>(lrcTools.currentLines)
+const lyricSnapshot = () => ({
+  lyricLines: lrcTools.currentLines,
+  wordLines: lrcTools.wordLines,
+  forced: isCurrentWordLyricForced(),
+})
+
+export const useLyricLines = () => {
+  const [snapshot, setSnapshot] = useState(lyricSnapshot)
   useEffect(() => {
-    const callback = (lines: Lines) => {
-      setLines(lines)
-    }
-    lrcTools.addSetLyricHook(callback)
-    return () => {
-      lrcTools.removeSetLyricHook(callback)
-    }
+    const update = () => setSnapshot(lyricSnapshot())
+    lrcTools.addSetLyricHook(update)
+    return () => lrcTools.removeSetLyricHook(update)
   }, [])
-
-  return lines
-}
-
-export const useLrcWordSet = () => {
-  const [wordLines, setWordLines] = useState<WordLines>(lrcTools.wordLines)
-  useEffect(() => {
-    const callback = (lines: WordLines) => {
-      setWordLines(lines)
-    }
-    lrcTools.addWordSetHook(callback)
-    return () => {
-      lrcTools.removeWordSetHook(callback)
-    }
-  }, [])
-
-  return wordLines
+  return snapshot
 }

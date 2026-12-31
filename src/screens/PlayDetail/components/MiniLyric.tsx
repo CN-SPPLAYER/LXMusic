@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { TouchableOpacity, View } from 'react-native'
 import Animated, {
   cancelAnimation,
@@ -10,7 +10,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated'
-import { isCurrentWordLyricForced, useLrcSet, useLrcWordSet } from '@/plugins/lyric'
+import { useLyricLines } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 import { scaleSizeW, setSpText } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
@@ -56,11 +56,10 @@ const MiniLyric = ({
   availableHeight?: number
 }) => {
   const theme = useTheme()
-  const lyricLines = useLrcSet()
-  const wordLines = useLrcWordSet()
-  const activeLine = useActiveLyricLine(lyricLines, 140)
+  const { lyricLines, wordLines, forced } = useLyricLines()
+  const activeLine = useActiveLyricLine(lyricLines)
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
-  const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
+  const shouldShowWordLyric = isWordLyricEnabled || forced
   const dissolveEffect = !!useSettingValue('player.lyricDissolveEffect')
   const textAlign = usePlayDetailProfileValue('playDetail.style.miniLyricAlign')
   const miniLyricFontSize = usePlayDetailProfileValue('playDetail.style.miniLyricFontSize')
@@ -72,14 +71,11 @@ const MiniLyric = ({
   const lyricColors = useLyricColors()
   const activeColor = lyricColors?.active ?? (theme.isDark ? theme['c-font'] : theme['c-primary'])
   const unplayedColor = lyricColors?.wordUnplayed ?? theme['c-300']
-  const translationColor = lyricColors?.activeTranslation ?? activeColor
-  const placeholderColor = lyricColors?.inactiveTranslation ?? theme['c-font-label']
 
-  const [displayIndex, setDisplayIndex] = useState(activeLine)
+  const displayIndex = activeLine
   const [outgoingIndex, setOutgoingIndex] = useState<number | null>(null)
   const displayIndexRef = useRef(activeLine)
   const transitionIdRef = useRef(0)
-  const transitionRunningRef = useRef(false)
   const prevLyricLinesRef = useRef(lyricLines)
   const handoff = useSharedValue(1)
   const direction = useSharedValue(1)
@@ -87,7 +83,6 @@ const MiniLyric = ({
 
   const finishHandoff = useCallback((transitionId: number) => {
     if (transitionId !== transitionIdRef.current) return
-    transitionRunningRef.current = false
     setOutgoingIndex(null)
   }, [])
 
@@ -95,7 +90,7 @@ const MiniLyric = ({
     if (finished) finishHandoff(transitionId)
   }, [finishHandoff])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const linesChanged = prevLyricLinesRef.current !== lyricLines
     prevLyricLinesRef.current = lyricLines
     const prev = displayIndexRef.current
@@ -112,10 +107,8 @@ const MiniLyric = ({
       !lyricLines[prev] ||
       !lyricLines[activeLine]
     ) {
-      transitionRunningRef.current = false
       displayIndexRef.current = activeLine
       setOutgoingIndex(null)
-      setDisplayIndex(activeLine)
       handoff.value = 1
       return
     }
@@ -123,10 +116,8 @@ const MiniLyric = ({
     const delta = activeLine - prev
     direction.value = delta >= 0 ? 1 : -1
     slideMotion.value = Math.abs(delta) === 1 ? 1 : 0
-    transitionRunningRef.current = true
     displayIndexRef.current = activeLine
     setOutgoingIndex(prev)
-    setDisplayIndex(activeLine)
     handoff.value = 0
     handoff.value = withTiming(
       1,
@@ -179,7 +170,8 @@ const MiniLyric = ({
   )
 
   const outgoingDissolved =
-    dissolveEffect && shouldShowWordLyric && (wordLines[outgoingIndex ?? -1]?.length ?? 0) > 0
+    dissolveEffect && shouldShowWordLyric && outgoingIndex != null &&
+    outgoingIndex === activeLine - 1 && !!wordLines[outgoingIndex]?.length
   const outgoingFade = !outgoingDissolved
   const outgoingStyle = useAnimatedStyle(() => ({
     opacity: outgoingFade
@@ -196,13 +188,13 @@ const MiniLyric = ({
   }), [outgoingFade])
 
   const incomingStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(handoff.value, [0, 0.25, 0.8, 1], [0, 0, 1, 1], Extrapolation.CLAMP),
+    opacity: interpolate(handoff.value, [0, 0.65, 1], [0.35, 1, 1], Extrapolation.CLAMP),
     transform: [
       {
         translateY:
           direction.value *
           slideMotion.value *
-          interpolate(handoff.value, [0, 0.25, 1], [SLIDE_IN, SLIDE_IN, 0], Extrapolation.CLAMP),
+          interpolate(handoff.value, [0, 1], [SLIDE_IN, 0], Extrapolation.CLAMP),
       },
     ],
   }))
@@ -213,6 +205,7 @@ const MiniLyric = ({
     const trans = line.extendedLyrics.find((lrc) => lrc.trim() !== '') ?? null
     const words = shouldShowWordLyric ? wordLines[index] : null
     const timing = timingFor(index)
+    const playedColor = opts.dim || (shouldShowWordLyric && !words?.length) ? unplayedColor : activeColor
     if (opts.karaoke) {
       return (
         <Fragment key={`g-${index}`}>
@@ -222,8 +215,8 @@ const MiniLyric = ({
             lineTime={timing.lineTime}
             total={timing.total}
             dissolveAt={timing.dissolveAt}
-            unplayedColor={opts.dim ? activeColor : unplayedColor}
-            playedColor={activeColor}
+            unplayedColor={unplayedColor}
+            playedColor={playedColor}
             isActive={true}
             size={fontSize}
             textAlign={textAlign}
@@ -231,7 +224,7 @@ const MiniLyric = ({
             numberOfLines={1}
             lineHeight={rowLineHeight}
             rowLabel={`${labelPrefix}当前行`}
-            allowDissolve={true}
+            allowDissolve={!opts.dim || outgoingDissolved}
           />
           {trans ? (
             <LyricWord
@@ -240,8 +233,8 @@ const MiniLyric = ({
               lineTime={timing.lineTime}
               total={timing.total}
               dissolveAt={timing.dissolveAt}
-              unplayedColor={opts.dim ? translationColor : unplayedColor}
-              playedColor={translationColor}
+              unplayedColor={unplayedColor}
+              playedColor={playedColor}
               isActive={true}
               size={fontSize}
               textAlign={textAlign}
@@ -249,7 +242,7 @@ const MiniLyric = ({
               numberOfLines={1}
               lineHeight={rowLineHeight}
               rowLabel={`${labelPrefix}翻译行`}
-              allowDissolve={true}
+              allowDissolve={!opts.dim || outgoingDissolved}
             />
           ) : null}
         </Fragment>
@@ -260,10 +253,11 @@ const MiniLyric = ({
         <Text
           numberOfLines={1}
           size={fontSize}
-          color={opts.dim ? placeholderColor : unplayedColor}
+          color={unplayedColor}
           style={{
             textAlign,
             lineHeight: rowLineHeight,
+            opacity: 0.4,
             includeFontPadding: false,
             fontFamily: lyricFontFamily,
           }}
@@ -274,11 +268,11 @@ const MiniLyric = ({
           <Text
             numberOfLines={1}
             size={fontSize}
-            color={placeholderColor}
+            color={unplayedColor}
             style={{
               textAlign,
               lineHeight: rowLineHeight,
-              opacity: 0.8,
+              opacity: 0.3,
               includeFontPadding: false,
               fontFamily: lyricFontFamily,
             }}
@@ -319,7 +313,7 @@ const MiniLyric = ({
       ) : (
         <Text
           size={fontSize}
-          color={placeholderColor}
+          color={unplayedColor}
           style={{ textAlign, fontFamily: lyricFontFamily }}
         >
           ...

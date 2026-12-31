@@ -91,8 +91,10 @@ export default () => {
   const getCurrentTime = (forceResync = false) => {
     if (seekPending) return
     const id = playerState.musicInfo.id
+    const version = seekVersion
     const startedAt = Date.now()
     void getPosition().then((rawPosition) => {
+      if (version !== seekVersion || seekPending) return
       if (rawPosition == null || id != playerState.musicInfo.id) return
       const rate = settingState.setting['player.playbackRate'] || 1
       let position = rawPosition

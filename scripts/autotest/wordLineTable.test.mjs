@@ -20,6 +20,15 @@ const mod = { exports: {} }
 new Function('module', 'exports', code)(mod, mod.exports)
 const { buildWordLineTable } = mod.exports
 
+test('a nearby empty row cannot consume timing; preserve displayed spacing and punctuation', () => {
+  const words = [{ text: 'one', startTime: 50, time: 200 }, { text: 'two', startTime: 450, time: 300 }]
+  const rows = [{ time: 900, text: '' }, { time: 1000, text: 'one, two!' }]
+  assert.deepEqual(buildWordLineTable(rows, [{ time: 1000, words }]), [null, [
+    { ...words[0], text: 'one, ' }, { ...words[1], text: 'two!' },
+  ]])
+  assert.deepEqual(buildWordLineTable(rows, []), [null, null])
+})
+
 const lines = [
   { time: 1000, text: '第一条歌词', extendedLyrics: [] },
   { time: 3000, text: '第二条歌词', extendedLyrics: [] },

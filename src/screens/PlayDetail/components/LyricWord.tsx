@@ -19,6 +19,8 @@ import Text from '@/components/common/Text'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 import { lyricAnimDriver } from './LyricAnimDriver'
 import KaraokeLine from './KaraokeLine'
+import QueWordLine from './QueWordLine'
+import { setSpText } from '@/utils/pixelRatio'
 import LyricDissolve from './LyricDissolve'
 import { type Word } from '@/plugins/lyric'
 import { useSettingValue } from '@/store/setting/hook'
@@ -485,7 +487,7 @@ const MeasuredLyricWord = ({
   const renderScrollLine = () => {
     const skia = skiaLines?.[0]
     if (showHighlight && skia && skia.chars.length === text.length && skia.lineEnd > 0) {
-      const line = (
+      const fallback = (
         <KaraokeLine
           text={text}
           chars={skia.chars}
@@ -500,6 +502,24 @@ const MeasuredLyricWord = ({
           highlightOpacity={highlightOpacity}
         />
       )
+      const fontSize = setSpText(size)
+      const line = scrollWhenOverflow && words?.length && textWidth > 0 ? (
+        <QueWordLine
+          singleLine
+          words={words}
+          lineTime={lineTime}
+          nextLineTime={dissolveAt || Infinity}
+          width={textWidth}
+          fontSize={fontSize}
+          lineHeight={lineHeight ?? Math.ceil(fontSize * 1.3)}
+          textAlign={textAlign ?? 'left'}
+          fontWeight={fontWeight === '700' ? '700' : '400'}
+          isCurrent={isActive}
+          playedColor={playedColor}
+          unplayedColor={unplayedColor}
+          fallback={fallback}
+        />
+      ) : fallback
       if (dissolveEffect) {
         return withDissolve(
           line,
@@ -682,7 +702,7 @@ const MeasuredLyricWord = ({
               ) : (
                 <Text
                   size={size}
-                  color={usedPlayedColor}
+                  color={unplayedColor}
                   style={[sharedStyle, { width: textWidth > 0 ? textWidth : 99999 }]}
                   textBreakStrategy="simple"
                   numberOfLines={1}

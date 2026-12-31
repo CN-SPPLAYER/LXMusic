@@ -71,6 +71,8 @@ half4 main(float2 fragCoord) {
   half4 color = albumMap.eval(uv * u_resolution);
   float dist = length(vUV - float2(0.5));
   color.rgb *= 0.65 + 0.35 * (1.0 - smoothstep(0.25, 0.85, dist));
+  float noise = fract(52.9829189 * fract(dot(fragCoord, float2(0.06711056, 0.00583715))));
+  color.rgb += (noise - 0.5) / 255.0;
   return color;
 }
 `

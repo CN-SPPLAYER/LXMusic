@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, PanResponder } from 'react-native'
-import {
-  isCurrentWordLyricForced,
-  useLrcSet,
-  useLrcWordSet,
-} from '@/plugins/lyric'
+import { useLyricLines } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { useSettingValue } from '@/store/setting/hook'
@@ -16,13 +12,12 @@ import QueLyricList from '../components/QueLyricList'
 import { useActiveLyricLine } from '../components/useActiveLyricLine'
 
 export default () => {
-  const lyricLines = useLrcSet()
-  const wordLines = useLrcWordSet()
+  const { lyricLines, wordLines, forced } = useLyricLines()
   const activeLine = useActiveLyricLine(lyricLines)
   const lrcFontSize = usePlayDetailProfileValue('playDetail.horizontal.style.lrcFontSize')
   const lyricTextAlign = usePlayDetailProfileValue('playDetail.style.align')
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
-  const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
+  const shouldShowWordLyric = isWordLyricEnabled || forced
   const isLyricBold = useSettingValue('player.isLyricBold')
   const isShowLyricProgressSetting = usePlayDetailProfileValue(
     'playDetail.isShowLyricProgressSetting'

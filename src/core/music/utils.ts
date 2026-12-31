@@ -139,13 +139,9 @@ export const logLyricInfo = (
   if (!getLogFilter('lyric')) return
   const lyric = lyricInfo.lyric ?? ''
   const lineCount = lyric ? lyric.split(/\r\n|\n|\r/).length : 0
-  console.log(
-    `[LYRIC][parse] ${stage} | source=${musicInfo.source ?? '-'} id=${musicInfo.id ?? '-'} | ${musicInfo.name ?? '-'} - ${musicInfo.singer ?? '-'} | lines=${lineCount} visible_timed_lines=${hasVisibleTimedLyric(lyric)}`
+  log.info(
+    `[LYRIC][parse] ${stage} | source=${musicInfo.source ?? '-'} lines=${lineCount} visible_timed_lines=${hasVisibleTimedLyric(lyric)} word_by_word=${!!lyricInfo.lxlyric}`
   )
-  console.log(`[LYRIC][parse] ${stage} lyric:\n${lyric || '(empty)'}`)
-  if (lyricInfo.tlyric) console.log(`[LYRIC][parse] ${stage} tlyric:\n${lyricInfo.tlyric}`)
-  if (lyricInfo.rlyric) console.log(`[LYRIC][parse] ${stage} rlyric:\n${lyricInfo.rlyric}`)
-  if (lyricInfo.lxlyric) console.log(`[LYRIC][parse] ${stage} lxlyric:\n${lyricInfo.lxlyric}`)
 }
 const otherSourceCache = new Map<
   LX.Music.MusicInfo | LX.Download.ListItem,
@@ -499,7 +495,7 @@ export const getPlayQuality = (
         const msg = `preferred=${preferredQuality} -> actual=${quality}`
         if (msg !== lastLoggedQualitySelection) {
           lastLoggedQualitySelection = msg
-          console.log(`QUALITY_SELECT ${msg}`)
+          log.info(`QUALITY_SELECT ${msg}`)
         }
       }
       return quality
@@ -510,7 +506,7 @@ export const getPlayQuality = (
     const msg = `preferred=${preferredQuality} -> fallback=128k`
     if (msg !== lastLoggedQualitySelection) {
       lastLoggedQualitySelection = msg
-      console.log(`QUALITY_SELECT ${msg}`)
+      log.info(`QUALITY_SELECT ${msg}`)
     }
   }
   return '128k'
@@ -572,13 +568,13 @@ export const getOnlineOtherSourceMusicUrl = async ({
       (originalSinger.includes(candidateSinger) || candidateSinger.includes(originalSinger))
 
     if (!nameMatch || !singerMatch) {
-      console.log(
+      log.info(
         `[PLAYER][source_check] skip source=${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" | name_match=${nameMatch} singer_match=${singerMatch}`
       )
       continue
     }
 
-    console.log(
+    log.info(
       `[PLAYER][source_check] matched source=${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}"`
     )
 
@@ -643,7 +639,7 @@ export const getOnlineOtherSourceMusicUrl = async ({
         if (!result.url || result.url.length < 10) return result
         const url = await toQmcRefResolved(result as any, musicInfo)
         if (url !== result.url) {
-          console.log(
+          log.info(
             `[QMC] 命中加密音质 format=${(result as any).format || 'unknown'} action=use_local_stream`
           )
         }
@@ -855,7 +851,7 @@ export const tryUserDefinedSourceToggle = async ({
     result.isQualityFallback !== true && QUALITY_RANK.includes(result.type)
       ? result.type
       : null
-  console.log(
+  log.info(
     `PLAY_STRATEGY SWITCH_SOURCE event=succeeded mode=concurrent source="${source.name}" source_id=${source.id}`
   )
   onToggleSource(musicInfo)
@@ -928,8 +924,7 @@ export const getWyCloudMusicUrl = async (musicInfo: LX.Music.MusicInfo): Promise
     const url = await musicSdk.wy.extended.getCloudMusicUrl(cloudSongId)
     if (!url) throw new Error('get_cloud_play_url_failed')
     const elapsed = Date.now() - startedAt
-    console.log(`WY_CLOUD event=success elapsed=${elapsed}ms url=${url} ${songTag}`)
-    log.info(`WY_CLOUD event=success elapsed=${elapsed}ms url=${url} ${songTag}`)
+    log.info(`WY_CLOUD event=success elapsed=${elapsed}ms ${songTag}`)
     return url
   } catch (error) {
     const elapsed = Date.now() - startedAt
@@ -989,7 +984,7 @@ const handleGetOnlineMusicUrlInner = async ({
     if (!musicInfo.meta.songmid || musicInfo.meta.songmid === undefined) {
       const fallbackSongmid =
         musicInfo.songmid || musicInfo.meta.songId || musicInfo.meta.id || musicInfo.id
-      console.log('[TX songmid fallback]', {
+      log.info('[TX songmid fallback]', {
         currentSongmid: musicInfo.meta.songmid,
         fallbackSongmid,
         musicInfoSongmid: musicInfo.songmid,
@@ -1066,7 +1061,7 @@ const handleGetOnlineMusicUrlInner = async ({
       }
       const url = await toQmcRefResolved(result, musicInfo)
       if (url !== result.url) {
-        console.log(
+        log.info(
           `[QMC] 命中加密音质 format=${result.format || 'unknown'} action=use_local_stream`
         )
       }
@@ -1142,7 +1137,7 @@ export const getOnlineOtherSourcePicUrl = async ({
   while ((musicInfo = musicInfos.shift()!)) {
     if (retryedSource.includes(musicInfo.source)) continue
     retryedSource.push(musicInfo.source)
-    console.log(
+    log.info(
       `[PLAYER][toggle_source][pic] try source=${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" | ${musicInfo.interval}`
     )
     onToggleSource(musicInfo)
@@ -1166,7 +1161,7 @@ export const getOnlineOtherSourcePicUrl = async ({
       return { musicInfo, url, isFromCache: false }
     })
     .catch((err: any) => {
-      console.log(err)
+      log.warn('PLAYER source request failed')
       return getOnlineOtherSourcePicUrl({ musicInfos, onToggleSource, isRefresh, retryedSource })
     })
 }
@@ -1199,7 +1194,7 @@ export const handleGetOnlinePicUrl = async ({
       return { musicInfo, url, isFromCache: false }
     })
     .catch(async (err: any) => {
-      console.log(err)
+      log.warn('PLAYER source request failed')
       if (!allowToggleSource) throw err
       onToggleSource()
 
@@ -1278,7 +1273,7 @@ export const getOnlineOtherSourceLyricInfo = async ({
   while ((musicInfo = musicInfos.shift()!)) {
     if (retryedSource.includes(musicInfo.source)) continue
     retryedSource.push(musicInfo.source)
-    console.log(
+    log.info(
       `[PLAYER][toggle_source][lyric] try source=${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" | ${musicInfo.interval}`
     )
     onToggleSource(musicInfo)
@@ -1295,7 +1290,7 @@ export const getOnlineOtherSourceLyricInfo = async ({
   try {
     lyricInfo = await requestOnlineLyric(musicInfo, 'toggle_source')
   } catch (err) {
-    console.log(err)
+    log.warn('PLAYER source request failed')
     return getOnlineOtherSourceLyricInfo({ musicInfos, onToggleSource, isRefresh, retryedSource })
   }
   if (!hasUsableLyricText(lyricInfo.lyric)) {
@@ -1331,7 +1326,7 @@ export const handleGetOnlineLyricInfo = async (options: {
     lyricInfo = await requestOnlineLyric(musicInfo)
   } catch (err) {
     if (getLogFilter('lyric')) {
-      console.log(
+      log.info(
         `[LYRIC][parse] online_fetch_failed | source=${musicInfo.source} id=${musicInfo.id} | ${err instanceof Error ? err.message : String(err)}`
       )
     }
@@ -1340,7 +1335,7 @@ export const handleGetOnlineLyricInfo = async (options: {
 
   if (!hasUsableLyricText(lyricInfo.lyric)) {
     if (getLogFilter('lyric')) {
-      console.log(
+      log.info(
         `[LYRIC][parse] online_empty_lyric | source=${musicInfo.source} id=${musicInfo.id} lines=0`
       )
     }

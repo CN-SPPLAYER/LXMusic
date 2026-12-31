@@ -1,4 +1,10 @@
-export const LYRIC_LINE_AHEAD_MS = 280
+export const LYRIC_LINE_AHEAD_MS = 0
+
+export const wordProgress = (active: boolean, now: number, start: number, duration: number, end: number) => {
+  'worklet'
+  if (!active || now <= start || now >= end) return 0
+  return Math.min(1, (now - start) / Math.max(1, duration))
+}
 
 export const findLyricLineIndex = (times: number[], positionMs: number, aheadMs = 0) => {
   'worklet'

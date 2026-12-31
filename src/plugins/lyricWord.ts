@@ -5,14 +5,16 @@ type ParsedWord = { text: string; startTime: number; time: number }
 const absoluteTimeTag = /<(\d{1,3}):([0-5]\d)(?:\.(\d{1,3}))?>/g
 const lineTimeTag = /^\[(\d+):(\d+)(?:\.(\d+))?\]/
 
-const parseTime = (minutes: string, seconds: string, fraction = '') =>
-  (Number(minutes) * 60 + Number(seconds)) * 1000 + Number(fraction || '0')
-
 const parseFractionMs = (fraction = '') =>
   Number((fraction || '0').padEnd(3, '0').slice(0, 3))
 
 const parseTimeMs = (minutes: string, seconds: string, fraction = '') =>
   (Number(minutes) * 60 + Number(seconds)) * 1000 + parseFractionMs(fraction)
+
+export const normalizeLineFractions = (text: string) =>
+  text.replace(/\[(\d+:\d+)\.(\d{1,2})\]/g, (_, time: string, fraction: string) =>
+    `[${time}.${fraction.padEnd(3, '0')}]`
+  )
 
 const formatTime = (time: number) => {
   const minutes = Math.floor(time / 60_000)
@@ -181,7 +183,7 @@ export const parseWordLyric = (text: string): ParsedWordLine[] => {
     const raw = normalizeWordLyricLine(rawLine)
     const match = raw.match(lineTimeTag)
     if (!match) continue
-    const lineTime = parseTime(match[1], match[2], match[3])
+    const lineTime = parseTimeMs(match[1], match[2], match[3])
     const content = raw.slice(match[0].length)
     const words: ParsedWord[] = []
     const wordTimeTag = /<(\d+),(\d+)(?:,\d+)?>([^<]*)/g

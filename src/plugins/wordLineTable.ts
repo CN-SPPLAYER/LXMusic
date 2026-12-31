@@ -15,35 +15,27 @@ const fillZeroDurations = (words: Word[]): Word[] => {
   return filled
 }
 
-const fitsText = (words: Word[], text: string) => {
-  let joined = ''
-  for (const word of words) joined += word.text
-  return joined === text
-}
-
-const refitEdges = (words: Word[], text: string): Word[] | null => {
-  const joined = words.map((word) => word.text).join('')
-  if (joined === text) return words
-  if (joined.trim() !== text.trim()) return null
-  const lead = Array.from(text).length - Array.from(text.trimStart()).length
-  const trail = Array.from(text).length - Array.from(text.trimEnd()).length
-  const joinedLead = Array.from(joined).length - Array.from(joined.trimStart()).length
-  const joinedTrail = Array.from(joined).length - Array.from(joined.trimEnd()).length
-  const missingLead = lead - joinedLead
-  const missingTrail = trail - joinedTrail
-  if (missingLead < 0 || missingTrail < 0) return null
-  if (!missingLead && !missingTrail) return null
-  const out = words.map((word) => ({ ...word }))
-  if (missingLead) out[0].text = ' '.repeat(missingLead) + out[0].text
-  if (missingTrail) out[out.length - 1].text += ' '.repeat(missingTrail)
-  return out
-}
+const separator = /[\s\u200b\ufeff\u3001\u3002\uff0c\uff01\uff1f\uff1a\uff1b\u2026,.!?:;]/
 
 const resolveWords = (words: Word[], text: string): Word[] | null => {
+  if (!text.trim() || !words.length) return null
   const filled = fillZeroDurations(words)
-  if (fitsText(filled, text)) return filled
-  const refit = refitEdges(filled, text)
-  return refit && fitsText(refit, text) ? refit : null
+  if (filled.map((word) => word.text).join('') === text) return filled
+  let cursor = 0
+  const result: Word[] = []
+  for (const word of filled) {
+    const start = cursor
+    for (const char of word.text) {
+      if (separator.test(char)) continue
+      while (cursor < text.length && separator.test(text[cursor])) cursor++
+      if (!text.startsWith(char, cursor)) return null
+      cursor += char.length
+    }
+    if (cursor === start) continue
+    while (cursor < text.length && separator.test(text[cursor])) cursor++
+    result.push({ ...word, text: text.slice(start, cursor) })
+  }
+  return cursor === text.length && result.length ? result : null
 }
 
 const matchByTime = (
@@ -54,18 +46,22 @@ const matchByTime = (
   let cursor = 0
   for (let index = 0; index < lines.length; index++) {
     const lineTime = lines[index].time
+    if (!lines[index].text.trim()) continue
+    while (cursor < sorted.length && sorted[cursor].time < lineTime - MATCH_TOLERANCE_MS) cursor++
     let best = -1
     let bestDelta = MATCH_TOLERANCE_MS + 1
     for (let probe = cursor; probe < sorted.length; probe++) {
       const delta = Math.abs(sorted[probe].time - lineTime)
       if (delta < bestDelta) {
+        const words = resolveWords(sorted[probe].words, lines[index].text)
+        if (!words) continue
+        table[index] = words
         bestDelta = delta
         best = probe
       }
       if (sorted[probe].time > lineTime + MATCH_TOLERANCE_MS) break
     }
     if (best < 0) continue
-    table[index] = sorted[best].words
     cursor = best + 1
   }
 }
@@ -76,7 +72,7 @@ const matchByIndex = (
   table: WordLines
 ) => {
   if (sorted.length !== lines.length) return
-  for (let index = 0; index < lines.length; index++) table[index] = sorted[index].words
+  for (let index = 0; index < lines.length; index++) table[index] = resolveWords(sorted[index].words, lines[index].text)
 }
 
 export const buildWordLineTable = (
@@ -92,9 +88,5 @@ export const buildWordLineTable = (
     if (!table.some((words) => words?.length)) matchByIndex(lines, sorted, table)
   }
 
-  for (let index = 0; index < lines.length; index++) {
-    const words = table[index]
-    table[index] = words?.length ? resolveWords(words, lines[index].text) : null
-  }
   return table
 }

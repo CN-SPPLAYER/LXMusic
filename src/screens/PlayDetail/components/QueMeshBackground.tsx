@@ -24,17 +24,13 @@ const QueMeshBackground = memo(({ pic }: { pic: string }) => {
   const coverImage = useQueCoverImage(flowStyle === 1 ? pic : null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const time = useSharedValue(0)
-  const pendingDt = useSharedValue(0)
 
   useFrameCallback((frame) => {
     'worklet'
     if (flowStyle === 2) return
     const dt = frame.timeSincePreviousFrame
     if (dt == null) return
-    pendingDt.value += dt
-    if (pendingDt.value < 50) return
-    time.value += pendingDt.value / 1000
-    pendingDt.value = 0
+    time.value += Math.min(dt, 64) / 1000
   })
 
   const fluidEffect = useMemo(() => {
@@ -86,11 +82,12 @@ const QueMeshBackground = memo(({ pic }: { pic: string }) => {
     )
   }, [])
 
+  const useClassic = flowStyle === 1 && classicEffect && coverImage
   const ready = size.width > 0 && size.height > 0
 
   return (
     <View style={styles.container} onLayout={handleLayout}>
-      {ready && flowStyle === 2 ? (
+      {ready && (flowStyle === 2 || (!useClassic && !fluidEffect)) ? (
         <LinearGradient
           colors={[colors[0], colors[1]]}
           style={StyleSheet.absoluteFill}
@@ -98,7 +95,7 @@ const QueMeshBackground = memo(({ pic }: { pic: string }) => {
           end={{ x: 0.5, y: 1 }}
         />
       ) : null}
-      {ready && flowStyle === 0 && fluidEffect ? (
+      {ready && flowStyle !== 2 && !useClassic && fluidEffect ? (
         <Canvas style={StyleSheet.absoluteFill}>
           <Rect x={0} y={0} width={size.width} height={size.height}>
             <Shader source={fluidEffect} uniforms={fluidUniforms as unknown as Uniforms} />
@@ -119,14 +116,6 @@ const QueMeshBackground = memo(({ pic }: { pic: string }) => {
             </Shader>
           </Rect>
         </Canvas>
-      ) : null}
-      {ready && flowStyle !== 2 && !(flowStyle === 0 ? fluidEffect : classicEffect && coverImage) ? (
-        <LinearGradient
-          colors={[colors[0], colors[1]]}
-          style={StyleSheet.absoluteFill}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-        />
       ) : null}
     </View>
   )

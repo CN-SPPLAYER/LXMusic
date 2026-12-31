@@ -28,6 +28,7 @@ export default () => {
   const t = useI18n()
   const theme = useTheme()
   const flowStyle = useSettingValue('player.queLyricFlowStyle')
+  const wordLyric = useSettingValue('player.isEnableWordByWordLyric')
   const maskBlur = useSettingValue('player.queLyricMaskBlur')
   const playFade = useSettingValue('player.isEnablePlayFade')
   const springValue = useSettingValue('player.queSpringValue')
@@ -52,6 +53,14 @@ export default () => {
 
   return (
     <View style={styles.container}>
+      <View style={styles.content}>
+        <CheckBox
+          marginBottom={3}
+          check={wordLyric}
+          label={t('setting_basic_word_by_word_lyric')}
+          onChange={(value) => updateSetting({ 'player.isEnableWordByWordLyric': value })}
+        />
+      </View>
       <AlignRow
         label={t('setting_que_lyric_flow_style')}
         options={options}
