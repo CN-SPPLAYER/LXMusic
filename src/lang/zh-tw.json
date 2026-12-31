@@ -596,7 +596,6 @@
   "setting_que_spring_value_value": "{num}",
   "setting_play_pause_fade": "暫停/播放淡入淡出",
   "setting_play_pause_fade_desc": "暫停時聲音漸弱、播放時聲音漸強，不再突然中斷",
-  "setting_play_detail_is_delay_scroll": "延遲歌詞滾動",
   "setting_progress_spectrum": "頻譜進度條",
   "setting_lyric_font": "自訂歌詞字體",
   "setting_play_word_lyric_played_color": "詳情頁逐字已讀顏色",

@@ -12,6 +12,7 @@ const MIN_SPEED_SCALE = 0.6
 const MAX_SPEED_SCALE = 1.4
 const MIN_SYNC_DRIFT_MS = 0.05
 const MIN_RATE_DELTA = 0.0005
+const MAX_LAG_RESYNC_MS = 200
 
 export const IDLE_LYRIC_CLOCK: LyricClockSnapshot = {
   positionMs: 0,
@@ -70,6 +71,9 @@ export const syncLyricClockSnapshot = (
 
   const current = lyricClockPositionAt(snapshot, nowMs)
   const drift = normalizePosition(targetMs) - current
+  if (drift > MAX_LAG_RESYNC_MS) {
+    return resetLyricClockSnapshot(targetMs, true, nextRate, nowMs)
+  }
   if (
     Math.abs(drift) < MIN_SYNC_DRIFT_MS &&
     Math.abs(nextRate - snapshot.rate) < MIN_RATE_DELTA &&

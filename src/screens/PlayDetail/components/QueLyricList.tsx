@@ -761,6 +761,7 @@ export default function QueLyricList({
     startScroll: 0,
     lastIndex: -1,
     moved: false,
+    horizontal: false,
     dragStartDy: 0,
   })
 
@@ -770,6 +771,7 @@ export default function QueLyricList({
         onStartShouldSetPanResponder: () => false,
         onStartShouldSetPanResponderCapture: (evt) => evt.nativeEvent.touches.length === 1,
         onMoveShouldSetPanResponderCapture: () => false,
+        onShouldBlockNativeResponder: () => false,
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
           if (scrollTimerRef.current) {
@@ -789,11 +791,20 @@ export default function QueLyricList({
           ps.startScroll = scroll.value
           ps.lastIndex = -1
           ps.moved = false
+          ps.horizontal = false
           ps.dragStartDy = 0
         },
         onPanResponderMove: (_evt, gesture) => {
           const ps = panStateRef.current
+          if (ps.horizontal) return
           if (!ps.moved) {
+            if (
+              Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.2 &&
+              Math.abs(gesture.dx) > DRAG_START_DISTANCE
+            ) {
+              ps.horizontal = true
+              return
+            }
             if (Math.abs(gesture.dy) < DRAG_START_DISTANCE) return
             ps.moved = true
             ps.dragStartDy = gesture.dy
@@ -826,6 +837,11 @@ export default function QueLyricList({
         onPanResponderRelease: (evt, gesture) => {
           const ps = panStateRef.current
           const handler = onDragChangeRef.current
+          if (ps.horizontal) {
+            ps.horizontal = false
+            if (draggingRef.current || Math.abs(scroll.value) > 1) scheduleReturn()
+            return
+          }
           if (ps.moved) {
             if (handler) handler(false, ps.lastIndex)
             ps.lastIndex = -1
@@ -843,10 +859,15 @@ export default function QueLyricList({
         onPanResponderTerminate: () => {
           const handler = onDragChangeRef.current
           const ps = panStateRef.current
+          if (ps.horizontal) {
+            ps.horizontal = false
+            if (draggingRef.current || Math.abs(scroll.value) > 1) scheduleReturn()
+            return
+          }
           if (handler) handler(false, ps.lastIndex)
           ps.lastIndex = -1
           ps.moved = false
-          runReturn()
+          if (draggingRef.current || Math.abs(scroll.value) > 1) runReturn()
         },
       }),
     [scroll, resolveDragLine, resolveTapLine, scheduleReturn, runReturn]

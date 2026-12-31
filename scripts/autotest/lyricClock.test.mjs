@@ -44,14 +44,12 @@ test('采样抖动只调整推进速度，播放时钟位置和当前行不回�
   assert.equal(lastLine, 9)
 })
 
-test('大幅偏离和回退样本不会产生倒放或瞬时跳变', () => {
+test('正向大幅落后会立即对齐，回退样本不会产生倒放或瞬时跳变', () => {
   let snapshot = resetLyricClockSnapshot(1000, true, 1, 0)
-  const before = lyricClockPositionAt(snapshot, 100)
   snapshot = syncLyricClockSnapshot(snapshot, 5000, true, 1, 100)
-  assert.equal(lyricClockPositionAt(snapshot, 100), before)
-  assert.ok(snapshot.speedScale > 1)
-  assert.ok(snapshot.speedScale <= 1.4)
-  let previous = before
+  assert.equal(lyricClockPositionAt(snapshot, 100), 5000)
+  assert.equal(snapshot.speedScale, 1)
+  let previous = 5000
   for (let now = 100; now <= 1000; now += 16) {
     const position = lyricClockPositionAt(snapshot, now)
     assert.ok(position >= previous)

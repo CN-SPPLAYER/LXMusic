@@ -257,7 +257,6 @@ export const initSetting = async () => {
       setting['player.isShowLyricTranslation'] = true
       setting['player.isLyricBold'] = true
       setting['player.lyricDissolveEffect'] = true
-      setting['playDetail.isDelayScroll'] = true
     }
     if (tuneRev < 2) {
       setting['player.isOldPlayerStyle'] = true

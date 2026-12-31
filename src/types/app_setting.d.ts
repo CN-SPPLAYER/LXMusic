@@ -309,8 +309,6 @@ declare global {
 
       'playDetail.progressSpectrum': boolean
 
-      'playDetail.isDelayScroll': boolean
-
       'playDetail.bgDynamic': boolean
 
       'playDetail.bgMaskStyle':

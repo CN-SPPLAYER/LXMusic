@@ -597,7 +597,6 @@
   "setting_que_spring_value_value": "{num}",
   "setting_play_pause_fade": "暂停/播放淡入淡出",
   "setting_play_pause_fade_desc": "暂停时声音渐弱、播放时声音渐强，不再突然中断",
-  "setting_play_detail_is_delay_scroll": "延迟歌词滚动",
   "setting_progress_spectrum": "频谱进度条",
   "setting_lyric_font": "自定义歌词字体",
   "setting_play_word_lyric_played_color": "详情页逐字已读颜色",
