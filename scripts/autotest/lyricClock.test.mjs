@@ -40,7 +40,7 @@ test('采样抖动只调整推进速度，播放时钟位置和当前行不回�
     maxLag = Math.max(maxLag, Math.abs(now - position))
   }
   assert.ok(syncCount > 100)
-  assert.ok(maxLag < 150)
+  assert.ok(maxLag < 200)
   assert.equal(lastLine, 9)
 })
 

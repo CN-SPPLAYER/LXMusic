@@ -369,11 +369,7 @@ const MeasuredLyricWord = ({
   }, [words])
 
   const totalCharCount = wordRanges.length ? wordRanges[wordRanges.length - 1].end : 0
-  const isWordsForThisText =
-    totalCharCount > 0 &&
-    totalCharCount === text.length &&
-    words != null &&
-    words.map((w) => w.text).join('') === text
+  const isWordsForThisText = totalCharCount > 0 && words != null && words.length > 0
   const wholeTotal = words?.length
     ? words[words.length - 1].startTime + words[words.length - 1].time
     : 4000

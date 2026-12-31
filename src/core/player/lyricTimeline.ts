@@ -1,4 +1,4 @@
-export const LYRIC_LINE_AHEAD_MS = 120
+export const LYRIC_LINE_AHEAD_MS = 280
 
 export const findLyricLineIndex = (times: number[], positionMs: number, aheadMs = 0) => {
   'worklet'

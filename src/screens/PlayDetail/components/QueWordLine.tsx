@@ -45,7 +45,7 @@ interface LaidWord extends Word {
   w: number
 }
 
-const WORD_AHEAD_MS = 100
+const WORD_AHEAD_MS = 220
 const SOFTNESS = 16
 const LIFT_PX = -3
 const LIFT_PAD = 6

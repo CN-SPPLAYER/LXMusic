@@ -133,11 +133,7 @@ const QueLyricLine = memo(
       [line.extendedLyrics]
     )
     const isBlank = line.text.trim() === ''
-    const wordMatchesText = useMemo(() => {
-      if (!word || word.length === 0) return false
-      return word.map((item) => item.text).join('') === line.text
-    }, [word, line.text])
-    const hasWord = shouldShowWordLyric && wordMatchesText && width > 0
+    const hasWord = shouldShowWordLyric && width > 0 && word != null && word.length > 0
     const showWordLine = hasWord && index >= currentLine && index <= currentLine + 3
 
     const handleLayout = useCallback(
@@ -373,16 +369,15 @@ export default function QueLyricList({
   }, [lyricLines, clearReturnTimer, handleScrollToActive])
 
   useEffect(() => {
-    if (isPauseScrollRef.current) return
+    if (isPauseScrollRef.current) {
+      scheduleReturn()
+      return
+    }
     if (activeLine < 0 || activeLine >= lyricLines.length) return
     const animated = !needJumpRef.current
     needJumpRef.current = false
     handleScrollToActive(activeLine, animated)
-  }, [activeLine, lyricLines.length, handleScrollToActive])
-
-  useEffect(() => {
-    clearReturnTimer()
-  }, [activeLine, clearReturnTimer])
+  }, [activeLine, lyricLines.length, handleScrollToActive, scheduleReturn])
 
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout

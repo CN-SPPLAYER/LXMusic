@@ -12,7 +12,7 @@ const MIN_SPEED_SCALE = 0.6
 const MAX_SPEED_SCALE = 1.4
 const MIN_SYNC_DRIFT_MS = 0.05
 const MIN_RATE_DELTA = 0.0005
-const MAX_LAG_RESYNC_MS = 200
+const MAX_LAG_RESYNC_MS = 150
 
 export const IDLE_LYRIC_CLOCK: LyricClockSnapshot = {
   positionMs: 0,
