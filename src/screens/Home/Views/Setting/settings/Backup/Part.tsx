@@ -19,6 +19,7 @@ const INITIAL_SELECTION: LX.ConfigFile.BackupSelection = {
   playStats: true,
   downloadTasks: true,
   settings: true,
+  userApis: true,
   themes: true,
   images: true,
   cookies: false,
@@ -32,7 +33,8 @@ const OPTIONS: Array<{
   { key: 'lists', label: 'setting_backup_option_lists' },
   { key: 'playStats', label: 'setting_backup_option_play_stats' },
   { key: 'downloadTasks', label: 'setting_backup_option_download_tasks' },
-  { key: 'settings', label: 'setting_backup_option_settings' },
+  { key: 'settings', label: 'setting_sync_webdav_system_settings' },
+  { key: 'userApis', label: 'setting_sync_webdav_custom_sources' },
   { key: 'themes', label: 'setting_backup_option_themes' },
   { key: 'images', label: 'setting_backup_option_images' },
   { key: 'cookies', label: 'setting_backup_option_cookies' },
@@ -45,7 +47,13 @@ for (let i = 0; i < OPTIONS.length; i += 2) OPTION_ROWS.push(OPTIONS.slice(i, i 
 let cachedSelection: LX.ConfigFile.BackupSelection | null = null
 const selectionReady = getData<LX.ConfigFile.BackupSelection>(SELECTION_STORAGE_KEY)
   .then((saved) => {
-    if (!cachedSelection) cachedSelection = { ...INITIAL_SELECTION, ...(saved ?? {}) }
+    if (!cachedSelection) {
+      cachedSelection = {
+        ...INITIAL_SELECTION,
+        ...(saved ?? {}),
+        userApis: saved?.userApis ?? saved?.settings ?? INITIAL_SELECTION.userApis,
+      }
+    }
   })
   .catch(() => {
     if (!cachedSelection) cachedSelection = { ...INITIAL_SELECTION }

@@ -336,3 +336,50 @@ test('歌词时钟在播放详情页根部持续驱动', () => {
   const clock = read('core/player/lyricClock.ts')
   assert.match(clock, /export function useLyricClockTicker/)
 })
+
+test('上游近期通用修复已同步到本地：事件发送保护、开关单色、构建信息、备份拆分、音源去重、存储校验', () => {
+  const javaRoot = path.resolve(
+    process.cwd(),
+    'android/app/src/main/java/com/lxwalnut/music/mobile'
+  )
+  for (const rel of ['lyric/LyricEvent.java', 'userApi/UtilsEvent.java', 'utils/UtilsEvent.java']) {
+    const src = fs.readFileSync(path.join(javaRoot, rel), 'utf8')
+    assert.match(src, /hasActiveReactInstance\(\)/, `${rel} 发送事件前必须检查 React 实例`)
+    assert.match(src, /catch \(Exception e\)/, `${rel} 事件发送必须捕获异常`)
+  }
+  const switchSrc = read('components/common/Switch.tsx')
+  assert.doesNotMatch(switchSrc, /trackStyle/)
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'))
+  assert.match(pkg.scripts['prebundle-android'] ?? '', /generate-build-info/)
+  assert.match(pkg.scripts['prebuild-test'] ?? '', /generate-build-info/)
+  const gradle = fs.readFileSync(
+    path.resolve(process.cwd(), 'android/app/build.gradle'),
+    'utf8'
+  )
+  assert.match(gradle, /generateBuildInfo/)
+  assert.match(gradle, /scripts\/generate-build-info\.js/)
+  const types = read('types/config_files.d.ts')
+  assert.match(types, /userApis: boolean/)
+  const part = read('screens/Home/Views/Setting/settings/Backup/Part.tsx')
+  assert.match(part, /userApis: true/)
+  assert.match(part, /saved\?\.userApis \?\? saved\?\.settings/)
+  const actions = read('screens/Home/Views/Setting/settings/Backup/actions.ts')
+  assert.match(actions, /storedSelection\?\.userApis \?\? !!data\.userApis/)
+  assert.doesNotMatch(actions, /!!data\.settings \|\| !!data\.userApis/)
+  const sync = read('core/sync/syncHelpers.ts')
+  assert.match(sync, /if \(actualSelection\.userApis\)/)
+  assert.match(sync, /if \(selection\.userApis && data\.userApis\) await overwriteUserApis/)
+  assert.match(sync, /DEVICE_SOURCE_KEYS/)
+  const deeplink = read('core/init/deeplink/fileAction.ts')
+  assert.match(deeplink, /userApis: true/)
+  const data = read('utils/data.ts')
+  assert.match(data, /Promise<LX\.UserApi\.UserApiInfo \| null>/)
+  assert.match(data, /=== script\) return null/)
+  const userApi = read('core/userApi.ts')
+  assert.match(userApi, /if \(!info\) return false/)
+  const editAction = read('screens/Home/Views/Setting/settings/Basic/UserApiEditModal/action.ts')
+  assert.match(editAction, /user_api_import_duplicate_tip/)
+  assert.match(editAction, /user_api_import_batch_skipped_tip/)
+  const storage = read('plugins/storage.ts')
+  assert.match(storage, /part === marker \+ key \+ index/)
+})

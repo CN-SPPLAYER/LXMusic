@@ -570,9 +570,14 @@ export const parseUserApiScriptInfo = (
   return matchInfo(result[0])
 }
 
-export const addUserApi = async (script: string): Promise<LX.UserApi.UserApiInfo> => {
+export const addUserApi = async (script: string): Promise<LX.UserApi.UserApiInfo | null> => {
   const scriptInfo = parseUserApiScriptInfo(script)
   if (!scriptInfo) throw new Error(global.i18n.t('user_api_add_failed_tip'))
+
+  if (!userApisLoaded) await getUserApiList()
+  for (const { id } of userApis) {
+    if ((await getUserApiScript(id)) === script) return null
+  }
 
   scriptInfo.name ||= `user_api_${new Date().toLocaleString()}`
   const apiInfo: LX.UserApi.UserApiInfo = {
@@ -582,12 +587,12 @@ export const addUserApi = async (script: string): Promise<LX.UserApi.UserApiInfo
     allowShowUpdateAlert: true,
     origin: 'user',
   }
-  if (!userApisLoaded) await getUserApiList()
-  userApis.push(apiInfo)
+  const next = [...userApis, apiInfo]
   await saveDataMultiple([
-    [userApiPrefix, userApis],
+    [userApiPrefix, next],
     [`${userApiPrefix}${apiInfo.id}`, script],
   ])
+  userApis = next
   return apiInfo
 }
 

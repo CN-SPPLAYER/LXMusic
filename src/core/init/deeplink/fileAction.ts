@@ -30,6 +30,7 @@ export const handleFileLXMCAction = async (file: FileType) => {
     playStats: true,
     downloadTasks: true,
     settings: true,
+    userApis: true,
     themes: true,
     images: true,
     cookies: true,

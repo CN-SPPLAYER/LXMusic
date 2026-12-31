@@ -1,5 +1,7 @@
 package com.lxwalnut.music.mobile.lyric;
 
+import android.util.Log;
+
 import androidx.annotation.Nullable;
 
 import com.facebook.react.bridge.ReactApplicationContext;
@@ -15,9 +17,13 @@ public class LyricEvent {
   LyricEvent(ReactApplicationContext reactContext) { this.reactContext = reactContext; }
 
   public void sendEvent(String eventName, @Nullable WritableMap params) {
-
-    reactContext
-      .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
-      .emit(eventName, params);
+    if (reactContext == null || !reactContext.hasActiveReactInstance()) return;
+    try {
+      reactContext
+        .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
+        .emit(eventName, params);
+    } catch (Exception e) {
+      Log.w("LyricEvent", "drop event " + eventName, e);
+    }
   }
 }

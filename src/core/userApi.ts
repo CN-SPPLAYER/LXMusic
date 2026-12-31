@@ -232,6 +232,7 @@ export const setUserApiList: (typeof action)['setUserApiList'] = (list) => {
 
 export const importUserApi = async (script: string, sourceUrl?: string) => {
   const info = await addUserApi(script)
+  if (!info) return false
   action.addUserApi(info)
   if (sourceUrl) {
     const list = await updateUserApiMeta(info.id, { sourceUrl })
@@ -239,6 +240,7 @@ export const importUserApi = async (script: string, sourceUrl?: string) => {
   }
   await setUserApi(info.id)
   global.app_event.webdavSyncChanged('settings')
+  return true
 }
 
 export const hasUserApiRuntime = (apiId: string) => runtimes.has(apiId) || loadingIds.has(apiId)

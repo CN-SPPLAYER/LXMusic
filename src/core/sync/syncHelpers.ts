@@ -48,6 +48,11 @@ const SENSITIVE_SETTING_KEYS: Array<keyof LX.AppSetting> = [
 ]
 
 const DEVICE_LOCAL_SETTING_KEYS: Array<keyof LX.AppSetting> = ['my_page.localUserAvatar']
+const DEVICE_SOURCE_KEYS: Array<keyof LX.AppSetting> = [
+  'common.apiSource',
+  'common.apiSourceMode',
+  'common.apiSourceBySource',
+]
 
 export const filterSensitiveSettingsForSync = (settings: Partial<LX.AppSetting>) => {
   const nextSettings = { ...settings }
@@ -175,6 +180,7 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
     playStats: true,
     downloadTasks: true,
     settings: true,
+    userApis: true,
     themes: true,
     images: true,
     cookies: false,
@@ -194,11 +200,13 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
     data.settings = selection
       ? filterBackupSettings(settingState.setting)
       : filterSensitiveSettingsForSync(settingState.setting)
+    data.recognitionSource = await musicRecognition.getRecognitionSource()
+  }
+  if (actualSelection.userApis) {
     const userApiList = await getUserApiList()
     const userApiScripts: Record<string, string> = {}
     for (const api of userApiList) userApiScripts[api.id] = await getUserApiScript(api.id)
     data.userApis = { list: userApiList, scripts: userApiScripts }
-    data.recognitionSource = await musicRecognition.getRecognitionSource()
   }
   const privateDirs: string[] = []
   if (actualSelection.themes) privateDirs.push('fonts')
@@ -276,6 +284,9 @@ export const restoreBackupData = async (
     }
     if (data.settings) {
       const settings = filterBackupSettings(data.settings)
+      if (!selection.userApis || !data.userApis) {
+        for (const key of DEVICE_SOURCE_KEYS) delete settings[key]
+      }
       if (data.privateStorageRoot && data.privateStorageRoot !== privateStorageDirectoryPath) {
         for (const key of ['theme.customBgPicPath'] as const) {
           const value = settings[key]
@@ -286,11 +297,12 @@ export const restoreBackupData = async (
       }
       updateSetting(settings)
     }
-    if (data.userApis) await overwriteUserApis(data.userApis)
     if (data.recognitionSource) {
       await musicRecognition.setRecognitionSource(data.recognitionSource)
     }
   }
+
+  if (selection.userApis && data.userApis) await overwriteUserApis(data.userApis)
 
   if (selection.cookies) {
     const cookies = data.cookies ?? getBackupCookies(data.settings ?? {})
