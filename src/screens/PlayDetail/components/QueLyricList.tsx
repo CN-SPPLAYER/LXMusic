@@ -9,11 +9,12 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native'
 import Animated, {
-  Easing,
   useAnimatedStyle,
   useSharedValue,
-  withTiming,
+  withSpring,
 } from 'react-native-reanimated'
+import MaskedView from '@react-native-masked-view/masked-view'
+import LinearGradient from 'react-native-linear-gradient'
 import { useLyricFontFamily } from '@/core/lyricFont'
 import type { Line, Word, WordLines } from '@/plugins/lyric'
 import { useSettingValue } from '@/store/setting/hook'
@@ -56,7 +57,10 @@ interface QueLyricLineProps {
   fontFamily: string
   shouldShowWordLyric: boolean
   word: Word[] | null
+  nextWord: Word[] | null
   nextLineTime: number
+  playbackRate: number
+  springValue: number
   theme: ReturnType<typeof useTheme>
   lyricColors: LyricColors | null
   enablePress: boolean
@@ -79,7 +83,10 @@ const QueLyricLine = memo(
     fontFamily,
     shouldShowWordLyric,
     word,
+    nextWord,
     nextLineTime,
+    playbackRate,
+    springValue,
     theme,
     lyricColors,
     enablePress,
@@ -87,14 +94,16 @@ const QueLyricLine = memo(
     onLayoutHeight,
   }: QueLyricLineProps) => {
     const isCurrent = index === currentLine
-    const scale = useSharedValue(isCurrent ? 1.03 : 1)
+    const scale = useSharedValue(isCurrent ? 1.04 : 1)
+    const progressOpacity = useSharedValue(1)
 
     useEffect(() => {
-      scale.value = withTiming(isCurrent ? 1.03 : 1, {
-        duration: 280,
-        easing: Easing.out(Easing.cubic),
+      scale.value = withSpring(isCurrent ? 1.04 : 1, {
+        damping: Math.max(8, 16 - springValue * 1.5),
+        stiffness: 170,
+        mass: 0.7,
       })
-    }, [isCurrent, scale])
+    }, [isCurrent, scale, springValue])
 
     const scaleStyle = useAnimatedStyle(() => ({
       transform: [{ scale: scale.value }],
@@ -129,7 +138,7 @@ const QueLyricLine = memo(
       return word.map((item) => item.text).join('') === line.text
     }, [word, line.text])
     const hasWord = shouldShowWordLyric && wordMatchesText && width > 0
-    const showWordLine = hasWord && index >= currentLine
+    const showWordLine = hasWord && index >= currentLine && index <= currentLine + 3
 
     const handleLayout = useCallback(
       (event: LayoutChangeEvent) => {
@@ -153,7 +162,7 @@ const QueLyricLine = memo(
               words={word ?? []}
               lineTime={line.time}
               nextLineTime={nextLineTime}
-              nextWords={null}
+              nextWords={nextWord}
               width={Math.max(0, width - ROW_PADDING_H * 2)}
               fontSize={fontSize}
               fontSizeSp={fontSizeSp}
@@ -162,11 +171,11 @@ const QueLyricLine = memo(
               fontWeight={fontWeight}
               isCurrent={isCurrent}
               flowActive={isCurrent}
-              opacityAnime={scale}
+              opacityAnime={progressOpacity}
               playedColor={playedColor}
               unplayedColor={unplayedColor}
               textColor={isCurrent ? activeTextColor : inactiveTextColor}
-              playbackRate={1}
+              playbackRate={playbackRate}
             />
           ) : isBlank ? (
             isBreathingInterlude(line.time, nextLineTime) ? (
@@ -252,6 +261,9 @@ export default function QueLyricList({
   const theme = useTheme()
   const lyricColors = useLyricColors()
   const fontFamily = useLyricFontFamily()
+  const playbackRate = useSettingValue('player.playbackRate') || 1
+  const maskBlur = useSettingValue('player.queLyricMaskBlur')
+  const springValue = useSettingValue('player.queSpringValue')
 
   const listRef = useRef<FlatList<Line>>(null)
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
@@ -462,7 +474,10 @@ export default function QueLyricList({
         fontFamily={fontFamily}
         shouldShowWordLyric={shouldShowWordLyric}
         word={wordLines[index] ?? null}
+        nextWord={wordLines[index + 1] ?? null}
         nextLineTime={lyricLines[index + 1]?.time ?? Infinity}
+        playbackRate={playbackRate}
+        springValue={springValue}
         theme={theme}
         lyricColors={lyricColors}
         enablePress={enablePress}
@@ -482,6 +497,8 @@ export default function QueLyricList({
       fontFamily,
       shouldShowWordLyric,
       wordLines,
+      playbackRate,
+      springValue,
       lyricLines,
       theme,
       lyricColors,
@@ -492,35 +509,61 @@ export default function QueLyricList({
   )
 
   const footerHeight = Math.max(viewport.height * 0.5, viewport.height * (1 - ALIGN_POS))
+  const headerComponent = <View style={{ height: headerHeight }} />
+  const footerComponent = <View style={{ height: footerHeight }} />
+
+  const listNode = (
+    <FlatList
+      ref={listRef}
+      data={lyricLines}
+      renderItem={renderItem}
+      keyExtractor={(_, index) => String(index)}
+      ListHeaderComponent={headerComponent}
+      ListFooterComponent={footerComponent}
+      getItemLayout={(_, index) => ({
+        length: heightsRef.current[index] ?? estimateFor(index),
+        offset: offsets[index] ?? headerHeight + index * estimatedHeight,
+        index,
+      })}
+      onScrollToIndexFailed={handleScrollToIndexFailed}
+      onScrollBeginDrag={handleScrollBeginDrag}
+      onScrollEndDrag={handleScrollEndDrag}
+      onMomentumScrollEnd={handleMomentumScrollEnd}
+      onScroll={handleScroll}
+      scrollEventThrottle={80}
+      initialNumToRender={22}
+      maxToRenderPerBatch={22}
+      windowSize={11}
+      removeClippedSubviews={false}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+    />
+  )
 
   return (
     <View style={styles.container} onLayout={handleLayout}>
       {viewport.height > 0 && viewport.width > 0 ? (
-        <FlatList
-          ref={listRef}
-          data={lyricLines}
-          renderItem={renderItem}
-          keyExtractor={(_, index) => String(index)}
-          ListHeaderComponent={<View style={{ height: headerHeight }} />}
-          ListFooterComponent={<View style={{ height: footerHeight }} />}
-          getItemLayout={(_, index) => ({
-            length: heightsRef.current[index] ?? estimateFor(index),
-            offset: offsets[index] ?? index * estimatedHeight,
-            index,
-          })}
-          onScrollToIndexFailed={handleScrollToIndexFailed}
-          onScrollBeginDrag={handleScrollBeginDrag}
-          onScrollEndDrag={handleScrollEndDrag}
-          onMomentumScrollEnd={handleMomentumScrollEnd}
-          onScroll={handleScroll}
-          scrollEventThrottle={80}
-          initialNumToRender={22}
-          maxToRenderPerBatch={22}
-          windowSize={11}
-          removeClippedSubviews={false}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        />
+        maskBlur ? (
+          <MaskedView
+            style={StyleSheet.absoluteFill}
+            maskElement={
+              <LinearGradient
+                style={StyleSheet.absoluteFill}
+                colors={[
+                  'rgba(0,0,0,0)',
+                  'rgba(0,0,0,1)',
+                  'rgba(0,0,0,1)',
+                  'rgba(0,0,0,0)',
+                ]}
+                locations={[0, 0.16, 0.82, 1]}
+              />
+            }
+          >
+            {listNode}
+          </MaskedView>
+        ) : (
+          listNode
+        )
       ) : null}
     </View>
   )

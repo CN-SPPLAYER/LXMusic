@@ -229,12 +229,13 @@ test('播放页逐字行必须走 QueLyricList / QueWordLine，译文按整行�
   assert.doesNotMatch(list, /words=\{wordLines\[lineNum\]\}/)
 })
 
-test('应用内逐字统一走 SkiaWordLine 字形测量与连续歌词时钟裁切', () => {
+test('第2页逐字走 QueMusic 软边填充抬升，第1页与封面走 SkiaWordLine 裁切', () => {
   const src = read('screens/PlayDetail/components/QueWordLine.tsx')
   assert.match(src, /useQueTypeface/)
-  assert.match(src, /<SkiaWordLine/)
-  assert.match(src, /onTextLayout=\{handleTextLayout\}/)
-  assert.doesNotMatch(src, /<Canvas|RuntimeEffect|ImageShader/)
+  assert.match(src, /Skia\.RuntimeEffect\.Make/)
+  assert.match(src, /<Canvas/)
+  assert.match(src, /computeLiftOffset/)
+  assert.match(src, /getQueWordImage/)
   const fill = read('screens/PlayDetail/components/SkiaWordLine.tsx')
   assert.match(fill, /Skia\.ParagraphBuilder\.Make/)
   assert.match(fill, /getRectsForRange\(i, i \+ 1\)/)
@@ -244,10 +245,9 @@ test('应用内逐字统一走 SkiaWordLine 字形测量与连续歌词时钟裁
   const karaoke = read('screens/PlayDetail/components/KaraokeLine.tsx')
   assert.match(karaoke, /<SkiaWordLine/)
   const lineSrc = read('screens/PlayDetail/components/LyricWord.tsx')
-  assert.match(lineSrc, /tailRef/)
-  assert.match(lineSrc, /tailInnerRef/)
+  assert.match(lineSrc, /<KaraokeLine/)
   const driver = read('screens/PlayDetail/components/LyricAnimDriver.ts')
-  assert.match(driver, /translateX: -\(textLeft \+ w\)/)
+  assert.match(driver, /setNativeProps/)
 })
 
 test('桌面逐字必须左右双裁切，禁止叠加模式覆盖未读白字', () => {
