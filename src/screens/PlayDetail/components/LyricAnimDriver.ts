@@ -11,8 +11,6 @@ const clock = () => {
 
 interface AnimEntry {
   ref: RefObject<View | null>
-  tailRef: RefObject<View | null> | null
-  tailInnerRef: RefObject<View | null> | null
   lineTime: number
   total: number
   textWidth: number
@@ -29,24 +27,8 @@ class LyricAnimDriverImpl {
   private syncStoreMs = -1
   private syncClockAt = 0
 
-  register(
-    id: string,
-    ref: RefObject<View | null>,
-    lineTime: number,
-    total: number,
-    tailRef: RefObject<View | null> | null = null,
-    tailInnerRef: RefObject<View | null> | null = null
-  ) {
-    this.entries.set(id, {
-      ref,
-      tailRef,
-      tailInnerRef,
-      lineTime,
-      total,
-      textWidth: 0,
-      textLeft: 0,
-      lastWidth: -1,
-    })
+  register(id: string, ref: RefObject<View | null>, lineTime: number, total: number) {
+    this.entries.set(id, { ref, lineTime, total, textWidth: 0, textLeft: 0, lastWidth: -1 })
     this.ensureRunning()
   }
 
@@ -97,10 +79,10 @@ class LyricAnimDriverImpl {
       this.syncClockAt = clock()
     }
 
-    const currentMs = isPlay ? storeMs + (clock() - this.syncClockAt) * rate + 10 : storeMs
+    const currentMs = isPlay ? storeMs + (clock() - this.syncClockAt) * rate : storeMs
 
     this.entries.forEach((e) => {
-      const { ref, tailRef, tailInnerRef, lineTime, total, textWidth, textLeft } = e
+      const { ref, lineTime, total, textWidth, textLeft } = e
       if (lineTime < 0 || textWidth <= 0 || !ref.current) return
 
       const speedFactor = 0.82
@@ -108,15 +90,9 @@ class LyricAnimDriverImpl {
       p = Math.max(0, Math.min(1, p))
 
       const w = p * textWidth
-      if (Math.abs(w - e.lastWidth) < 0.25) return
+      if (Math.abs(w - e.lastWidth) < 0.5) return
       e.lastWidth = w
       ref.current.setNativeProps({ style: { left: textLeft, width: w } })
-      if (tailRef?.current) tailRef.current.setNativeProps({ style: { left: textLeft + w } })
-      if (tailInnerRef?.current) {
-        tailInnerRef.current.setNativeProps({
-          style: { transform: [{ translateX: -(textLeft + w) }] },
-        })
-      }
     })
 
     this.rafId = requestAnimationFrame(this.tick)
