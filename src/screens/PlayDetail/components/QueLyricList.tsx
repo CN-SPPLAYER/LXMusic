@@ -11,6 +11,7 @@ import {
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
+  Easing,
   withSpring,
   withDelay,
   cancelAnimation,
@@ -24,6 +25,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
 import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
 import Text from '@/components/common/Text'
+import { lyricScrollOffset, lyricSpring } from '@/core/player/lyricTimeline'
 import LyricWord from './LyricWord'
 import QueWordLine from './QueWordLine'
 import InterludeDots, { isBreathingInterlude } from './InterludeDots'
@@ -100,30 +102,26 @@ const QueLyricLine = memo(
     const scale = useSharedValue(isCurrent ? 1.02 : 1)
 
     useEffect(() => {
-      emphasis.value = withTiming(isCurrent ? 1 : 0, { duration: 320 })
-      scale.value = withSpring(isCurrent ? 1.02 : 1, {
-        damping: Math.max(8, 16 - springValue * 1.5),
-        stiffness: 170,
-        mass: 0.7,
+      emphasis.value = withTiming(isCurrent ? 1 : 0, { duration: isCurrent ? 100 : 320 })
+      scale.value = withTiming(isCurrent ? 1.02 : 1, {
+        duration: 640,
+        easing: Easing.inOut(Easing.cubic),
       })
-    }, [isCurrent, scale, springValue, emphasis])
+    }, [isCurrent, scale, emphasis])
 
     const previous = useRef(currentLine)
     const shift = useSharedValue(0)
-    const distance = Math.abs(index - currentLine)
+    const distance = index - currentLine
     useEffect(() => {
       const delta = currentLine - previous.current
       previous.current = currentLine
       cancelAnimation(shift)
       shift.value = 0
-      if (!follow || Math.abs(delta) !== 1 || distance > 8) return
-      shift.value = delta * Math.min(lineHeight * 0.42, 4 + distance * 3)
-      shift.value = withDelay(distance * 24, withSpring(0, {
-        damping: 19 - springValue * 1.5,
-        stiffness: 185,
-        mass: 0.85,
-      }))
-    }, [currentLine, follow, distance, lineHeight, shift, springValue])
+      if (isCurrent || !follow || Math.abs(delta) !== 1 || Math.abs(distance) > 8) return
+      const { delay, duration, dampingRatio } = lyricSpring(distance, springValue)
+      shift.value = delta * Math.min(lineHeight * 0.42, 4 + Math.max(0, distance) * 3)
+      shift.value = withDelay(delay, withSpring(0, { duration, dampingRatio }))
+    }, [currentLine, isCurrent, follow, distance, lineHeight, shift, springValue])
     const scaleStyle = useAnimatedStyle(() => ({
       transform: [{ translateY: shift.value }, { scale: scale.value }],
     }))
@@ -148,7 +146,7 @@ const QueLyricLine = memo(
     const plainColor = isCurrent ? playedColor : unplayedColor
     const isBlank = line.text.trim() === ''
     const hasWord = shouldShowWordLyric && width > 0 && word != null && word.length > 0
-    const showWordLine = hasWord && index >= currentLine && index <= currentLine + 3
+    const showWordLine = hasWord && isCurrent
 
     const handleLayout = useCallback(
       (event: LayoutChangeEvent) => {
@@ -168,7 +166,7 @@ const QueLyricLine = memo(
         <Animated.View style={[scaleStyle, { transformOrigin }]}>
           {showWordLine && word ? (
             <QueWordLine
-              key={`${line.time}:${nextLineTime}:${playedColor}:${unplayedColor}`}
+              key={line.time}
               words={word}
               fallback={
                 <LyricWord
@@ -210,7 +208,7 @@ const QueLyricLine = memo(
           ) : (
             <Animated.View style={plainStyle}>
               <Text
-                style={{ fontSize, lineHeight, fontWeight, fontFamily, includeFontPadding: false, textAlign }}
+                style={{ fontSize, lineHeight, fontWeight, fontFamily, textShadowRadius: 0, textShadowColor: 'transparent', includeFontPadding: false, textAlign }}
                 color={plainColor}
                 size={fontSizeSp}
               >
@@ -226,6 +224,8 @@ const QueLyricLine = memo(
                   lineHeight: lineHeight * 0.85,
                   fontWeight,
                   fontFamily,
+                  textShadowRadius: 0,
+                  textShadowColor: 'transparent',
                   includeFontPadding: false,
                   textAlign,
                   paddingTop: 4,
@@ -337,13 +337,8 @@ export default function QueLyricList({
   const handleScrollToActive = useCallback(
     (index: number, animated = true) => {
       const list = listRef.current
-      if (!list || index < 0 || index >= lyricLinesRef.current.length) return
-      try {
-        list.scrollToIndex({ index, animated, viewPosition: ALIGN_POS })
-      } catch {
-        const offset = offsetsRef.current[index]
-        if (offset != null) list.scrollToOffset({ offset, animated })
-      }
+      if (!list || index >= lyricLinesRef.current.length) return
+      list.scrollToOffset({ offset: lyricScrollOffset(offsetsRef.current, index), animated })
     },
     []
   )
@@ -373,24 +368,22 @@ export default function QueLyricList({
     clearReturnTimer()
     heightsRef.current = []
     setLayoutVersion((v) => v + 1)
-    const raf = requestAnimationFrame(() => {
-      if (!isPauseScrollRef.current) handleScrollToActive(currentLineRef.current, false)
-    })
     return () => {
-      cancelAnimationFrame(raf)
       clearReturnTimer()
       if (retryTimerRef.current) clearTimeout(retryTimerRef.current)
       retryTimerRef.current = null
     }
-  }, [lyricLines, clearReturnTimer, handleScrollToActive])
+  }, [lyricLines, clearReturnTimer, fontFamily, fontWeight, lineHeight, viewport.width])
+
+  const targetOffset = lyricScrollOffset(offsets, activeLine)
 
   useEffect(() => {
     if (isPauseScrollRef.current || !viewport.height) return
-    if (activeLine < 0 || activeLine >= lyricLines.length) return
+    if (activeLine >= lyricLines.length) return
     const animated = !needJumpRef.current
     needJumpRef.current = false
     handleScrollToActive(activeLine, animated)
-  }, [activeLine, lyricLines.length, handleScrollToActive, viewport.height])
+  }, [activeLine, lyricLines, targetOffset, handleScrollToActive, viewport.height])
 
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout
@@ -419,18 +412,6 @@ export default function QueLyricList({
       scheduleLayoutUpdate()
     },
     [scheduleLayoutUpdate]
-  )
-
-  const handleScrollToIndexFailed = useCallback(
-    (info: { index: number; averageItemLength: number }) => {
-      if (isPauseScrollRef.current) return
-      const offset = offsetsRef.current[info.index] ?? 0
-      listRef.current?.scrollToOffset({ offset, animated: false })
-      setTimeout(() => {
-        if (!isPauseScrollRef.current && info.index === currentLineRef.current) handleScrollToActive(info.index, true)
-      }, 120)
-    },
-    [handleScrollToActive]
   )
 
   const handleScrollBeginDrag = useCallback(() => {
@@ -530,7 +511,6 @@ export default function QueLyricList({
         offset: offsets[index] ?? headerHeight + index * estimatedHeight,
         index,
       })}
-      onScrollToIndexFailed={handleScrollToIndexFailed}
       onScrollBeginDrag={handleScrollBeginDrag}
       onScrollEndDrag={handleScrollEndDrag}
       onMomentumScrollBegin={clearReturnTimer}

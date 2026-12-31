@@ -400,8 +400,9 @@ const MeasuredLyricWord = ({
         .map((t) => t + lineTime)
       let lineEnd = 0
       for (const r of wordRanges) {
-        if (r.start >= line.start && r.start < line.end) {
-          lineEnd = Math.max(lineEnd, r.word.startTime + r.word.time)
+        if (r.end > line.start && r.start < line.end && r.end > r.start) {
+          const fraction = (Math.min(line.end, r.end) - r.start) / (r.end - r.start)
+          lineEnd = Math.max(lineEnd, r.word.startTime + r.word.time * fraction)
         }
       }
       const lastChar = chars.length ? chars[chars.length - 1] : 0

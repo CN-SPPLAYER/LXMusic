@@ -44,6 +44,7 @@ const matchByTime = (
   table: WordLines
 ) => {
   let cursor = 0
+  let aligned = sorted.length === lines.length
   for (let index = 0; index < lines.length; index++) {
     const lineTime = lines[index].time
     if (!lines[index].text.trim()) continue
@@ -62,8 +63,10 @@ const matchByTime = (
       if (sorted[probe].time > lineTime + MATCH_TOLERANCE_MS) break
     }
     if (best < 0) continue
+    if (best !== index) aligned = false
     cursor = best + 1
   }
+  return aligned
 }
 
 const matchByIndex = (
@@ -71,8 +74,9 @@ const matchByIndex = (
   sorted: { time: number; words: Word[] }[],
   table: WordLines
 ) => {
-  if (sorted.length !== lines.length) return
-  for (let index = 0; index < lines.length; index++) table[index] = resolveWords(sorted[index].words, lines[index].text)
+  for (let index = 0; index < lines.length; index++) {
+    table[index] ??= resolveWords(sorted[index].words, lines[index].text)
+  }
 }
 
 export const buildWordLineTable = (
@@ -84,8 +88,7 @@ export const buildWordLineTable = (
 
   if (parsed.length) {
     const sorted = [...parsed].sort((a, b) => a.time - b.time)
-    matchByTime(lines, sorted, table)
-    if (!table.some((words) => words?.length)) matchByIndex(lines, sorted, table)
+    if (matchByTime(lines, sorted, table)) matchByIndex(lines, sorted, table)
   }
 
   return table

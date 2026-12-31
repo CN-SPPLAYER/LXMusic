@@ -12,7 +12,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useLyricLines } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
-import { scaleSizeW, setSpText } from '@/utils/pixelRatio'
+import { setSpText } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
@@ -26,15 +26,9 @@ import { useActiveLyricLine } from './useActiveLyricLine'
 const CONTAINER_PADDING_VERTICAL = 10
 const MAX_PREVIEW_ROWS = 5
 
-const SLIDE_OUT = scaleSizeW(12)
-const SLIDE_IN = scaleSizeW(16)
 const HANDOFF_TIMING = {
-  duration: 320,
+  duration: 280,
   easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-}
-const SEEK_HANDOFF_TIMING = {
-  duration: 140,
-  easing: Easing.out(Easing.quad),
 }
 
 type MiniRow = {
@@ -79,8 +73,7 @@ const MiniLyric = ({
   const transitionIdRef = useRef(0)
   const prevLyricLinesRef = useRef(lyricLines)
   const handoff = useSharedValue(1)
-  const direction = useSharedValue(1)
-  const slideMotion = useSharedValue(1)
+  const travel = useSharedValue(0)
 
   const finishHandoff = useCallback((transitionId: number) => {
     if (transitionId !== transitionIdRef.current) return
@@ -105,6 +98,7 @@ const MiniLyric = ({
       linesChanged ||
       activeLine < 0 ||
       prev < 0 ||
+      activeLine !== prev + 1 ||
       !lyricLines[prev] ||
       !lyricLines[activeLine]
     ) {
@@ -114,20 +108,19 @@ const MiniLyric = ({
       return
     }
 
-    const delta = activeLine - prev
-    direction.value = delta >= 0 ? 1 : -1
-    slideMotion.value = Math.abs(delta) === 1 ? 1 : 0
+    const translated = lyricLines[prev].extendedLyrics.some((text) => text.trim() !== '')
+    travel.value = rowLineHeight * (translated ? 2 : 1)
     displayIndexRef.current = activeLine
     setOutgoingIndex(prev)
     handoff.value = 0
     handoff.value = withTiming(
       1,
-      Math.abs(delta) === 1 ? HANDOFF_TIMING : SEEK_HANDOFF_TIMING,
+      HANDOFF_TIMING,
       (finished) => {
         if (finished) runOnJS(handleHandoff)(finished, transitionId)
       }
     )
-  }, [activeLine, lyricLines, handoff, direction, slideMotion, handleHandoff])
+  }, [activeLine, lyricLines, handoff, travel, rowLineHeight, handleHandoff])
 
   const rows: MiniRow[] = useMemo(() => {
     const out: MiniRow[] = []
@@ -177,25 +170,21 @@ const MiniLyric = ({
   const outgoingStyle = useAnimatedStyle(() => ({
     opacity: outgoingFade
       ? interpolate(handoff.value, [0, 0.4, 1], [1, 0, 0], Extrapolation.CLAMP)
-      : 1 - handoff.value,
+      : 1,
     transform: [
       {
         translateY:
-          -direction.value *
-          slideMotion.value *
-          interpolate(handoff.value, [0, 1], [0, SLIDE_OUT], Extrapolation.CLAMP),
+          -travel.value * handoff.value,
       },
     ],
   }), [outgoingFade])
 
   const incomingStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(handoff.value, [0, 0.65, 1], [0.35, 1, 1], Extrapolation.CLAMP),
+    opacity: 1,
     transform: [
       {
         translateY:
-          direction.value *
-          slideMotion.value *
-          interpolate(handoff.value, [0, 1], [SLIDE_IN, 0], Extrapolation.CLAMP),
+          travel.value * (1 - handoff.value),
       },
     ],
   }))
@@ -342,6 +331,8 @@ const styles = createStyle({
   },
   stage: {
     position: 'relative',
+    width: '100%',
+    overflow: 'hidden',
   },
   layer: {
     position: 'absolute',

@@ -232,10 +232,9 @@ test('播放页逐字行必须走 QueLyricList / QueWordLine，译文按整行�
 test('第2页逐字走 QueMusic 软边填充抬升，第1页与封面走 SkiaWordLine 裁切', () => {
   const src = read('screens/PlayDetail/components/QueWordLine.tsx')
   assert.match(src, /useQueTypeface/)
-  assert.match(src, /Skia\.RuntimeEffect\.Make/)
+  assert.match(src, /<LinearGradient/)
   assert.match(src, /<Canvas/)
   assert.match(src, /computeLiftOffset/)
-  assert.match(src, /getQueWordImage/)
   const fill = read('screens/PlayDetail/components/SkiaWordLine.tsx')
   assert.match(fill, /Skia\.ParagraphBuilder\.Make/)
   assert.match(fill, /getRectsForRange\(i, i \+ 1\)/)

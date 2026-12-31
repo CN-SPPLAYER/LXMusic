@@ -25,8 +25,8 @@ const loadTypeface = (key: string, loader: () => Promise<SkTypeface | null>) => 
   return task
 }
 
-const loadAssetTypeface = () => {
-  const path = 'fonts/Chinese.ttf'
+const loadAssetTypeface = (bold: boolean) => {
+  const path = bold ? 'fonts/Chinese_bold.ttf' : 'fonts/Chinese.ttf'
   return loadTypeface(`asset:${path}`, async () => {
     const base64 = await RNFS.readFileAssets(path, 'base64')
     return decodeTypeface(base64)
@@ -47,23 +47,23 @@ export const loadQueTypeface = (
 ): Promise<SkTypeface | null> => {
   if (fontValue) {
     const path = resolveLyricFontPath(fontValue)
-    return loadFileTypeface(path).then((face) => face ?? loadAssetTypeface())
+    return loadFileTypeface(path).then((face) => face ?? loadAssetTypeface(false))
   }
-  return loadAssetTypeface()
+  return loadAssetTypeface(bold)
 }
 
-export const useQueTypeface = (bold: boolean): { typeface: SkTypeface | null; fontKey: string } => {
+export const useQueTypeface = (bold: boolean) => {
   const fontValue = useSettingValue('player.lyricFont')
-  const [typeface, setTypeface] = useState<SkTypeface | null>(null)
+  const [loaded, setLoaded] = useState<{ fontValue: string; bold: boolean; face: SkTypeface | null } | null>(null)
   useEffect(() => {
     let cancelled = false
-    setTypeface(null)
     void loadQueTypeface(fontValue || undefined, bold).then((face) => {
-      if (!cancelled) setTypeface(face)
+      if (!cancelled) setLoaded({ fontValue, bold, face })
     })
     return () => {
       cancelled = true
     }
   }, [fontValue, bold])
-  return { typeface, fontKey: `${fontValue || ''}:${bold ? 1 : 0}` }
+  const typeface = loaded && loaded.fontValue === fontValue && loaded.bold === bold ? loaded.face : null
+  return { typeface, syntheticBold: bold && !!fontValue }
 }

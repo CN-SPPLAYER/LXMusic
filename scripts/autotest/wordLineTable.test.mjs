@@ -96,3 +96,9 @@ test('逐字首尾空格与整行不同时修整并保留', () => {
   ])
   assert.equal(table[0].map((word) => word.text).join(''), ' hello ')
 })
+
+test('one matching line must not discard other uniquely aligned word rows with a larger offset', () => {
+  const rows = [1000, 3000, 5000].map((time,i) => ({ time, text: 'ABC'[i] }))
+  const parsed = rows.map(({time,text},i) => ({time: time + i * 500, words: [{text,startTime: 0,time: 300}]}))
+  assert.deepEqual(buildWordLineTable(rows, parsed), parsed.map(line => line.words))
+})

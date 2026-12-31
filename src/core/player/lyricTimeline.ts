@@ -32,3 +32,17 @@ export const findLyricLineIndex = (times: number[], positionMs: number, aheadMs 
   }
   return index < 0 ? 0 : index
 }
+
+export const activeLyricIndex = (times: number[], position: number, ahead = 0) => {
+  'worklet'
+  return !times.length || position + ahead < times[0] ? -1 : findLyricLineIndex(times, position, ahead)
+}
+
+export const lyricScrollOffset = (offsets: number[], index: number) =>
+  index <= 0 ? 0 : Math.max(0, (offsets[index] ?? 0) - (offsets[0] ?? 0))
+
+export const lyricSpring = (distance: number, strength: number) => ({
+  delay: distance < -3 ? 0 : Math.min(11, distance + 4) ** 1.2 * 24,
+  duration: 460 + Math.max(0, Math.min(12, distance + 4)) * 32,
+  dampingRatio: 1 - (0.2 + strength * 0.05),
+})

@@ -1,21 +1,16 @@
 import { memo, useMemo, type ReactElement } from 'react'
-import { PixelRatio } from 'react-native'
 import {
   Canvas,
-  ImageShader,
-  Rect,
-  Shader,
+  Text,
+  LinearGradient,
   Skia,
-  type SkImage,
-  type SkRuntimeEffect,
-  type Uniforms,
+  type SkFont,
 } from '@shopify/react-native-skia'
 import { useDerivedValue } from 'react-native-reanimated'
 import { timedWordProgress } from '@/core/player/lyricTimeline'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 import { useQueTypeface } from '@/core/queLyricFont'
-import { getQueWordImage, measureQueWordWidth } from '@/core/queWordImage'
-import { parseColor } from '@/utils/color'
+import { parseColor, toCssRgba } from '@/utils/color'
 import type { Word } from '@/plugins/lyric'
 
 interface QueWordLineProps {
@@ -43,45 +38,6 @@ const SOFTNESS = 16
 const LIFT_PX = -3
 const LIFT_PAD = 6
 
-const FILL_SKSL = `
-uniform shader word;
-uniform float originX;
-uniform float originY;
-uniform float fillPx;
-uniform float softnessPx;
-uniform float unsungAlpha;
-uniform float progressOpacity;
-uniform float4 unsungColor;
-uniform float4 progressColor;
-
-half4 main(float2 p) {
-  float2 local = p - float2(originX, originY);
-  half4 c = word.eval(local);
-  if (c.a < 1.0 / 255.0) {
-    return half4(0.0);
-  }
-  float soft = max(softnessPx, 1.0);
-  float m = smoothstep(fillPx - soft, fillPx, p.x - originX);
-  float da = c.a * unsungAlpha * unsungColor.a;
-  half4 dimmed = half4(unsungColor.rgb * da, da);
-  float pa = progressColor.a * c.a;
-  half4 progress = half4(progressColor.rgb * pa, pa);
-  return mix(dimmed, progress, progressOpacity * (1.0 - m));
-}
-`
-
-let fillEffect: SkRuntimeEffect | null | undefined
-const getFillEffect = () => {
-  if (fillEffect === undefined) {
-    try {
-      fillEffect = Skia.RuntimeEffect.Make(FILL_SKSL)
-    } catch {
-      fillEffect = null
-    }
-  }
-  return fillEffect
-}
-
 const parseColorAlpha = (color: string): number => {
   const trimmed = color.trim()
   if (trimmed.startsWith('#')) {
@@ -103,11 +59,6 @@ const parseColorAlpha = (color: string): number => {
   return Math.min(1, Math.max(0, parts[3]))
 }
 
-const toRgba = (color: string): number[] => {
-  const rgb = parseColor(color)
-  return [rgb.r / 255, rgb.g / 255, rgb.b / 255, parseColorAlpha(color)]
-}
-
 const computeLiftOffset = (
   now: number,
   startMs: number,
@@ -125,24 +76,18 @@ const computeLiftOffset = (
 interface QueWordItemProps {
   item: LaidWord
   lineTime: number
-  lineHeight: number
-  image: { image: SkImage; width: number; height: number }
-  effect: SkRuntimeEffect
+  font: SkFont
   nextLineTime: number
-  playedRgba: number[]
-  unplayedRgba: number[]
+  colors: string[]
 }
 
 const QueWordItem = memo(
   ({
     item,
     lineTime,
-    lineHeight,
-    image,
-    effect,
+    font,
     nextLineTime,
-    playedRgba,
-    unplayedRgba,
+    colors,
   }: QueWordItemProps) => {
     const position = getCurrentPositionMsShared()
     const wordWidth = Math.max(item.w, 1)
@@ -157,43 +102,18 @@ const QueWordItem = memo(
       return item.y + computeLiftOffset(now, startMs, liftDuration, now >= lineTime && now < nextLineTime)
     }, [item.y, startMs, liftDuration, lineTime, nextLineTime])
 
-    const uniforms = useDerivedValue(() => {
+    const edge = useDerivedValue(() => {
       const now = position.value
       const progress = timedWordProgress(now, lineTime, nextLineTime, offset, wordDuration)
-      return {
-        originX: item.x,
-        originY: y.value,
-        fillPx: progress * fullWidth,
-        softnessPx: SOFTNESS,
-        unsungAlpha: now >= lineTime && now < nextLineTime ? 0.4 : 0.26,
-        progressOpacity: progress > 0 ? 1 : 0,
-        unsungColor: unplayedRgba,
-        progressColor: playedRgba,
-      }
-    }, [
-      item.x,
-      fullWidth,
-      lineTime,
-      offset,
-      wordDuration,
-      nextLineTime,
-      y,
-      playedRgba,
-      unplayedRgba,
-    ])
+      return item.x + progress * fullWidth
+    }, [position, item.x, fullWidth, lineTime, nextLineTime, offset, wordDuration])
+    const start = useDerivedValue(() => ({ x: edge.value - SOFTNESS, y: 0 }))
+    const end = useDerivedValue(() => ({ x: edge.value, y: 0 }))
 
     return (
-      <Rect x={item.x} y={y} width={wordWidth} height={lineHeight}>
-        <Shader source={effect} uniforms={uniforms as unknown as Uniforms}>
-          <ImageShader
-            image={image.image}
-            tx="clamp"
-            ty="clamp"
-            fit="fill"
-            rect={{ x: 0, y: 0, width: wordWidth, height: lineHeight }}
-          />
-        </Shader>
-      </Rect>
+      <Text text={item.text} font={font} x={item.x} y={y}>
+        <LinearGradient start={start} end={end} colors={colors} />
+      </Text>
     )
   }
 )
@@ -214,29 +134,54 @@ const QueWordLine = memo(
     unplayedColor,
   }: QueWordLineProps) => {
     const bold = fontWeight === '700'
-    const { typeface, fontKey } = useQueTypeface(bold)
-    const dpr = PixelRatio.get()
+    const { typeface, syntheticBold } = useQueTypeface(bold)
 
     const layout = useMemo(() => {
       if (!typeface || width <= 0 || !words.length) return null
+      const font = Skia.Font(typeface, fontSize)
+      if (syntheticBold) font.setEmbolden(true)
+      const { ascent, descent } = font.getMetrics()
+      const baseline = (lineHeight - descent - ascent) / 2 + LIFT_PAD
       const items: LaidWord[] = []
       const rows: Array<{ start: number; end: number; width: number }> = []
       let cursorX = 0
       let rowStart = 0
       let row = 0
-      for (const word of words) {
-        let wordWidth = measureQueWordWidth(word.text, fontSize, typeface, bold)
-        if (wordWidth <= 0) wordWidth = measureQueWordWidth(' ', fontSize, typeface, bold)
-        if (wordWidth <= 0) wordWidth = fontSize * 0.3
-        if (!singleLine && wordWidth > width) return null
+      const place = (word: Word, wordWidth: number) => {
         if (!singleLine && cursorX > 0 && cursorX + wordWidth > width) {
           rows.push({ start: rowStart, end: items.length, width: cursorX })
           cursorX = 0
           row++
           rowStart = items.length
         }
-        items.push({ ...word, x: cursorX, y: row * lineHeight + LIFT_PAD, w: wordWidth })
+        items.push({ ...word, x: cursorX, y: row * lineHeight + baseline, w: wordWidth })
         cursorX += wordWidth
+      }
+      for (const word of words) {
+        const advance = font.getTextWidth(word.text)
+        if (!Number.isFinite(advance) || advance <= 0) return null
+        if (singleLine || advance <= width) {
+          place(word, advance)
+          continue
+        }
+        let text = ''
+        let span = 0
+        let consumed = 0
+        const flush = () => {
+          const startTime = word.startTime + word.time * consumed / advance
+          consumed += span
+          place({ text, startTime, time: word.time * span / advance }, span)
+          text = ''
+          span = 0
+        }
+        for (const char of word.text) {
+          const w = font.getTextWidth(char)
+          if (!Number.isFinite(w) || w > width) return null
+          if (span && span + w > width) flush()
+          text += char
+          span += w
+        }
+        if (span) flush()
       }
       rows.push({ start: rowStart, end: items.length, width: cursorX })
       for (const rowInfo of rows) {
@@ -251,29 +196,19 @@ const QueWordLine = memo(
         }
       }
       return {
+        font,
         items,
         height: (row + 1) * lineHeight + LIFT_PAD,
         width: singleLine ? Math.max(width, cursorX) : width,
       }
-    }, [words, width, fontSize, lineHeight, textAlign, typeface, bold, singleLine])
+    }, [words, width, fontSize, lineHeight, textAlign, typeface, syntheticBold, singleLine])
 
-    const effect = getFillEffect()
+    const colors = useMemo(() => [
+      playedColor,
+      toCssRgba(parseColor(unplayedColor), 0.4 * parseColorAlpha(unplayedColor)),
+    ], [playedColor, unplayedColor])
 
-    const wordImages = useMemo(() => {
-      if (!typeface || !layout) return null
-      const list: Array<{ image: SkImage; width: number; height: number }> = []
-      for (const item of layout.items) {
-        const img = getQueWordImage(item.text, fontSize, lineHeight, typeface, fontKey, bold, dpr)
-        if (!img) return null
-        list.push(img)
-      }
-      return list
-    }, [typeface, layout, fontSize, lineHeight, fontKey, bold, dpr])
-
-    const playedRgba = useMemo(() => toRgba(playedColor), [playedColor])
-    const unplayedRgba = useMemo(() => toRgba(unplayedColor), [unplayedColor])
-
-    if (!layout || !effect || !wordImages) return fallback
+    if (!layout) return fallback
 
     return (
       <Canvas style={{ width: layout.width, height: layout.height, marginTop: -LIFT_PAD }}>
@@ -282,12 +217,9 @@ const QueWordLine = memo(
             key={`${index}-${item.text}-${item.startTime}`}
             item={item}
             lineTime={lineTime}
-            lineHeight={lineHeight}
-            image={wordImages[index]}
-            effect={effect}
+            font={layout.font}
             nextLineTime={nextLineTime}
-            playedRgba={playedRgba}
-            unplayedRgba={unplayedRgba}
+            colors={colors}
           />
         ))}
       </Canvas>

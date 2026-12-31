@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { runOnJS, useAnimatedReaction } from 'react-native-reanimated'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
-import { findLyricLineIndex, LYRIC_LINE_AHEAD_MS } from '@/core/player/lyricTimeline'
+import { activeLyricIndex, LYRIC_LINE_AHEAD_MS } from '@/core/player/lyricTimeline'
 import type { Line } from '@/plugins/lyric'
 
 export const useActiveLyricLine = (lyricLines: Line[], aheadMs = LYRIC_LINE_AHEAD_MS) => {
@@ -17,7 +17,7 @@ export const useActiveLyricLine = (lyricLines: Line[], aheadMs = LYRIC_LINE_AHEA
 
   const [activeState, setActiveState] = useState(() => ({
     epoch,
-    line: findLyricLineIndex(lineTimes, position.value, aheadMs),
+    line: activeLyricIndex(lineTimes, position.value, aheadMs),
   }))
 
   const applyLine = useCallback((line: number, token: number) => {
@@ -28,12 +28,12 @@ export const useActiveLyricLine = (lyricLines: Line[], aheadMs = LYRIC_LINE_AHEA
   useEffect(() => {
     setActiveState({
       epoch,
-      line: findLyricLineIndex(lineTimes, position.value, aheadMs),
+      line: activeLyricIndex(lineTimes, position.value, aheadMs),
     })
   }, [lineTimes, position, aheadMs, epoch])
 
   useAnimatedReaction(
-    () => findLyricLineIndex(lineTimes, position.value, aheadMs),
+    () => activeLyricIndex(lineTimes, position.value, aheadMs),
     (line, previous) => {
       if (line === previous) return
       runOnJS(applyLine)(line, epoch)
@@ -43,5 +43,5 @@ export const useActiveLyricLine = (lyricLines: Line[], aheadMs = LYRIC_LINE_AHEA
 
   return activeState.epoch === epoch
     ? activeState.line
-    : findLyricLineIndex(lineTimes, position.value, aheadMs)
+    : activeLyricIndex(lineTimes, position.value, aheadMs)
 }
