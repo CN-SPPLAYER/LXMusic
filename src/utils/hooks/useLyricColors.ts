@@ -17,11 +17,10 @@ export default function useLyricColors(): LyricColors | null {
   const customUnplay = useSettingValue('player.wordLyricUnplayColor')
   return useMemo(() => {
     if (!ink) {
-      if (!customPlayed && !customUnplay) return null
       return {
-        active: customPlayed || '#08e664',
+        active: customPlayed || '#ef6976',
         inactive: 'rgba(255,255,255,0.7)',
-        activeTranslation: customPlayed || '#08e664',
+        activeTranslation: customPlayed || '#ef6976',
         inactiveTranslation: 'rgba(255,255,255,0.6)',
         wordUnplayed: customUnplay || 'rgba(255,255,255,0.45)',
       }

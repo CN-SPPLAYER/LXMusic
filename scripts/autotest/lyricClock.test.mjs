@@ -113,3 +113,18 @@ test('行索引二分在边界、重复时间与空歌词下保持稳定', () =>
     previous = index
   }
 })
+
+
+test('Kugou preloaded words activate on the media clock before the list rerenders', () => {
+  const { parseWordLyric } = require('../../.tmp/autotest/src/plugins/lyricWord.js')
+  const { timedWordProgress } = require('../../.tmp/autotest/src/core/player/lyricTimeline.js')
+  const [line] = parseWordLyric('[00:12.500]<0,200,0>A<400,600,0>B')
+  assert.equal(typeof timedWordProgress, 'function')
+  const frame = now => line.words.map(word => timedWordProgress(now, line.time, 14000, word.startTime, word.time))
+  assert.deepEqual(frame(12499), [0, 0])
+  assert.deepEqual(frame(12600), [0.5, 0])
+  assert.deepEqual(frame(12800), [1, 0])
+  assert.deepEqual(frame(13200), [1, 0.5])
+  assert.deepEqual(frame(14000), [0, 0])
+  assert.deepEqual(frame(12600), [0.5, 0])
+})

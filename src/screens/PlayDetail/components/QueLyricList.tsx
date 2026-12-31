@@ -12,6 +12,8 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
+  withDelay,
+  cancelAnimation,
   withTiming,
 } from 'react-native-reanimated'
 import MaskedView from '@react-native-masked-view/masked-view'
@@ -49,6 +51,7 @@ interface QueLyricLineProps {
   line: Line
   index: number
   currentLine: number
+  follow: boolean
   width: number
   lineSpacing: number
   fontSize: number
@@ -73,6 +76,7 @@ const QueLyricLine = memo(
     line,
     index,
     currentLine,
+    follow,
     width,
     lineSpacing,
     fontSize,
@@ -104,8 +108,24 @@ const QueLyricLine = memo(
       })
     }, [isCurrent, scale, springValue, emphasis])
 
+    const previous = useRef(currentLine)
+    const shift = useSharedValue(0)
+    const distance = Math.abs(index - currentLine)
+    useEffect(() => {
+      const delta = currentLine - previous.current
+      previous.current = currentLine
+      cancelAnimation(shift)
+      shift.value = 0
+      if (!follow || Math.abs(delta) !== 1 || distance > 8) return
+      shift.value = delta * Math.min(lineHeight * 0.42, 4 + distance * 3)
+      shift.value = withDelay(distance * 24, withSpring(0, {
+        damping: 19 - springValue * 1.5,
+        stiffness: 185,
+        mass: 0.85,
+      }))
+    }, [currentLine, follow, distance, lineHeight, shift, springValue])
     const scaleStyle = useAnimatedStyle(() => ({
-      transform: [{ scale: scale.value }],
+      transform: [{ translateY: shift.value }, { scale: scale.value }],
     }))
 
     const transformOrigin =
@@ -115,9 +135,6 @@ const QueLyricLine = memo(
           ? 'right center'
           : 'left center'
 
-    const activeTextColor =
-      lyricColors?.active ||
-      (theme.isDark ? theme['c-font'] : theme['c-primary-font-active'])
     const inactiveTextColor = lyricColors ? lyricColors.inactive : theme['c-450']
     const translationStyle = useAnimatedStyle(() => ({ opacity: 0.3 + emphasis.value * 0.12 }))
     const plainStyle = useAnimatedStyle(() => ({ opacity: 0.26 + emphasis.value * 0.74 }))
@@ -128,7 +145,7 @@ const QueLyricLine = memo(
       () => line.extendedLyrics.filter((lrc) => lrc.trim() !== ''),
       [line.extendedLyrics]
     )
-    const plainColor = shouldShowWordLyric ? unplayedColor : isCurrent ? activeTextColor : inactiveTextColor
+    const plainColor = isCurrent ? playedColor : unplayedColor
     const isBlank = line.text.trim() === ''
     const hasWord = shouldShowWordLyric && width > 0 && word != null && word.length > 0
     const showWordLine = hasWord && index >= currentLine && index <= currentLine + 3
@@ -149,8 +166,9 @@ const QueLyricLine = memo(
         style={[styles.lineContent, { paddingHorizontal: ROW_PADDING_H }]}
       >
         <Animated.View style={[scaleStyle, { transformOrigin }]}>
-          {showWordLine ? (
+          {showWordLine && word ? (
             <QueWordLine
+              key={`${line.time}:${nextLineTime}:${playedColor}:${unplayedColor}`}
               words={word}
               fallback={
                 <LyricWord
@@ -173,7 +191,6 @@ const QueLyricLine = memo(
               lineHeight={lineHeight}
               textAlign={textAlign}
               fontWeight={fontWeight}
-              isCurrent={isCurrent}
               playedColor={playedColor}
               unplayedColor={unplayedColor}
             />
@@ -201,26 +218,26 @@ const QueLyricLine = memo(
               </Text>
             </Animated.View>
           )}
+          {translationTexts.map((lrc, i) => (
+            <Animated.View key={i} style={translationStyle}>
+              <Text
+                style={{
+                  fontSize: fontSize / 1.25,
+                  lineHeight: lineHeight * 0.85,
+                  fontWeight,
+                  fontFamily,
+                  includeFontPadding: false,
+                  textAlign,
+                  paddingTop: 4,
+                }}
+                color={unplayedColor}
+                size={fontSizeSp / 1.25}
+              >
+                {lrc}
+              </Text>
+            </Animated.View>
+          ))}
         </Animated.View>
-        {translationTexts.map((lrc, i) => (
-          <Animated.View key={i} style={translationStyle}>
-            <Text
-              style={{
-                fontSize: fontSize / 1.25,
-                lineHeight: lineHeight * 0.85,
-                fontWeight,
-                fontFamily,
-                includeFontPadding: false,
-                textAlign,
-                paddingTop: 4,
-              }}
-              color={unplayedColor}
-              size={fontSizeSp / 1.25}
-            >
-              {lrc}
-            </Text>
-          </Animated.View>
-        ))}
       </View>
     )
 
@@ -263,6 +280,7 @@ export default function QueLyricList({
   const [layoutVersion, setLayoutVersion] = useState(0)
   const heightsRef = useRef<number[]>([])
   const isPauseScrollRef = useRef(false)
+  const [follow, setFollow] = useState(true)
   const returnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastDragLineRef = useRef(-1)
@@ -342,6 +360,7 @@ export default function QueLyricList({
     returnTimerRef.current = setTimeout(() => {
       returnTimerRef.current = null
       isPauseScrollRef.current = false
+      setFollow(true)
       handleScrollToActive(currentLineRef.current, true)
       onDragChangeRef.current?.(false, currentLineRef.current)
     }, RETURN_DELAY_MS)
@@ -349,6 +368,7 @@ export default function QueLyricList({
 
   useEffect(() => {
     isPauseScrollRef.current = false
+    setFollow(true)
     needJumpRef.current = true
     clearReturnTimer()
     heightsRef.current = []
@@ -416,6 +436,7 @@ export default function QueLyricList({
   const handleScrollBeginDrag = useCallback(() => {
     lastDragLineRef.current = -1
     isPauseScrollRef.current = true
+    setFollow(false)
     clearReturnTimer()
   }, [clearReturnTimer])
 
@@ -449,6 +470,7 @@ export default function QueLyricList({
         line={item}
         index={index}
         currentLine={activeLine}
+        follow={follow}
         width={viewport.width}
         lineSpacing={lineSpacing}
         fontSize={fontSize}
@@ -470,6 +492,7 @@ export default function QueLyricList({
     ),
     [
       activeLine,
+      follow,
       viewport.width,
       lineSpacing,
       fontSize,

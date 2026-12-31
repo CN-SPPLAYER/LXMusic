@@ -466,6 +466,8 @@ const MeasuredLyricWord = ({
   }, [textLines, wordRanges, isWordsForThisText, total, wholeTotal, words])
 
   const sharedStyle: TextStyle = {
+    textShadowRadius: 0,
+    textShadowColor: 'transparent',
     textAlign,
     fontWeight: fontWeight as TextStyle['fontWeight'],
     lineHeight,
@@ -514,7 +516,6 @@ const MeasuredLyricWord = ({
           lineHeight={lineHeight ?? Math.ceil(fontSize * 1.3)}
           textAlign={textAlign ?? 'left'}
           fontWeight={fontWeight === '700' ? '700' : '400'}
-          isCurrent={isActive}
           playedColor={playedColor}
           unplayedColor={unplayedColor}
           fallback={fallback}

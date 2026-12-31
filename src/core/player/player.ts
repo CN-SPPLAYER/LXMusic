@@ -735,7 +735,6 @@ const buildLyricFailedState = () => ({
 
 const buildLyricState = (musicInfo: LX.Player.PlayMusic, lyricInfo: LX.Player.LyricInfo) => {
   const info = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
-  const source = (info as { source?: string }).source
   let lrc = normalizeLyricText(lyricInfo.lyric, lyricInfo.tlyric)
   let placeholderApplied = lrc === PURE_MUSIC_LYRIC
   let untimedConverted = false
@@ -759,7 +758,7 @@ const buildLyricState = (musicInfo: LX.Player.PlayMusic, lyricInfo: LX.Player.Ly
   return {
     lrc,
     tlrc: placeholderApplied ? '' : normalizeLyricTimeTags(lyricInfo.tlyric),
-    lxlrc: placeholderApplied || source === 'wy' ? '' : normalizeLyricTimeTags(lyricInfo.lxlyric),
+    lxlrc: placeholderApplied ? '' : normalizeLyricTimeTags(lyricInfo.lxlyric),
     rlrc: placeholderApplied ? '' : normalizeLyricTimeTags(lyricInfo.rlyric),
     rawlrc: lyricInfo.rawlrcInfo.lyric,
   }

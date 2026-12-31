@@ -1,12 +1,11 @@
-import { memo, useCallback, useEffect, useState } from 'react'
-import { View, type LayoutChangeEvent, type TextStyle } from 'react-native'
+import { memo, useCallback, useState } from 'react'
+import { Text, View, type LayoutChangeEvent, type TextStyle } from 'react-native'
 import Animated, {
   useAnimatedReaction,
   useAnimatedStyle,
-  useSharedValue,
   runOnJS,
 } from 'react-native-reanimated'
-import Text from '@/components/common/Text'
+import { setSpText } from '@/utils/pixelRatio'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 
 interface LyricDissolveProps {
@@ -45,7 +44,7 @@ const sharedStyleOf = ({
 const DissolveBlock = memo(
   ({
     clock,
-    start,
+    lineEnd,
     delay,
     driftX,
     driftY,
@@ -60,7 +59,7 @@ const DissolveBlock = memo(
     size,
   }: {
     clock: ReturnType<typeof getCurrentPositionMsShared>
-    start: ReturnType<typeof useSharedValue<number>>
+    lineEnd: number
     delay: number
     driftX: number
     driftY: number
@@ -75,8 +74,8 @@ const DissolveBlock = memo(
     size: number
   }) => {
     const animated = useAnimatedStyle(() => {
-      const elapsed = clock.value - start.value
-      if (start.value <= 0 || elapsed < 0) {
+      const elapsed = clock.value - lineEnd
+      if (lineEnd <= 0 || elapsed < 0) {
         return { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] }
       }
       const raw = elapsed / DISSOLVE_MS
@@ -99,7 +98,7 @@ const DissolveBlock = memo(
         ]}
       >
         <View style={{ width: fullWidth, transform: [{ translateX: -shift }] }}>
-          <Text size={size} color={color} style={style} numberOfLines={1} ellipsizeMode="clip">
+          <Text style={[style, { fontSize: setSpText(size), color }]} numberOfLines={1} ellipsizeMode="clip">
             {text}
           </Text>
         </View>
@@ -121,35 +120,22 @@ const LyricDissolve = memo(
     children,
   }: LyricDissolveProps) => {
     const clock = getCurrentPositionMsShared()
-    const start = useSharedValue(0)
     const [dissolving, setDissolving] = useState(false)
     const [cleared, setCleared] = useState(false)
     const [box, setBox] = useState({ width: 0, height: 0 })
 
     useAnimatedReaction(
-      () => lineEnd > 0 && clock.value >= lineEnd,
-      (hit, prev) => {
-        if (hit === prev) return
-        if (hit) {
-          runOnJS(setDissolving)(true)
-          return
-        }
-        runOnJS(setDissolving)(false)
-        runOnJS(setCleared)(false)
+      () => {
+        const elapsed = clock.value - lineEnd
+        return lineEnd <= 0 || elapsed < 0 ? 0 : elapsed < DISSOLVE_MS ? 1 : 2
+      },
+      (phase, prev) => {
+        if (phase === prev) return
+        runOnJS(setDissolving)(phase === 1)
+        runOnJS(setCleared)(phase === 2)
       },
       [lineEnd]
     )
-
-    useEffect(() => {
-      if (!dissolving) {
-        setCleared(false)
-        return
-      }
-      start.value = lineEnd
-      setCleared(false)
-      const timer = setTimeout(() => runOnJS(setCleared)(true), DISSOLVE_MS + 16)
-      return () => clearTimeout(timer)
-    }, [dissolving, lineEnd, clock, start])
 
     const handleLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
       const { width, height } = nativeEvent.layout
@@ -191,7 +177,7 @@ const LyricDissolve = memo(
               <DissolveBlock
                 key={index}
                 clock={clock}
-                start={start}
+                lineEnd={lineEnd}
                 delay={delay}
                 driftX={BLOCK_DRIFT_X[index]}
                 driftY={BLOCK_DRIFT_Y[index]}

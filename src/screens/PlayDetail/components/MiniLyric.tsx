@@ -64,6 +64,7 @@ const MiniLyric = ({
   const textAlign = usePlayDetailProfileValue('playDetail.style.miniLyricAlign')
   const miniLyricFontSize = usePlayDetailProfileValue('playDetail.style.miniLyricFontSize')
   const lyricFontFamily = useLyricFontFamily()
+  const fontWeight = useSettingValue('player.isLyricBold') ? '700' : '400'
 
   const fontSize = miniLyricFontSize / 10
   const rowLineHeight = Math.ceil(setSpText(fontSize) * 1.45)
@@ -176,7 +177,7 @@ const MiniLyric = ({
   const outgoingStyle = useAnimatedStyle(() => ({
     opacity: outgoingFade
       ? interpolate(handoff.value, [0, 0.4, 1], [1, 0, 0], Extrapolation.CLAMP)
-      : 1,
+      : 1 - handoff.value,
     transform: [
       {
         translateY:
@@ -205,7 +206,7 @@ const MiniLyric = ({
     const trans = line.extendedLyrics.find((lrc) => lrc.trim() !== '') ?? null
     const words = shouldShowWordLyric ? wordLines[index] : null
     const timing = timingFor(index)
-    const playedColor = opts.dim || (shouldShowWordLyric && !words?.length) ? unplayedColor : activeColor
+    const playedColor = opts.dim ? unplayedColor : activeColor
     if (opts.karaoke) {
       return (
         <Fragment key={`g-${index}`}>
@@ -217,6 +218,7 @@ const MiniLyric = ({
             dissolveAt={timing.dissolveAt}
             unplayedColor={unplayedColor}
             playedColor={playedColor}
+            fontWeight={fontWeight}
             isActive={true}
             size={fontSize}
             textAlign={textAlign}
@@ -224,7 +226,7 @@ const MiniLyric = ({
             numberOfLines={1}
             lineHeight={rowLineHeight}
             rowLabel={`${labelPrefix}当前行`}
-            allowDissolve={!opts.dim || outgoingDissolved}
+            allowDissolve={opts.dim && outgoingDissolved}
           />
           {trans ? (
             <LyricWord
@@ -235,6 +237,7 @@ const MiniLyric = ({
               dissolveAt={timing.dissolveAt}
               unplayedColor={unplayedColor}
               playedColor={playedColor}
+              fontWeight={fontWeight}
               isActive={true}
               size={fontSize}
               textAlign={textAlign}
@@ -242,7 +245,7 @@ const MiniLyric = ({
               numberOfLines={1}
               lineHeight={rowLineHeight}
               rowLabel={`${labelPrefix}翻译行`}
-              allowDissolve={!opts.dim || outgoingDissolved}
+              allowDissolve={opts.dim && outgoingDissolved}
             />
           ) : null}
         </Fragment>
@@ -259,6 +262,9 @@ const MiniLyric = ({
             lineHeight: rowLineHeight,
             opacity: 0.4,
             includeFontPadding: false,
+            fontWeight,
+            textShadowRadius: 0,
+            textShadowColor: 'transparent',
             fontFamily: lyricFontFamily,
           }}
         >
@@ -274,6 +280,9 @@ const MiniLyric = ({
               lineHeight: rowLineHeight,
               opacity: 0.3,
               includeFontPadding: false,
+              fontWeight,
+              textShadowRadius: 0,
+              textShadowColor: 'transparent',
               fontFamily: lyricFontFamily,
             }}
           >

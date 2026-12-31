@@ -11,7 +11,7 @@ import {
   type Uniforms,
 } from '@shopify/react-native-skia'
 import { useDerivedValue } from 'react-native-reanimated'
-import { wordProgress } from '@/core/player/lyricTimeline'
+import { timedWordProgress } from '@/core/player/lyricTimeline'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 import { useQueTypeface } from '@/core/queLyricFont'
 import { getQueWordImage, measureQueWordWidth } from '@/core/queWordImage'
@@ -29,7 +29,6 @@ interface QueWordLineProps {
   lineHeight: number
   textAlign: 'left' | 'center' | 'right'
   fontWeight: '700' | '400'
-  isCurrent: boolean
   playedColor: string
   unplayedColor: string
 }
@@ -129,7 +128,6 @@ interface QueWordItemProps {
   lineHeight: number
   image: { image: SkImage; width: number; height: number }
   effect: SkRuntimeEffect
-  isCurrent: boolean
   nextLineTime: number
   playedRgba: number[]
   unplayedRgba: number[]
@@ -142,7 +140,6 @@ const QueWordItem = memo(
     lineHeight,
     image,
     effect,
-    isCurrent,
     nextLineTime,
     playedRgba,
     unplayedRgba,
@@ -150,26 +147,25 @@ const QueWordItem = memo(
     const position = getCurrentPositionMsShared()
     const wordWidth = Math.max(item.w, 1)
     const fullWidth = wordWidth + SOFTNESS
-    const startMs = lineTime + item.startTime
+    const offset = item.startTime
+    const startMs = lineTime + offset
     const wordDuration = item.time
     const liftDuration = 240 + item.time * 10
 
     const y = useDerivedValue(() => {
-      if (!isCurrent) return item.y
       const now = position.value
-      return item.y + computeLiftOffset(now, startMs, liftDuration, now < nextLineTime)
-    }, [item.y, startMs, liftDuration, isCurrent, nextLineTime])
+      return item.y + computeLiftOffset(now, startMs, liftDuration, now >= lineTime && now < nextLineTime)
+    }, [item.y, startMs, liftDuration, lineTime, nextLineTime])
 
     const uniforms = useDerivedValue(() => {
-      const progress = wordProgress(isCurrent,
-        isCurrent ? position.value : 0, startMs, wordDuration, nextLineTime
-      )
+      const now = position.value
+      const progress = timedWordProgress(now, lineTime, nextLineTime, offset, wordDuration)
       return {
         originX: item.x,
         originY: y.value,
         fillPx: progress * fullWidth,
         softnessPx: SOFTNESS,
-        unsungAlpha: isCurrent ? 0.4 : 0.26,
+        unsungAlpha: now >= lineTime && now < nextLineTime ? 0.4 : 0.26,
         progressOpacity: progress > 0 ? 1 : 0,
         unsungColor: unplayedRgba,
         progressColor: playedRgba,
@@ -177,9 +173,9 @@ const QueWordItem = memo(
     }, [
       item.x,
       fullWidth,
-      startMs,
+      lineTime,
+      offset,
       wordDuration,
-      isCurrent,
       nextLineTime,
       y,
       playedRgba,
@@ -214,7 +210,6 @@ const QueWordLine = memo(
     lineHeight,
     textAlign,
     fontWeight,
-    isCurrent,
     playedColor,
     unplayedColor,
   }: QueWordLineProps) => {
@@ -290,7 +285,6 @@ const QueWordLine = memo(
             lineHeight={lineHeight}
             image={wordImages[index]}
             effect={effect}
-            isCurrent={isCurrent}
             nextLineTime={nextLineTime}
             playedRgba={playedRgba}
             unplayedRgba={unplayedRgba}
