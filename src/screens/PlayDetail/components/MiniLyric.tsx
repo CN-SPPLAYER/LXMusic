@@ -195,7 +195,7 @@ const MiniLyric = ({
     const trans = line.extendedLyrics.find((lrc) => lrc.trim() !== '') ?? null
     const words = shouldShowWordLyric ? wordLines[index] : null
     const timing = timingFor(index)
-    const playedColor = opts.dim ? unplayedColor : activeColor
+    const playedColor = activeColor
     if (opts.karaoke) {
       return (
         <Fragment key={`g-${index}`}>
@@ -209,6 +209,7 @@ const MiniLyric = ({
             playedColor={playedColor}
             fontWeight={fontWeight}
             isActive={true}
+            preservePlayed={opts.dim}
             size={fontSize}
             textAlign={textAlign}
             scrollWhenOverflow={true}
@@ -224,10 +225,11 @@ const MiniLyric = ({
               lineTime={timing.lineTime}
               total={timing.total}
               dissolveAt={timing.dissolveAt}
-              unplayedColor={unplayedColor}
-              playedColor={playedColor}
+              unplayedColor={lyricColors?.inactiveTranslation ?? unplayedColor}
+              playedColor={lyricColors?.activeTranslation ?? playedColor}
               fontWeight={fontWeight}
               isActive={true}
+              preservePlayed={opts.dim}
               size={fontSize}
               textAlign={textAlign}
               scrollWhenOverflow={true}

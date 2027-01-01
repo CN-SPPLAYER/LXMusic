@@ -26,6 +26,8 @@ interface QueWordLineProps {
   fontWeight: '700' | '400'
   playedColor: string
   unplayedColor: string
+  keepPlayed?: boolean
+  expectedRows?: number
 }
 
 interface LaidWord extends Word {
@@ -79,6 +81,7 @@ interface QueWordItemProps {
   font: SkFont
   nextLineTime: number
   colors: string[]
+  keepPlayed: boolean
 }
 
 const QueWordItem = memo(
@@ -88,6 +91,7 @@ const QueWordItem = memo(
     font,
     nextLineTime,
     colors,
+    keepPlayed,
   }: QueWordItemProps) => {
     const position = getCurrentPositionMsShared()
     const wordWidth = Math.max(item.w, 1)
@@ -103,10 +107,12 @@ const QueWordItem = memo(
     }, [item.y, startMs, liftDuration, lineTime, nextLineTime])
 
     const edge = useDerivedValue(() => {
+      if (keepPlayed) return item.x + fullWidth
       const now = position.value
+      if (now >= nextLineTime) return item.x + fullWidth
       const progress = timedWordProgress(now, lineTime, nextLineTime, offset, wordDuration)
       return item.x + progress * fullWidth
-    }, [position, item.x, fullWidth, lineTime, nextLineTime, offset, wordDuration])
+    }, [position, keepPlayed, item.x, fullWidth, lineTime, nextLineTime, offset, wordDuration])
     const start = useDerivedValue(() => ({ x: edge.value - SOFTNESS, y: 0 }))
     const end = useDerivedValue(() => ({ x: edge.value, y: 0 }))
 
@@ -132,6 +138,8 @@ const QueWordLine = memo(
     fontWeight,
     playedColor,
     unplayedColor,
+    keepPlayed = false,
+    expectedRows,
   }: QueWordLineProps) => {
     const bold = fontWeight === '700'
     const { typeface, syntheticBold } = useQueTypeface(bold)
@@ -208,7 +216,7 @@ const QueWordLine = memo(
       toCssRgba(parseColor(unplayedColor), 0.4 * parseColorAlpha(unplayedColor)),
     ], [playedColor, unplayedColor])
 
-    if (!layout) return fallback
+    if (!layout || (expectedRows && layout.height !== expectedRows * lineHeight + LIFT_PAD)) return fallback
 
     return (
       <Canvas style={{ width: layout.width, height: layout.height, marginTop: -LIFT_PAD }}>
@@ -220,6 +228,7 @@ const QueWordLine = memo(
             font={layout.font}
             nextLineTime={nextLineTime}
             colors={colors}
+            keepPlayed={keepPlayed}
           />
         ))}
       </Canvas>

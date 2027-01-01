@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import usePlayerInk from '@/screens/PlayDetail/usePlayerInk'
 import { useSettingValue } from '@/store/setting/hook'
+import { useTheme } from '@/store/theme/hook'
 import { luminance, parseColor, toCssRgba } from '@/utils/color'
 
 export interface LyricColors {
@@ -11,29 +12,27 @@ export interface LyricColors {
   wordUnplayed: string
 }
 
+const isTooLightForLightBg = (color: string): boolean => luminance(parseColor(color)) > 0.72
+
 export default function useLyricColors(): LyricColors | null {
   const ink = usePlayerInk()
+  const theme = useTheme()
   const customPlayed = useSettingValue('player.wordLyricPlayedColor')
   const customUnplay = useSettingValue('player.wordLyricUnplayColor')
+  const inkColor = ink ?? theme['c-font']
   return useMemo(() => {
-    if (!ink) {
-      return {
-        active: customPlayed || '#ef6976',
-        inactive: 'rgba(255,255,255,0.7)',
-        activeTranslation: customPlayed || '#ef6976',
-        inactiveTranslation: 'rgba(255,255,255,0.6)',
-        wordUnplayed: customUnplay || 'rgba(255,255,255,0.45)',
-      }
-    }
-    const rgb = parseColor(ink)
+    const rgb = parseColor(inkColor)
     const isLightText = luminance(rgb) > 0.5
     const rgba = (alpha: number) => toCssRgba(rgb, alpha)
+    const active = customPlayed || '#ef6976'
+    const customUnplayAllowed =
+      Boolean(customUnplay) && (isLightText || !isTooLightForLightBg(customUnplay))
     return {
-      active: customPlayed || '#ef6976',
+      active,
       inactive: rgba(isLightText ? 0.46 : 0.44),
       activeTranslation: customPlayed || rgba(isLightText ? 0.78 : 0.72),
       inactiveTranslation: rgba(isLightText ? 0.42 : 0.36),
-      wordUnplayed: customUnplay || rgba(isLightText ? 0.34 : 0.3),
+      wordUnplayed: customUnplayAllowed ? customUnplay : rgba(isLightText ? 0.34 : 0.3),
     }
-  }, [ink, customPlayed, customUnplay])
+  }, [inkColor, customPlayed, customUnplay])
 }

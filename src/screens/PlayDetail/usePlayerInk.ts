@@ -1,18 +1,14 @@
-import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
-import { useBgPic } from '@/store/common/hook'
-import useCoverLuminance from '@/utils/hooks/useCoverLuminance'
 import usePlainBlurBackground from './usePlainBlurBackground'
+import { usePlayDetailInk } from './PlayDetailInkContext'
 
 const INK_ON_DARK = '#ffffff'
 
 export default function usePlayerInk(): string | undefined {
-  const bgDynamic = useSettingValue('playDetail.bgDynamic')
-  const bgPic = useBgPic()
   const isPlainBlurBackground = usePlainBlurBackground()
-  const coverInk = useCoverLuminance(bgPic)
+  const { darkInkAvailable } = usePlayDetailInk()
   if (isPlainBlurBackground) return undefined
-  return bgDynamic === true ? INK_ON_DARK : coverInk
+  return darkInkAvailable ? INK_ON_DARK : undefined
 }
 
 export const usePlayerForeground = (): string => {

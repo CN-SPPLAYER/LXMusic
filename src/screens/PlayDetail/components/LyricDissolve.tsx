@@ -17,6 +17,7 @@ interface LyricDissolveProps {
   textAlign?: 'left' | 'center' | 'right'
   fontWeight?: string
   fontFamily?: string
+  ignoreClock?: boolean
   children: React.ReactNode
 }
 
@@ -117,6 +118,7 @@ const LyricDissolve = memo(
     textAlign,
     fontWeight,
     fontFamily,
+    ignoreClock = false,
     children,
   }: LyricDissolveProps) => {
     const clock = getCurrentPositionMsShared()
@@ -126,6 +128,7 @@ const LyricDissolve = memo(
 
     useAnimatedReaction(
       () => {
+        if (ignoreClock) return 0
         const elapsed = clock.value - lineEnd
         return lineEnd <= 0 || elapsed < 0 ? 0 : elapsed < DISSOLVE_MS ? 1 : 2
       },
@@ -134,7 +137,7 @@ const LyricDissolve = memo(
         runOnJS(setDissolving)(phase === 1)
         runOnJS(setCleared)(phase === 2)
       },
-      [lineEnd]
+      [lineEnd, ignoreClock]
     )
 
     const handleLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {

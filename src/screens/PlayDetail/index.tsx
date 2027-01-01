@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Navigation } from 'react-native-navigation'
 import useOrientation from '@/hooks/useOrientation'
@@ -21,6 +21,8 @@ import {
   endPlayDetailProfileSync,
 } from '@/core/playDetailProfile'
 import usePlainBlurBackground from './usePlainBlurBackground'
+import { PlayDetailInkProvider } from './PlayDetailInkContext'
+import { useBgPic } from '@/store/common/hook'
 import { useLyricClockTicker } from '@/core/player/lyricClock'
 import { log } from '@/utils/log'
 
@@ -38,6 +40,11 @@ export default ({ componentId }: { componentId: string }) => {
   const [degraded, setDegraded] = useState(false)
   const laidOutRef = useRef(false)
   const forceDynamicBg = bgDynamic !== false && !plainBlurBackground && !degraded
+  const bgPic = useBgPic()
+  const darkInkAvailable = useMemo(
+    () => forceDynamicBg && !plainBlurBackground && !degraded && typeof bgPic === 'string' && bgPic.length > 0,
+    [forceDynamicBg, plainBlurBackground, degraded, bgPic]
+  )
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -100,6 +107,7 @@ export default ({ componentId }: { componentId: string }) => {
   }, [componentId, applyProfile])
 
   return (
+    <PlayDetailInkProvider darkInkAvailable={darkInkAvailable}>
     <PageContent
       allowDynamicBackground
       forceDynamicBg={forceDynamicBg}
@@ -135,6 +143,7 @@ export default ({ componentId }: { componentId: string }) => {
         </OverlayHostProvider>
       </View>
     </PageContent>
+    </PlayDetailInkProvider>
   )
 }
 

@@ -44,6 +44,7 @@ interface LyricWordProps {
   style?: StyleProp<ViewStyle>
   allowDissolve?: boolean
   dissolveAt?: number
+  preservePlayed?: boolean
 }
 
 interface LineWordProps extends LyricWordProps {
@@ -96,7 +97,7 @@ const LineWord = memo(
       return () => {
         lyricAnimDriver.unregister(entryIdRef.current)
       }
-    }, [isActive, lineTime, total])
+    }, [isActive, lineTime, total, textWidth])
 
     useEffect(() => {
       lyricAnimDriver.updateParams(entryIdRef.current, lineTime, total)
@@ -219,7 +220,7 @@ const MeasuredLyricWord = ({
   text,
   words,
   lineTime,
-  unplayedColor,
+  unplayedColor: idleColor,
   playedColor,
   size,
   textAlign,
@@ -232,7 +233,9 @@ const MeasuredLyricWord = ({
   style,
   allowDissolve = false,
   dissolveAt,
+  preservePlayed = false,
 }: LyricWordProps) => {
+  const unplayedColor = preservePlayed ? playedColor : idleColor
   const [boxWidth, setBoxWidth] = useState(0)
   const [textLines, setTextLines] = useState<TextLine[]>([])
   const [measured, setMeasured] = useState(false)
@@ -242,8 +245,14 @@ const MeasuredLyricWord = ({
   const measureTextRef = useRef('')
   const [keepHighlight, setKeepHighlight] = useState(isActive)
   const wasActiveRef = useRef(isActive)
-  const highlightOpacity = useSharedValue(isActive ? 1 : 0)
+  const highlightOpacity = useSharedValue(isActive || preservePlayed ? 1 : 0)
   useEffect(() => {
+    if (preservePlayed) {
+      wasActiveRef.current = true
+      setKeepHighlight(true)
+      highlightOpacity.value = 1
+      return
+    }
     if (isActive) {
       wasActiveRef.current = true
       setKeepHighlight(true)
@@ -260,21 +269,21 @@ const MeasuredLyricWord = ({
       return () => clearTimeout(timer)
     }
     setKeepHighlight(false)
-  }, [isActive, highlightOpacity])
-  const showHighlight = isActive || keepHighlight
+  }, [isActive, highlightOpacity, preservePlayed])
+  const showHighlight = isActive || keepHighlight || preservePlayed
   const usedPlayedColor = showHighlight ? playedColor : unplayedColor
   const dissolveEffect = !!useSettingValue('player.lyricDissolveEffect')
   const fontFamily = useLyricFontFamily()
   const [postActive, setPostActive] = useState(false)
 
   useEffect(() => {
-    if (isActive) {
+    if (isActive || preservePlayed) {
       setPostActive(true)
       return
     }
     const timer = setTimeout(() => setPostActive(false), 1100)
     return () => clearTimeout(timer)
-  }, [isActive])
+  }, [isActive, preservePlayed])
 
   const handleWrapLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
     const w = nativeEvent.layout.width
@@ -519,6 +528,7 @@ const MeasuredLyricWord = ({
           fontWeight={fontWeight === '700' ? '700' : '400'}
           playedColor={playedColor}
           unplayedColor={unplayedColor}
+          keepPlayed={preservePlayed}
           fallback={fallback}
         />
       ) : fallback
@@ -546,7 +556,7 @@ const MeasuredLyricWord = ({
           fontWeight={fontWeight}
           lineHeight={lineHeight}
           clipMode={true}
-          isActive={showHighlight}
+          isActive={showHighlight && !preservePlayed}
         />
       )
     }
@@ -570,7 +580,7 @@ const MeasuredLyricWord = ({
   const withDissolve = (node: ReactNode, text: string, endMs: number, key: string) => {
     const dissolveEnd = dissolveAt && dissolveAt > lineTime ? dissolveAt : endMs
     if (!allowDissolve || !dissolveEffect || dissolveEnd <= 0) return node
-    if (!isActive && !postActive) return node
+    if (!isActive && !preservePlayed && !postActive) return node
     return (
       <LyricDissolve
         key={`${key}-${dissolveEnd}-${text}`}
@@ -657,7 +667,7 @@ const MeasuredLyricWord = ({
         fontWeight={fontWeight}
         lineHeight={lineHeight}
         clipMode={true}
-        isActive={showHighlight}
+        isActive={showHighlight && !preservePlayed}
       />,
       line.text,
       endMs,
@@ -750,7 +760,7 @@ const MeasuredLyricWord = ({
           textAlign={textAlign}
           fontWeight={fontWeight}
           lineHeight={lineHeight}
-          isActive={showHighlight}
+          isActive={showHighlight && !preservePlayed}
         />
       )}
     </View>

@@ -3,7 +3,6 @@ import { View, StyleSheet } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 import { Icon } from '@/components/common/Icon'
 import { pop } from '@/navigation'
-import { useTheme } from '@/store/theme/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
 
 import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
@@ -11,12 +10,12 @@ import { HEADER_HEIGHT as _HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/
 import commonState from '@/store/common/state'
 import SettingPopup, { type SettingPopupType } from '../../components/SettingPopup'
 
-import { useStatusbarHeight, useBgPic } from '@/store/common/hook'
+import { useStatusbarHeight } from '@/store/common/hook'
 import { useWindowDimensions } from 'react-native'
 
 import StatusBar from '@/components/common/StatusBar'
 
-import useCoverLuminance from '@/utils/hooks/useCoverLuminance'
+import { usePlayerForeground } from '../../usePlayerInk'
 import PlaybackSourceQuality from '../../components/PlaybackSourceQuality'
 import TransitionGuardView from '../../components/TransitionGuardView'
 const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
@@ -59,7 +58,6 @@ const HeaderNew = memo(
   ({ pageIndex, pageCount = 2 }: { pageIndex?: number; pageCount?: 2 | 3 }) => {
     const popupRef = useRef<SettingPopupType>(null)
     const statusBarHeight = useStatusbarHeight()
-    const theme = useTheme()
     const { width: winWidth } = useWindowDimensions()
     const playMusicInfo = usePlayMusicInfo()
     const back = () => {
@@ -69,9 +67,7 @@ const HeaderNew = memo(
     const showSetting = () => {
       popupRef.current?.show()
     }
-    const bgPic = useBgPic()
-    const coverIconColor = useCoverLuminance(bgPic)
-    const iconColor = coverIconColor ?? (theme.isDark ? theme['c-font'] : theme['c-primary'])
+    const iconColor = usePlayerForeground()
     const activeIndex = pageIndex ?? 0
     const isThreePage = pageCount === 3
 
