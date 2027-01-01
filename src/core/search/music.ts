@@ -14,8 +14,8 @@ export const setSource: (typeof searchMusicActions)['setSource'] = (source) => {
 export const setSearchText: (typeof searchMusicActions)['setSearchText'] = (text) => {
   searchMusicActions.setSearchText(text)
 }
-export const setListInfo: typeof searchMusicActions.setListInfo = (result, id, page) => {
-  return searchMusicActions.setListInfo(result, id, page)
+export const setListInfo: typeof searchMusicActions.setListInfo = (result, page, text, mode) => {
+  return searchMusicActions.setListInfo(result, page, text, mode)
 }
 
 export const clearListInfo: typeof searchMusicActions.clearListInfo = (source) => {
@@ -117,11 +117,13 @@ export const search = async (
 
   const key = `${page}__${text}`
 
-  if (sourceId == 'all') {
+  if (sourceId === 'all' || sourceId === 'aggregate') {
     listInfo.key = key
-    let task = []
-    for (const source of searchMusicState.sources) {
-      if (source == 'all') continue
+    const task: Promise<SearchResult | null>[] = []
+    const sources = sourceId === 'aggregate' ? (['kg', 'wy'] as const) : searchMusicState.sources
+    for (const source of sources) {
+      if (source === 'all' || source === 'aggregate') continue
+      if (sourceId === 'aggregate' && page > 1 && page > (listInfo.sourcePages?.[source] ?? 0)) continue
       if (!isSearchPlatformEnabled(source)) continue
 
       if (!musicSdk[source]?.musicSearch) {
@@ -134,12 +136,13 @@ export const search = async (
           (musicSdk[source]?.musicSearch.search(
             text,
             page,
-            searchMusicState.listInfos.all.limit,
+            listInfo.limit,
             0,
             { enableSerpApi: false }
           ) as Promise<SearchResult>) ?? Promise.reject(new Error('source not found: ' + source))
         ).catch(() => {
           log.error(`request_failed keyword="${text}" source=${source} page=${page} reason=unknown`)
+          if (sourceId === 'aggregate') return null
           return {
             allPage: 1,
             limit: 30,
@@ -151,14 +154,14 @@ export const search = async (
       )
     }
 
-    return Promise.all(task).then((results: SearchResult[]) => {
+    return Promise.all(task).then((responses) => {
       if (key != listInfo.key) {
         return []
       }
+      const results = responses.filter((result): result is SearchResult => result !== null)
+      if (task.length && !results.length) throw new Error('酷狗和网易搜索未能返回结果')
       setSearchText(text)
-      setSource(sourceId)
-
-      const finalList = setListInfo(results, page, text)
+      const finalList = setListInfo(results, page, text, sourceId)
       for (const source of ['wy', 'tx'] as const) {
         const sourceList = finalList.filter((item) => item.source === source)
         if (sourceList.length) void supplementQuality(sourceList, source)
@@ -185,13 +188,17 @@ export const search = async (
             return []
           }
 
+          setSearchText(text)
           const finalList = setListInfo(data, page, text)
           void supplementQuality(finalList, sourceId)
           return finalList
         }) ?? Promise.reject(new Error('source not found: ' + sourceId))
     ).catch((err: any) => {
       log.error(`request_failed keyword="${text}" source=${sourceId} page=${page} reason=unknown`)
-      if (listInfo.list.length && page == 1) clearListInfo(sourceId)
+      if (key === listInfo.key) {
+        if (page === 1) clearListInfo(sourceId)
+        else listInfo.key = `${listInfo.page}__${text}`
+      }
       throw err
     })
   }

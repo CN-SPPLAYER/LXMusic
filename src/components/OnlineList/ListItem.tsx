@@ -1,3 +1,4 @@
+import { resultLabels } from '@/core/search/resultLabels'
 import { memo, useRef } from 'react'
 import { View, TouchableOpacity, StyleSheet } from 'react-native'
 import Text from '@/components/common/Text'
@@ -169,6 +170,7 @@ export default memo(
     const rowHeight =
       height ?? (k > 1 ? Math.round(LIST_ITEM_HEIGHT * k * appFontSize) : ITEM_HEIGHT)
     const meta = (item.meta ?? {}) as Partial<LX.Music.MusicInfoMeta_online> & Record<string, any>
+    const labels = listId === 'search' ? resultLabels(item.source, meta) : null
     const bilibiliPageCount = meta._bilibiliData?.pageCount as number | undefined
     const isPlaying = playingId === item.id
     const isSelected = selected
@@ -274,9 +276,13 @@ export default memo(
               {item.name}
             </Text>
             <View style={rowStyles.listItemSingle}>
-              {showSource ? <Badge type="tertiary">{item.source.toUpperCase()}</Badge> : null}
+              {labels ? <>
+                <Badge type="tertiary">{labels.platform}</Badge>
+                <Badge type="normal">{labels.original}</Badge>
+                <Badge type="normal">{labels.vip}</Badge>
+              </> : showSource ? <Badge type="tertiary">{item.source.toUpperCase()}</Badge> : null}
               {tagInfo.type ? <Badge type={tagInfo.type}>{tagInfo.text}</Badge> : null}
-              {item.source === 'wy' && meta.originCoverType === 2 ? (
+              {!labels && item.source === 'wy' && meta.originCoverType === 2 ? (
                 <Badge type="normal">cover</Badge>
               ) : null}
               {bilibiliPageCount && bilibiliPageCount > 1 ? (

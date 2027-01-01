@@ -53,6 +53,8 @@ export const toNewMusicInfo = (oldMusicInfo: any): LX.Music.MusicInfo | null => 
     meta.ext = oldMusicInfo.ext ?? /\.(\w+)$/.exec(meta.filePath as string)?.[1] ?? ''
     meta.quality = oldMusicInfo.quality ?? oldMusicInfo.meta?.quality
   } else {
+    if (typeof sourceMeta.searchOriginal === 'boolean') meta.searchOriginal = sourceMeta.searchOriginal
+    if (typeof sourceMeta.searchVip === 'boolean') meta.searchVip = sourceMeta.searchVip
     meta.fee = oldMusicInfo.meta?.fee
     meta.mv = oldMusicInfo.meta?.mv
     meta.noCopyrightRcmd = oldMusicInfo.noCopyrightRcmd || oldMusicInfo.meta?.noCopyrightRcmd

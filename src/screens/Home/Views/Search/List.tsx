@@ -65,7 +65,7 @@ export default forwardRef<ListType, ListProps>(({ onSearch, onOpenDetail, onScro
     if (pending.text) {
       listRef.current?.loadList(pending.text, pending.source)
     } else {
-      blankViewRef.current?.show(pending.source)
+      blankViewRef.current?.show(pending.source === 'aggregate' || pending.source === 'bilibili' ? 'all' : pending.source)
     }
   }, [dispatchSeq])
 

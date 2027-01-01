@@ -180,6 +180,10 @@ export default {
         name: stripHtml(item.title),
         albumName,
         albumId,
+        meta: {
+          searchVip: item.pay?.pay_play === 1 ? true : item.pay?.pay_play === 0 ? false : undefined,
+          originCoverType: item.originCoverType,
+        },
         source: 'tx',
         interval: formatPlayTime(item.interval),
         songId: item.id,

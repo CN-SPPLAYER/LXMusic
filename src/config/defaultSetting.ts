@@ -216,6 +216,7 @@ const defaultSetting: LX.AppSetting = {
   'desktopLyric.style.wordUnplayColor': 'rgba(255, 255, 255, 1)',
 
   'search.isShowHotSearch': true,
+  'search.lastPlatform': 'aggregate',
   'search.isShowHistorySearch': true,
 
   'online.platformVisibility': {},

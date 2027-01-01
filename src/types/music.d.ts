@@ -39,6 +39,8 @@ declare namespace LX {
       qualitys: MusicQualityType[]
       _qualitys: _MusicQualityType
       albumId?: string | number
+      searchOriginal?: boolean
+      searchVip?: boolean
       originCoverType?: number
       noCopyrightRcmd?: {
         songId?: string | number

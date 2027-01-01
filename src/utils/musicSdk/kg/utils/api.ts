@@ -788,7 +788,8 @@ export async function getUserInfo(cookie: string): Promise<{
 
 export async function getUserPlaylists(
   cookie: string,
-  onLog?: LogCallback
+  onLog?: LogCallback,
+  requireComplete = false
 ): Promise<{ success: boolean; data?: any; message: string }> {
   const log = (msg: string) => emitErrorLog(msg, onLog)
 
@@ -865,7 +866,7 @@ export async function getUserPlaylists(
         !result?.data
       ) {
         lastErrorCode = result?.error_code
-        if (page === 1) {
+        if (page === 1 || requireComplete) {
           const code = Number(result?.error_code)
           log(`获取失败: error_code=${result?.error_code}`)
           return {
@@ -878,6 +879,9 @@ export async function getUserPlaylists(
         }
         break
       }
+      if (requireComplete && !Array.isArray(result.data.info)) {
+        return { success: false, message: "歌单列表格式无效" }
+      }
       const info = Array.isArray(result.data.info) ? result.data.info : []
       allInfo.push(...info)
       const listCount = Number(result.data.list_count)
@@ -888,6 +892,10 @@ export async function getUserPlaylists(
 
     if (allInfo.length === 0 && lastErrorCode != null && Number(lastErrorCode) !== 0) {
       return { success: false, message: `获取失败(${lastErrorCode})` }
+    }
+
+    if (requireComplete && allInfo.length < total) {
+      return { success: false, message: '未取得完整歌单列表' }
     }
 
     const pickCount = (item: any): number => {
@@ -1067,7 +1075,8 @@ export async function subscribePlaylist(
 export async function unsubscribePlaylist(
   cookie: string,
   listid: number,
-  onLog?: LogCallback
+  onLog?: LogCallback,
+  type: 0 | 1 = 1
 ): Promise<{ success: boolean; message: string }> {
   const log = (msg: string) => emitErrorLog(msg, onLog)
 
@@ -1087,7 +1096,7 @@ export async function unsubscribePlaylist(
     const dataMap = {
       listid: Number(listid),
       total_ver: 0,
-      type: 1,
+      type,
     }
 
     const aesEncrypt = playlistAesEncrypt(dataMap)
@@ -1134,6 +1143,7 @@ export async function unsubscribePlaylist(
       body: aesEncrypt.str,
     })
 
+    if (!fetchResponse.ok) return { success: false, message: `HTTP ${fetchResponse.status}` }
     const arrayBuffer = await fetchResponse.arrayBuffer()
     const uint8Array = new Uint8Array(arrayBuffer)
 
@@ -1147,7 +1157,7 @@ export async function unsubscribePlaylist(
       result = playlistAesDecrypt({ str: base64Str, key: aesEncrypt.key })
     }
 
-    if (result && (result.status === 1 || result.error_code === 0)) {
+    if (Number(result?.status) === 1 && Number(result?.error_code ?? 0) === 0) {
       return { success: true, message: '删除成功' }
     } else {
       log(`删除失败: ${JSON.stringify(result)}`)

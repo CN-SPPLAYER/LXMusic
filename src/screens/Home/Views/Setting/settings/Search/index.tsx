@@ -1,3 +1,4 @@
+import Text from '@/components/common/Text'
 import { memo } from 'react'
 
 import Section from '../../components/Section'
@@ -10,6 +11,7 @@ export const SearchContent = memo(() => (
   <>
     <IsShowHotSearch />
     <IsShowHistorySearch />
+    <Text size={13}>{'歌曲搜索标签：平台、原唱、VIP（始终开启，? 表示平台未提供）'}</Text>
   </>
 ))
 

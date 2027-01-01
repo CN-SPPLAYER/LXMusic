@@ -76,6 +76,8 @@ export default {
         _types,
         typeUrl: {},
         meta: {
+          searchVip: item.Privilege === 10 ? true : item.Privilege === 0 ? false : undefined,
+          searchOriginal: item.IsOriginal === 1 ? true : item.IsOriginal === 0 ? false : undefined,
           songId: item.Audioid,
           albumName: decodeName(item.AlbumName),
           albumId: item.AlbumID,

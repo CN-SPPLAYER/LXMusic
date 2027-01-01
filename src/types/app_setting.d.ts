@@ -362,6 +362,7 @@ declare global {
 
       'search.isShowHotSearch': boolean
 
+      'search.lastPlatform': LX.OnlineSource | 'bilibili' | 'aggregate'
       'search.isShowHistorySearch': boolean
 
       'online.platformVisibility': OnlinePlatformVisibility

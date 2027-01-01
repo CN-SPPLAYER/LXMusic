@@ -56,6 +56,15 @@ import {
 } from '@/screens/Home/Views/TxSubscribedAlbums'
 import { useFollowedArtistRows, FollowedArtistRow } from '@/screens/Home/Views/FollowedArtists'
 
+const refreshKgPlaylists = async (cookie: string) => {
+  const result = await kgGetUserPlaylists(cookie, undefined, true)
+  if (!result.success || !result.data) throw new Error(result.message)
+  if (settingState.setting['common.kg_cookie'] !== cookie) throw new Error('账号已切换')
+  const playlists = [...result.data.createdList, ...result.data.collectedList]
+  setKgSubscribedPlaylists(playlists)
+  return playlists
+}
+
 export type ListRow = {
   id: string
   name: string
@@ -365,28 +374,25 @@ export const usePlaylistManage = ({
               type: 0,
             })
             if (!result.success) throw new Error(result.message)
-            const kgResult = await kgGetUserPlaylists(cookie)
-            if (kgResult.success && kgResult.data) {
-              setKgSubscribedPlaylists(
-                [...(kgResult.data.createdList ?? []), ...(kgResult.data.collectedList ?? [])].map(
-                  (p: any) => ({
-                    id: p.id || `kg_${p.listid}`,
-                    listid: p.listid,
-                    name: p.name,
-                    cover: p.cover,
-                    songCount: p.songCount,
-                    desc: p.desc,
-                    isCollected: p.isCollected || false,
-                  })
-                )
-              )
-            }
+            await refreshKgPlaylists(cookie)
           }
           toast(t('playlist_created'))
           return
         }
 
         if (!info) return
+        if (source === 'kg' && action !== 'rename') {
+          const listId = Number(info.listid)
+          if (!Number.isSafeInteger(listId) || listId <= 0) throw new Error(t('missing_dirid'))
+          const removed = await kgDeletePlaylist(cookie, listId, undefined, action === 'delete' ? 0 : 1)
+          if (!removed.success) throw new Error(removed.message)
+          const remaining = await refreshKgPlaylists(cookie)
+          if (remaining.some(playlist => Number(playlist.listid) === listId)) {
+            throw new Error('酷狗仍返回该歌单，未能确认移除')
+          }
+          toast(t(action === 'delete' ? 'playlist_deleted' : 'music_uncollect_success'))
+          return
+        }
         const numericId = (value?: string | number) =>
           Number(String(value ?? '').replace(/^[a-z]+__/, ''))
         if (action === 'rename') {
@@ -403,19 +409,19 @@ export const usePlaylistManage = ({
             const dirid = Number(info.dirid)
             if (!Number.isFinite(dirid) || dirid <= 0) throw new Error(t('missing_dirid'))
             await txUserApi.deletePlaylist(dirid)
-          } else await kgDeletePlaylist(cookie, Number(info.listid))
+          }
           toast(t('playlist_deleted'))
         } else {
           if (source === 'wy') await wyApi.subPlaylist(numericId(info.id), false)
           else if (source === 'tx') await txUserApi.favPlaylist(numericId(info.id), false)
-          else await kgDeletePlaylist(cookie, Number(info.listid))
+
           toast(t('music_uncollect_success'))
         }
       } catch (err: any) {
         toast(t('op_failed_colon', { message: err?.message ?? err }))
       }
     },
-    [source, getCookie]
+    [source, getCookie, t]
   )
 
   const handleCreate = useCallback(() => {

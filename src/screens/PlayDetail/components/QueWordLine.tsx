@@ -36,6 +36,7 @@ interface LaidWord extends Word {
   w: number
 }
 
+const SKIA_NATIVE_TRUE = 1 as unknown as boolean
 const SOFTNESS = 16
 const LIFT_PX = -3
 const LIFT_PAD = 6
@@ -153,8 +154,8 @@ const QueWordLine = memo(
     const layout = useMemo(() => {
       if (!typeface || width <= 0 || !words.length) return null
       const font = Skia.Font(typeface, fontSize)
-      font.setSubpixel(true)
-      if (syntheticBold) font.setEmbolden(true)
+      font.setSubpixel(SKIA_NATIVE_TRUE)
+      if (syntheticBold) font.setEmbolden(SKIA_NATIVE_TRUE)
       const { ascent, descent } = font.getMetrics()
       const baseline = (lineHeight - descent - ascent) / 2 + LIFT_PAD
       const items: LaidWord[] = []

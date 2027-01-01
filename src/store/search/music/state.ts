@@ -7,20 +7,22 @@ export declare interface ListInfo {
   maxPage: number
   limit: number
   key: string | null
+  sourcePages?: Partial<Record<LX.OnlineSource | 'bilibili', number>>
 }
 
-interface ListInfos extends Partial<Record<LX.OnlineSource, ListInfo>> {
+interface ListInfos extends Partial<Record<LX.OnlineSource | 'bilibili', ListInfo>> {
   all: ListInfo
+  aggregate: ListInfo
 }
 
-export type Source = LX.OnlineSource | 'all'
+export type Source = LX.OnlineSource | 'bilibili' | 'all' | 'aggregate'
 
 export interface InitState {
   searchText: string
   source: Source
   sources: Source[]
   listInfos: ListInfos
-  maxPages: Partial<Record<LX.OnlineSource, number>>
+  maxPages: Partial<Record<LX.OnlineSource | 'bilibili', number>>
 }
 
 const state: InitState = {
@@ -28,6 +30,7 @@ const state: InitState = {
   source: 'wy',
   sources: [],
   listInfos: {
+    aggregate: { page: 1, maxPage: 0, limit: 30, total: 0, list: [], key: null },
     all: {
       page: 1,
       maxPage: 0,

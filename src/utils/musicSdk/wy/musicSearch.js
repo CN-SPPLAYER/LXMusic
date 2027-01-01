@@ -109,6 +109,7 @@ export default {
           qualitys: [],
           _qualitys: {},
           fee: item.fee,
+          originCoverType: item.originCoverType,
           mv: item.mvid || 0,
         },
       }

@@ -15,6 +15,7 @@ import { useSurface, useTheme } from '@/store/theme/hook'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 import { useSettingValue } from '@/store/setting/hook'
+import { updateSetting } from '@/core/common'
 import { isOnlinePlatformVisible } from '@/core/onlineVisibility'
 import searchMusicState from '@/store/search/music/state'
 import searchState, { type SearchType } from '@/store/search/state'
@@ -81,7 +82,7 @@ const RANK_COLOR = SEARCH.board.rankColor
 
 const SEARCH_TYPES: SearchType[] = ['music', 'singer', 'songlist', 'album', 'mv']
 
-type PlatformId = LX.OnlineSource | 'bilibili'
+type PlatformId = LX.OnlineSource | 'bilibili' | 'aggregate'
 
 interface PlatformOption {
   id: PlatformId
@@ -89,6 +90,7 @@ interface PlatformOption {
 }
 
 const PLATFORM_NAMES: Partial<Record<PlatformId, string>> = {
+  aggregate: '聚众搜索',
   tx: '企鹅',
   wy: '网易',
   kg: '酷狗',
@@ -98,11 +100,11 @@ const PLATFORM_NAMES: Partial<Record<PlatformId, string>> = {
 }
 
 const PLATFORMS_BY_TYPE: Record<SearchType, PlatformId[]> = {
-  music: ['tx', 'wy', 'kg', 'kw', 'mg', 'bilibili'],
-  songlist: ['tx', 'wy', 'kg', 'kw', 'mg'],
-  singer: ['tx', 'wy', 'kg'],
-  album: ['tx', 'wy', 'kg'],
-  mv: ['tx', 'wy', 'kg'],
+  music: ['aggregate', 'kg', 'wy', 'tx', 'kw', 'mg', 'bilibili'],
+  songlist: ['kg', 'wy', 'tx', 'kw', 'mg'],
+  singer: ['kg', 'wy', 'tx'],
+  album: ['kg', 'wy', 'tx'],
+  mv: ['kg', 'wy', 'tx'],
 }
 
 const typesForPlatform = (platform: PlatformId): SearchType[] =>
@@ -252,7 +254,7 @@ const SearchPage = memo(() => {
   const [showTipList, setShowTipList] = useState(false)
   const [hasSubmitted, setHasSubmitted] = useState(false)
   const [type, setType] = useState<SearchType>('music')
-  const [source, setSource] = useState<PlatformId>('tx')
+  const preferredSource = useSettingValue('search.lastPlatform')
   const [curtainOpen, setCurtainOpen] = useState(false)
   const [searchSeq, setSearchSeq] = useState(0)
   const [selectedList, setSelectedList] = useState<ListInfoItem | null>(null)
@@ -267,7 +269,8 @@ const SearchPage = memo(() => {
   const isShowHistorySearch = useSettingValue('search.isShowHistorySearch')
   const availableSources = useMemo(() => {
     const runtime = runtimeSources().filter((id) => isOnlinePlatformVisible(id, 'search'))
-    return (id: PlatformId) => runtime.includes(id)
+    return (id: PlatformId) =>
+      id === 'aggregate' ? runtime.includes('kg') || runtime.includes('wy') : runtime.includes(id)
   }, [onlineVisibility])
 
   const platformOptions: PlatformOption[] = useMemo(
@@ -278,12 +281,14 @@ const SearchPage = memo(() => {
     [type, availableSources]
   )
 
+  const source = platformOptions.find(option => option.id === preferredSource)?.id ?? platformOptions[0]?.id
+
   const typeOptions = useMemo(() => {
-    const supported = typesForPlatform(source)
+    const supported = SEARCH_TYPES.filter(type => PLATFORMS_BY_TYPE[type].some(availableSources))
     return [type, ...supported.filter((item) => item !== type)].filter((item) =>
       supported.includes(item)
     )
-  }, [source, type])
+  }, [availableSources, type])
 
   const chipEm = setSpText(S.chipFont)
 
@@ -304,12 +309,6 @@ const SearchPage = memo(() => {
       2,
     [chipW, t]
   )
-
-  useEffect(() => {
-    const ids = PLATFORMS_BY_TYPE[type].filter(availableSources)
-    if (!ids.length) return
-    if (!ids.includes(source)) setSource(ids[0])
-  }, [type, source, availableSources])
 
   const loadHot = useCallback((refresh = false) => {
     setHotLoading(true)
@@ -350,8 +349,8 @@ const SearchPage = memo(() => {
 
   const runSearch = useCallback(
     (text: string) => {
-      if (!text) return
-      listRef.current?.loadList(text, source as unknown as LX.OnlineSource, type)
+      if (!text || !source) return
+      listRef.current?.loadList(text, source, type)
     },
     [source, type]
   )
@@ -450,7 +449,7 @@ const SearchPage = memo(() => {
   }, [])
 
   const handleSourceChange = useCallback((next: PlatformId) => {
-    setSource(next)
+    updateSetting({ 'search.lastPlatform': next })
     const supported = typesForPlatform(next)
     setType((current) => (supported.includes(current) ? current : supported[0]))
     setSelectedList(null)

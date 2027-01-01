@@ -8,7 +8,7 @@ export interface SearchResult {
   allPage: number
   limit: number
   total: number
-  source: LX.OnlineSource
+  source: LX.OnlineSource | 'bilibili'
 }
 
 const handleSortList = (list: LX.Music.MusicInfoOnline[], keyword: string) => {
@@ -34,16 +34,20 @@ const convertMusicInfo = (item: any): LX.Music.MusicInfoOnline | null => {
 const setLists = (
   results: SearchResult[],
   page: number,
-  text: string
+  text: string,
+  mode: 'all' | 'aggregate'
 ): LX.Music.MusicInfoOnline[] => {
-  let pages = []
-  let totals = []
+  const pages: number[] = []
+  const totals: number[] = []
   let limit = 0
   let list = [] as LX.Music.MusicInfoOnline[]
   const onlyBilibili = results.length === 1 && results[0].source === 'bilibili'
 
+  const listInfo = state.listInfos[mode]
+  if (mode === 'aggregate' && page === 1) listInfo.sourcePages = {}
   for (const source of results) {
-    state.maxPages[source.source] = source.allPage
+    if (mode === 'aggregate') (listInfo.sourcePages ??= {})[source.source] = source.allPage
+    else state.maxPages[source.source] = source.allPage
     limit = Math.max(source.limit, limit)
     if (source.allPage < page) continue
     arrPush(list, source.list)
@@ -51,24 +55,35 @@ const setLists = (
     totals.push(source.total)
   }
 
-  let convertedList = list
+  const convertedList = list
     .map(convertMusicInfo)
     .filter((item): item is LX.Music.MusicInfoOnline => item !== null)
 
-  if (onlyBilibili) {
+  if (mode === 'aggregate') {
+    const kg = convertedList.filter(item => item.source === 'kg')
+    const wy = convertedList.filter(item => item.source === 'wy')
+    list = []
+    for (let index = 0; index < Math.max(kg.length, wy.length); index++) {
+      if (kg[index]) list.push(kg[index])
+      if (wy[index]) list.push(wy[index])
+    }
+  } else if (onlyBilibili) {
     list = convertedList
   } else {
     list = handleSortList(convertedList, text)
   }
 
-  let listInfo = state.listInfos.all
-  listInfo.maxPage = Math.max(0, ...pages)
-  const total = Math.max(0, ...totals)
-  if (page == 1 || (total && list.length)) listInfo.total = total
-  else listInfo.total = limit * page
+  listInfo.maxPage = Math.max(0, ...(mode === 'aggregate' ? Object.values(listInfo.sourcePages ?? {}) : pages))
+  if (mode === 'aggregate') {
+    if (page === 1) listInfo.total = totals.reduce((sum, count) => sum + count, 0)
+  } else {
+    const total = Math.max(0, ...totals)
+    if (page === 1 || (total && list.length)) listInfo.total = total
+    else listInfo.total = limit * page
+  }
   listInfo.page = page
   listInfo.list = deduplicationList(page > 1 ? [...listInfo.list, ...list] : list)
-  state.source = 'all'
+  state.source = mode
 
   return listInfo.list
 }
@@ -96,9 +111,9 @@ export default {
   setSearchText(searchText: InitState['searchText']) {
     state.searchText = searchText
   },
-  setListInfo(result: SearchResult | SearchResult[], page: number, text: string) {
+  setListInfo(result: SearchResult | SearchResult[], page: number, text: string, mode: 'all' | 'aggregate' = 'all') {
     if (Array.isArray(result)) {
-      return setLists(result, page, text)
+      return setLists(result, page, text, mode)
     } else {
       return setList(result, page, text)
     }
@@ -109,5 +124,7 @@ export default {
     listInfo.page = 0
     listInfo.maxPage = 0
     listInfo.total = 0
+    listInfo.key = null
+    listInfo.sourcePages = undefined
   },
 }

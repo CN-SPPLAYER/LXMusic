@@ -6,12 +6,25 @@ const require = createRequire(import.meta.url)
 const babel = require('@babel/core')
 const clock = { value: 0 }
 const timeline = require('../../.tmp/autotest/src/core/player/lyricTimeline.js')
-const font = { getTextWidth: text => text.length * 20, getMetrics: () => ({ ascent: -16, descent: 4 }), setEmbolden() {}, setSubpixel() {} }
+let syntheticBold = false
+const fontFlags = []
+const font = {
+  getTextWidth: text => text.length * 20,
+  getMetrics: () => ({ ascent: -16, descent: 4 }),
+  setEmbolden(value) {
+    assert.equal(value, 1)
+    fontFlags.push('bold')
+  },
+  setSubpixel(value) {
+    assert.equal(value, 1)
+    fontFlags.push('subpixel')
+  },
+}
 const modules = {
   react: { memo: fn => fn, useMemo: fn => fn() },
   'react-native-reanimated': { useDerivedValue: fn => ({ get value() { return fn() } }) },
   '@shopify/react-native-skia': { Canvas: 'canvas', Text: 'text', LinearGradient: 'gradient', Skia: { Font: () => font } },
-  '@/core/queLyricFont': { useQueTypeface: () => ({ typeface: {} }) },
+  '@/core/queLyricFont': { useQueTypeface: bold => ({ typeface: {}, syntheticBold: bold && syntheticBold }) },
   '@/core/player/lyricClock': { getCurrentPositionMsShared: () => clock },
   '@/core/player/lyricTimeline': timeline,
   '@/utils/color': require('../../.tmp/autotest/src/utils/color.js'),
@@ -248,4 +261,18 @@ test('each word reaches its lift endpoint by the end of its own timing', () => {
   assert.equal(glyph.props.y.value, endpoint)
   clock.value = 4000
   assert.equal(glyph.props.y.value, endpoint)
+})
+
+test('Skia receives numeric flags for ordinary and synthetic bold lyrics', () => {
+  fontFlags.length = 0
+  assert.ok(exports.default(props))
+  assert.deepEqual(fontFlags, ['subpixel'])
+  fontFlags.length = 0
+  syntheticBold = true
+  try {
+    assert.ok(exports.default({ ...props, fontWeight: '700' }))
+    assert.deepEqual(fontFlags, ['subpixel', 'bold'])
+  } finally {
+    syntheticBold = false
+  }
 })

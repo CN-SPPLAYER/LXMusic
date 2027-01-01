@@ -35,17 +35,18 @@ export default forwardRef<
         const requestId = ++requestIdRef.current
         prefetchTokenRef.current++
         searchInfoRef.current = { text, source }
-        listRef.current?.setList([], false, source == 'all')
+        listRef.current?.setList([])
         if (
           searchMusicState.searchText == text &&
           searchMusicState.source == source &&
+          searchMusicState.listInfos[source]!.key?.endsWith(`__${text}`) &&
           searchMusicState.listInfos[source]!.list.length
         ) {
           loadingQueryKeyRef.current = null
           requestAnimationFrame(() => {
             if (isUnmountedRef.current || requestId !== requestIdRef.current) return
             const info = searchMusicState.listInfos[source]!
-            listRef.current?.setList(info.list, false, source == 'all')
+            listRef.current?.setList(info.list)
             listRef.current?.setStatus(info.maxPage <= info.page ? 'end' : 'idle')
           })
           return
@@ -56,7 +57,7 @@ export default forwardRef<
         return search(text, page, source)
           .then((list) => {
             if (isUnmountedRef.current || requestId !== requestIdRef.current) return
-            listRef.current?.setList(list, false, source == 'all')
+            listRef.current?.setList(list)
             listRef.current?.setStatus(
               searchMusicState.listInfos[source]!.maxPage <= page ? 'end' : 'idle'
             )
@@ -98,7 +99,7 @@ export default forwardRef<
     search(text, page, source)
       .then((list) => {
         if (isUnmountedRef.current || requestId !== requestIdRef.current) return
-        listRef.current?.setList(list, false, source == 'all')
+        listRef.current?.setList(list)
         listRef.current?.setStatus(
           searchMusicState.listInfos[source]!.maxPage <= page ? 'end' : 'idle'
         )
@@ -126,7 +127,7 @@ export default forwardRef<
     search(text, page, source)
       .then((list) => {
         if (isUnmountedRef.current || requestId !== requestIdRef.current) return
-        listRef.current?.setList(list, true, source == 'all')
+        listRef.current?.setList(list, true)
         listRef.current?.setStatus(info.maxPage <= page ? 'end' : 'idle')
       })
       .catch((err: any) => {
@@ -191,7 +192,7 @@ export default forwardRef<
           return
         }
         await setTempList(listId, [...fullList])
-        listRef.current?.setList(fullList, false, source == 'all')
+        listRef.current?.setList(fullList)
       }
       listRef.current?.setStatus('end')
     })
