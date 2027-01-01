@@ -121,7 +121,7 @@ test('only the current list row owns a timed renderer, including after a backwar
     ...modules,
     react: { ...modules.react, useCallback: fn => fn, useRef: current => ({ current }), useEffect: fn => fn(), useLayoutEffect() {}, useState: value => [value?.height === 0 ? { width: 360, height } : value] },
     'react-native': { StyleSheet: { create: s => s }, View: 'view', ScrollView: 'list' },
-    'react-native-reanimated': { View: 'animated', ScrollView: 'list', useAnimatedScrollHandler: handlers => { scrollEvents = handlers; return handlers }, runOnJS: fn => fn, useAnimatedRef: () => ({ current: {} }), useAnimatedReaction: (fn, action) => { reaction = fn; reactToMotion = action }, withSpring: target => target, withDelay: (delay, value) => { delays.push(delay); return value }, runOnUI: fn => fn, scrollTo() {}, cancelAnimation() {}, useSharedValue: value => ({ value }), useAnimatedStyle: fn => fn() },
+    'react-native-reanimated': { View: 'animated', Text: 'animated-text', interpolateColor: (_, __, colors) => colors[0], ScrollView: 'list', useAnimatedScrollHandler: handlers => { scrollEvents = handlers; return handlers }, runOnJS: fn => fn, useAnimatedRef: () => ({ current: {} }), useAnimatedReaction: (fn, action, deps) => { if (!deps) reaction = fn; else if (deps.length > 2) reactToMotion = action; else action(fn()) }, withSpring: target => target, withDelay: (delay, value) => { delays.push(delay); return value }, runOnUI: fn => fn, scrollTo() {}, cancelAnimation() {}, useSharedValue: value => ({ value }), useAnimatedStyle: fn => fn() },
     '@/core/lyricFont': { useLyricFontFamily: () => 'Chinese' },
     '@/store/setting/hook': { useSettingValue: () => false },
     '@/store/theme/hook': { useTheme: () => ({}) },
@@ -155,7 +155,7 @@ test('only the current list row owns a timed renderer, including after a backwar
       const el = list.props.children[1][index].props.children
       const row = el.type(el.props)
       const body = row.props.children.props.children.props.children
-      const layers = body[0].props.children.props.children
+      const glyphLayer = body[0].props.children
       if (activeLine === 1 && index === 2) {
         reactToMotion({ index: 1, destination: 48, strength: 2 }, null)
         assert.deepEqual(delays, [5 ** 1.2 * 24])
@@ -163,8 +163,13 @@ test('only the current list row owns a timed renderer, including after a backwar
         assert.equal(gap.props.startTimeMs, item.time + 900)
         assert.equal(gap.props.endTimeMs, item.time + 5000)
       }
-      assert.equal(layers[0].props.children.props.color, '#808080')
-      if (layers[1]?.props.children.type === exports.default) timed.push(index)
+      if (glyphLayer.type === exports.default) {
+        assert.equal(glyphLayer.props.unplayedColor, '#808080')
+        timed.push(index)
+      } else {
+        assert.equal(glyphLayer.type, 'plain')
+        assert.equal(glyphLayer.props.color, '#808080')
+      }
     })
     assert.deepEqual(timed, activeLine < 0 ? [] : [activeLine])
     scrollEvents.onBeginDrag()
@@ -274,5 +279,21 @@ test('Skia receives numeric flags for ordinary and synthetic bold lyrics', () =>
     assert.deepEqual(fontFlags, ['subpixel', 'bold'])
   } finally {
     syntheticBold = false
+  }
+})
+
+test('long lyric lists mount only a buffered window around the current line', () => {
+  assert.deepEqual(timeline.lyricRenderWindow(0, -1, 600, 40), [0, 0])
+  assert.deepEqual(timeline.lyricRenderWindow(1000, 500, 600, 40), [470, 531])
+  assert.deepEqual(timeline.lyricRenderWindow(1000, 999, 600, 40), [969, 1000])
+})
+
+test('preview holds completed tint through an interlude and across the outgoing boundary', () => {
+  const canvas = exports.default({ ...props, width: 200, nextLineTime: 6000, holdReadColor: true, keepPlayed: true })
+  const glyph = canvas.props.children[0].type(canvas.props.children[0].props)
+  for (const now of [1900, 4000, 6000, 6150]) {
+    clock.value = now
+    assert.deepEqual(glyph.props.children.props.colors.value[0], [1, 0, 0, 1])
+    assert.equal(glyph.props.children.props.end.value.x, 96)
   }
 })

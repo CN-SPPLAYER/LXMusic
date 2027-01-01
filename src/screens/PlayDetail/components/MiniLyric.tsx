@@ -3,8 +3,6 @@ import { TouchableOpacity, View } from 'react-native'
 import Animated, {
   cancelAnimation,
   Easing,
-  Extrapolation,
-  interpolate,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -12,7 +10,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useLyricLines } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
-import { scaleSizeW, setSpText } from '@/utils/pixelRatio'
+import { setSpText } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
@@ -26,18 +24,14 @@ import { useActiveLyricLine } from './useActiveLyricLine'
 const CONTAINER_PADDING_VERTICAL = 10
 const MAX_PREVIEW_ROWS = 5
 
-const SLIDE_OUT = scaleSizeW(12)
-const SLIDE_IN = scaleSizeW(16)
 const HANDOFF_TIMING = {
-  duration: 220,
+  duration: 160,
   easing: Easing.bezier(0.25, 0.1, 0.25, 1),
 }
 
 type MiniRow = {
   index: number
-  text: string
   trans: string | null
-  active: boolean
 }
 
 const MiniLyric = ({
@@ -56,7 +50,6 @@ const MiniLyric = ({
   const activeLine = useActiveLyricLine(lyricLines)
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
   const shouldShowWordLyric = isWordLyricEnabled || forced
-  const dissolveEffect = !!useSettingValue('player.lyricDissolveEffect')
   const textAlign = usePlayDetailProfileValue('playDetail.style.miniLyricAlign')
   const miniLyricFontSize = usePlayDetailProfileValue('playDetail.style.miniLyricFontSize')
   const lyricFontFamily = useLyricFontFamily()
@@ -69,17 +62,17 @@ const MiniLyric = ({
   const activeColor = lyricColors?.active ?? (theme.isDark ? theme['c-font'] : theme['c-primary'])
   const unplayedColor = lyricColors?.wordUnplayed ?? theme['c-300']
 
-  const [displayIndex, setDisplayIndex] = useState(activeLine)
+  const [previousDisplayIndex, setDisplayIndex] = useState(activeLine)
   const [outgoingIndex, setOutgoingIndex] = useState<number | null>(null)
   const displayIndexRef = useRef(activeLine)
   const transitionIdRef = useRef(0)
   const prevLyricLinesRef = useRef(lyricLines)
+  const sameLyrics = prevLyricLinesRef.current === lyricLines
+  const displayIndex = sameLyrics ? previousDisplayIndex : activeLine
   const handoff = useSharedValue(1)
-  const running = useRef(false)
 
   const finishHandoff = useCallback((transitionId: number) => {
     if (transitionId !== transitionIdRef.current) return
-    running.current = false
     setOutgoingIndex(null)
   }, [])
 
@@ -99,7 +92,6 @@ const MiniLyric = ({
     cancelAnimation(handoff)
 
     if (
-      running.current ||
       linesChanged ||
       activeLine < 0 ||
       prev < 0 ||
@@ -107,14 +99,12 @@ const MiniLyric = ({
       !lyricLines[prev] ||
       !lyricLines[activeLine]
     ) {
-      running.current = false
       displayIndexRef.current = activeLine
       setOutgoingIndex(null)
       handoff.value = 1
       return
     }
 
-    running.current = true
     displayIndexRef.current = activeLine
     setOutgoingIndex(prev)
     handoff.value = 0
@@ -136,7 +126,7 @@ const MiniLyric = ({
       const trans = line.extendedLyrics.find((lrc) => lrc.trim() !== '') ?? null
       const need = trans ? 2 : 1
       if (out.length > 0 && usedRows + need > MAX_PREVIEW_ROWS) break
-      out.push({ index: i, text: line.text, trans, active: i === displayIndex })
+      out.push({ index: i, trans })
       usedRows += need
     }
     return out
@@ -157,42 +147,13 @@ const MiniLyric = ({
     }
   }
 
-  const syncedTranslations = useMemo(
-    () =>
-      lyricLines.map((line, index) => {
-        const words = shouldShowWordLyric ? wordLines[index] : null
-        const trans = line.extendedLyrics.find((lrc) => lrc.trim() !== '')
-        if (!words?.length || !trans) return []
-        return [buildSyncedWords(trans, words)]
-      }),
-    [lyricLines, wordLines, shouldShowWordLyric]
-  )
-
-  const outgoingDissolved =
-    dissolveEffect && shouldShowWordLyric && outgoingIndex != null &&
-    outgoingIndex === displayIndex - 1 && !!wordLines[outgoingIndex]?.length
-  const outgoingFade = !outgoingDissolved
-  const outgoingStyle = useAnimatedStyle(() => ({
-    opacity: outgoingFade
-      ? interpolate(handoff.value, [0, 0.4, 1], [1, 0, 0], Extrapolation.CLAMP)
-      : interpolate(handoff.value, [0, 0.25, 0.65], [1, 1, 0], Extrapolation.CLAMP),
-    transform: [
-      {
-        translateY:
-          -SLIDE_OUT * handoff.value,
-      },
-    ],
-  }), [outgoingFade])
-
-  const incomingStyle = useAnimatedStyle(() => ({
-    opacity: 1,
-    transform: [
-      {
-        translateY:
-          SLIDE_IN * (1 - handoff.value),
-      },
-    ],
-  }))
+  const outgoingLyric = sameLyrics && outgoingIndex != null ? lyricLines[outgoingIndex] : null
+  const outgoingHeight = outgoingLyric
+    ? rowLineHeight * (outgoingLyric.extendedLyrics.some(text => text.trim() !== '') ? 2 : 1)
+    : 0
+  const trackStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -outgoingHeight * handoff.value }],
+  }), [outgoingHeight])
 
   const renderLine = (index: number, opts: { karaoke: boolean; dim: boolean }) => {
     const line = lyricLines[index]
@@ -222,12 +183,13 @@ const MiniLyric = ({
             numberOfLines={1}
             lineHeight={rowLineHeight}
             rowLabel={`${labelPrefix}当前行`}
-            allowDissolve={opts.dim && outgoingDissolved}
+            holdReadColor
+            allowDissolve={false}
           />
           {trans ? (
             <LyricWord
               text={trans}
-              words={syncedTranslations[index]?.[0] ?? null}
+              words={buildSyncedWords(trans, words)}
               lineTime={timing.lineTime}
               total={timing.total}
               dissolveAt={timing.dissolveAt}
@@ -243,7 +205,8 @@ const MiniLyric = ({
               numberOfLines={1}
               lineHeight={rowLineHeight}
               rowLabel={`${labelPrefix}翻译行`}
-              allowDissolve={opts.dim && outgoingDissolved}
+              holdReadColor
+              allowDissolve={false}
             />
           ) : null}
         </Fragment>
@@ -272,7 +235,7 @@ const MiniLyric = ({
           <Text
             numberOfLines={1}
             size={fontSize}
-            color={unplayedColor}
+            color={lyricColors?.inactiveTranslation ?? unplayedColor}
             style={{
               textAlign,
               lineHeight: rowLineHeight,
@@ -291,8 +254,7 @@ const MiniLyric = ({
     )
   }
 
-  const outgoingLyric = outgoingIndex != null ? lyricLines[outgoingIndex] : null
-  const hasContent = rows.length > 0 || outgoingLyric != null
+  const visibleRows = rows.reduce((count, row) => count + (row.trans ? 2 : 1), 0)
 
   return (
     <TouchableOpacity
@@ -300,18 +262,20 @@ const MiniLyric = ({
       activeOpacity={0.7}
       style={[styles.container, style, availableHeight ? { minHeight: availableHeight } : null]}
     >
-      {hasContent ? (
-        <View style={styles.stage}>
-          {outgoingIndex != null && outgoingLyric ? (
-            <Animated.View key={`line-${outgoingIndex}`} pointerEvents="none" style={[styles.layer, outgoingStyle]}>
-              {renderLine(outgoingIndex, { karaoke: true, dim: true })}
-            </Animated.View>
-          ) : null}
-          {rows.map(row => (
-            <Animated.View key={row.index} style={row.index === displayIndex ? incomingStyle : undefined}>
-              {renderLine(row.index, { karaoke: true, dim: false })}
-            </Animated.View>
-          ))}
+      {visibleRows > 0 ? (
+        <View style={[styles.stage, { height: visibleRows * rowLineHeight }]}>
+          <Animated.View style={trackStyle}>
+            {outgoingIndex != null && outgoingLyric ? (
+              <View key={outgoingIndex} pointerEvents="none" style={{ height: outgoingHeight }}>
+                {renderLine(outgoingIndex, { karaoke: true, dim: true })}
+              </View>
+            ) : null}
+            {rows.map(row => (
+              <View key={row.index} style={{ height: rowLineHeight * (row.trans ? 2 : 1) }}>
+                {renderLine(row.index, { karaoke: row.index === displayIndex, dim: false })}
+              </View>
+            ))}
+          </Animated.View>
         </View>
       ) : (
         <Text
@@ -338,12 +302,6 @@ const styles = createStyle({
     position: 'relative',
     width: '100%',
     overflow: 'hidden',
-  },
-  layer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
   },
 })
 

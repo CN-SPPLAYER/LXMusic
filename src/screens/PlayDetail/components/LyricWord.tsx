@@ -14,6 +14,7 @@ import Animated, {
   useDerivedValue,
   useSharedValue,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
@@ -45,6 +46,8 @@ interface LyricWordProps {
   allowDissolve?: boolean
   dissolveAt?: number
   freezeAt?: number
+  readOpacity?: SharedValue<number>
+  holdReadColor?: boolean
   preservePlayed?: boolean
 }
 
@@ -235,6 +238,8 @@ const MeasuredLyricWord = ({
   allowDissolve = false,
   dissolveAt,
   freezeAt,
+  readOpacity,
+  holdReadColor = false,
   preservePlayed = false,
 }: LyricWordProps) => {
   const unplayedColor = preservePlayed && freezeAt == null ? playedColor : idleColor
@@ -273,6 +278,7 @@ const MeasuredLyricWord = ({
     setKeepHighlight(false)
   }, [isActive, highlightOpacity, preservePlayed])
   const showHighlight = isActive || keepHighlight || preservePlayed
+  const playedOpacity = useDerivedValue(() => highlightOpacity.value * (readOpacity?.value ?? 1))
   const usedPlayedColor = showHighlight ? playedColor : unplayedColor
   const dissolveEffect = !!useSettingValue('player.lyricDissolveEffect')
   const fontFamily = useLyricFontFamily()
@@ -514,7 +520,7 @@ const MeasuredLyricWord = ({
           fontWeight={fontWeight}
           lineHeight={lineHeight}
           rnWidth={singleLineWidth > 0 ? singleLineWidth : textWidth}
-          highlightOpacity={highlightOpacity}
+          highlightOpacity={playedOpacity}
         />
       )
       const fontSize = setSpText(size)
@@ -531,7 +537,9 @@ const MeasuredLyricWord = ({
           fontWeight={fontWeight === '700' ? '700' : '400'}
           playedColor={playedColor}
           unplayedColor={unplayedColor}
-          keepPlayed={preservePlayed}
+          keepPlayed={preservePlayed || holdReadColor}
+          holdReadColor={holdReadColor}
+          readOpacity={readOpacity}
           fallback={fallback}
         />
       ) : fallback
@@ -649,7 +657,7 @@ const MeasuredLyricWord = ({
           fontWeight={fontWeight}
           lineHeight={lineHeight}
           rnWidth={line.width}
-          highlightOpacity={highlightOpacity}
+          highlightOpacity={playedOpacity}
         />,
         line.text,
         endMs,

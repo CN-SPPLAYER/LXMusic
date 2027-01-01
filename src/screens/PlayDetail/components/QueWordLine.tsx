@@ -6,7 +6,7 @@ import {
   Skia,
   type SkFont,
 } from '@shopify/react-native-skia'
-import { useDerivedValue } from 'react-native-reanimated'
+import { useDerivedValue, type SharedValue } from 'react-native-reanimated'
 import { timedWordProgress, lyricReadOpacity } from '@/core/player/lyricTimeline'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 import { useQueTypeface } from '@/core/queLyricFont'
@@ -27,7 +27,8 @@ interface QueWordLineProps {
   playedColor: string
   unplayedColor: string
   keepPlayed?: boolean
-  expectedRows?: number
+  holdReadColor?: boolean
+  readOpacity?: SharedValue<number>
 }
 
 interface LaidWord extends Word {
@@ -85,6 +86,7 @@ interface QueWordItemProps {
   nextLineTime: number
   colors: number[][]
   fadeStart: number
+  readOpacity?: SharedValue<number>
   keepPlayed: boolean
 }
 
@@ -96,6 +98,7 @@ const QueWordItem = memo(
     nextLineTime,
     colors,
     fadeStart,
+    readOpacity,
     keepPlayed,
   }: QueWordItemProps) => {
     const position = getCurrentPositionMsShared()
@@ -117,9 +120,9 @@ const QueWordItem = memo(
       return item.x + progress * fullWidth
     }, [position, keepPlayed, item.x, fullWidth, lineTime, nextLineTime, offset, wordDuration])
     const fadedColors = useDerivedValue(() => {
-      const opacity = lyricReadOpacity(position.value, fadeStart)
+      const opacity = readOpacity ? readOpacity.value : lyricReadOpacity(position.value, fadeStart)
       return [colors[0].map((channel, index) => colors[1][index] + (channel - colors[1][index]) * opacity), colors[1]]
-    }, [position, fadeStart, colors])
+    }, [position, fadeStart, colors, readOpacity])
     const start = useDerivedValue(() => ({ x: edge.value - SOFTNESS, y: 0 }))
     const end = useDerivedValue(() => ({ x: edge.value, y: 0 }))
 
@@ -146,7 +149,8 @@ const QueWordLine = memo(
     playedColor,
     unplayedColor,
     keepPlayed = false,
-    expectedRows,
+    holdReadColor = false,
+    readOpacity,
   }: QueWordLineProps) => {
     const bold = fontWeight === '700'
     const { typeface, syntheticBold } = useQueTypeface(bold)
@@ -224,9 +228,9 @@ const QueWordLine = memo(
       return [rgb.r / 255, rgb.g / 255, rgb.b / 255, parseColorAlpha(color) * (index ? 0.4 : 1)]
     }), [playedColor, unplayedColor])
     const lastEnd = lineTime + words.reduce((end, word) => Math.max(end, word.startTime + word.time), 0)
-    const fadeStart = nextLineTime - lastEnd > 2500 ? lastEnd : nextLineTime
+    const fadeStart = holdReadColor ? Infinity : nextLineTime - lastEnd > 2500 ? lastEnd : nextLineTime
 
-    if (!layout || (expectedRows && layout.height !== expectedRows * lineHeight + LIFT_PAD)) return fallback
+    if (!layout) return fallback
 
     return (
       <Canvas style={{ width: layout.width, height: layout.height, marginTop: -LIFT_PAD }}>
@@ -239,6 +243,7 @@ const QueWordLine = memo(
             nextLineTime={nextLineTime}
             colors={colors}
             fadeStart={fadeStart}
+            readOpacity={readOpacity}
             keepPlayed={keepPlayed}
           />
         ))}

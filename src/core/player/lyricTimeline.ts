@@ -68,3 +68,9 @@ export const lyricReadOpacity = (now: number, end: number) => {
   const progress = Math.max(0, Math.min(1, (now - end) / 320))
   return 1 - progress * progress * (3 - 2 * progress)
 }
+
+export const lyricRenderWindow = (length: number, index: number, viewport: number, rowHeight: number): [number, number] => {
+  const center = Math.min(Math.max(0, length - 1), Math.max(index, 0))
+  const buffer = Math.max(16, Math.ceil(viewport / Math.max(1, rowHeight)) * 2)
+  return [Math.max(0, center - buffer), Math.min(length, center + buffer + 1)]
+}

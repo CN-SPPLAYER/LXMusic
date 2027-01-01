@@ -24,19 +24,21 @@ export const interludeFrame = (position: number, start: number, end: number) => 
   }
 }
 
-export default memo(function InterludeDots({ startTimeMs, endTimeMs, color, fontSize, lineHeight, align }: {
+export default memo(function InterludeDots({ startTimeMs, endTimeMs, color, fontSize, lineHeight, align, leadingSpace = 0 }: {
   startTimeMs: number
   endTimeMs: number
   color: string
   fontSize: number
   lineHeight?: number
   align?: LyricAlign
+  leadingSpace?: number
 }) {
   const position = useMemo(() => getCurrentPositionMsShared(), [])
   const frame = useDerivedValue(() => interludeFrame(position.value, startTimeMs, endTimeMs), [position, startTimeMs, endTimeMs])
   const containerStyle = useAnimatedStyle(() => ({
     height: (lineHeight ?? fontSize * 1.3) * frame.value.height,
     opacity: frame.value.opacity,
+    marginTop: leadingSpace * frame.value.height,
   }))
   const dot0 = useAnimatedStyle(() => ({ opacity: 0.6 + 0.4 * Math.min(1, frame.value.light) }))
   const dot1 = useAnimatedStyle(() => ({ opacity: 0.6 + 0.4 * Math.min(1, Math.max(0, frame.value.light - 1)) }))
