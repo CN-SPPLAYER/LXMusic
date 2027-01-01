@@ -252,11 +252,7 @@ const LyricPage = ({
   activeIndex: number
   lyricPageIndex: number
 }) => {
-  const initedRef = useRef(false)
-  const active = activeIndex === lyricPageIndex
-  if (!active && !initedRef.current) return null
-  if (active) initedRef.current = true
-  return <Lyric active={active} />
+  return <Lyric active={activeIndex === lyricPageIndex} />
 }
 
 const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
@@ -564,18 +560,16 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
               setPlaceholderHeight((prev) => (prev === h ? prev : h))
             }}
           >
-            {pageIndex === playerPageIndex ? (
-              <MiniLyric
-                onPress={handleSwitchToLyricPage}
-                style={[styles.miniLyricContainerNew, miniLyricAlignStyle]}
-                labelPrefix="浮层"
-                availableHeight={
-                  isStyleThree && overlayLayout && playerHeight > 0
-                    ? Math.max(0, overlayLayout.height - playerHeight)
-                    : undefined
-                }
-              />
-            ) : null}
+            <MiniLyric
+              onPress={handleSwitchToLyricPage}
+              style={[styles.miniLyricContainerNew, miniLyricAlignStyle]}
+              labelPrefix="浮层"
+              availableHeight={
+                isStyleThree && overlayLayout && playerHeight > 0
+                  ? Math.max(0, overlayLayout.height - playerHeight)
+                  : undefined
+              }
+            />
           </View>
         </Animated.View>
       </View>
