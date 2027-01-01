@@ -61,18 +61,20 @@ const parseColorAlpha = (color: string): number => {
   return Math.min(1, Math.max(0, parts[3]))
 }
 
-const computeLiftOffset = (
+export const computeLiftOffset = (
   now: number,
   startMs: number,
   liftDuration: number,
-  isCurrent: boolean
+  endMs: number
 ) => {
   'worklet'
-  if (!isCurrent) return 0
-  const elapsed = now - startMs
+  const elapsed = Math.min(now, endMs) - startMs
   if (elapsed <= 0) return 0
   const liftT = Math.min(1, elapsed / liftDuration)
-  return LIFT_PX * (liftT >= 1 ? 1 : 1 - Math.pow(2, -10 * liftT))
+  const lift = LIFT_PX * (liftT >= 1 ? 1 : 1 - Math.pow(2, -10 * liftT))
+  const reset = Math.max(0, Math.min(1, (now - endMs) / 640))
+  const eased = reset < 0.5 ? 4 * reset ** 3 : 1 - (-2 * reset + 2) ** 3 / 2
+  return reset >= 1 || !lift ? 0 : lift * (1 - eased)
 }
 
 interface QueWordItemProps {
@@ -103,7 +105,7 @@ const QueWordItem = memo(
 
     const y = useDerivedValue(() => {
       const now = position.value
-      return item.y + computeLiftOffset(now, startMs, liftDuration, now >= lineTime && now < nextLineTime)
+      return item.y + computeLiftOffset(now, startMs, liftDuration, nextLineTime)
     }, [item.y, startMs, liftDuration, lineTime, nextLineTime])
 
     const edge = useDerivedValue(() => {

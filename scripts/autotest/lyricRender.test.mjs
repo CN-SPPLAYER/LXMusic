@@ -70,8 +70,8 @@ test('current line starts at its timestamp and aligns to measured offsets', () =
 })
 
 test('QueMusic row delay grows from above to below the current line', () => {
-  assert.deepEqual(timeline.lyricSpring(-4, 0), { delay: 0, duration: 460, dampingRatio: 0.8 })
-  assert.deepEqual(timeline.lyricSpring(0, 2), { delay: 4 ** 1.2 * 24, duration: 588, dampingRatio: 0.7 })
+  assert.deepEqual(timeline.lyricSpring(-4, 0), { delay: 0, duration: 460, dampingRatio: 0.9 })
+  assert.deepEqual(timeline.lyricSpring(0, 2), { delay: 4 ** 1.2 * 24, duration: 588, dampingRatio: 0.85 })
   assert.equal(timeline.lyricSpring(8, 4).duration, 844)
 })
 
@@ -106,7 +106,7 @@ test('only the current list row owns a timed renderer, including after a backwar
   const stubs = {
     ...modules,
     react: { ...modules.react, useCallback: fn => fn, useRef: current => ({ current }), useEffect: fn => fn(), useLayoutEffect() {}, useState: value => [value?.height === 0 ? { width: 360, height } : value] },
-    'react-native': { StyleSheet: { create: s => s }, View: 'view', FlatList: 'list' },
+    'react-native': { StyleSheet: { create: s => s }, View: 'view', ScrollView: 'list' },
     'react-native-reanimated': { View: 'animated', useAnimatedRef: () => ({ current: {} }), useAnimatedReaction: (fn, action) => { reaction = fn; reactToMotion = action }, withSpring: target => target, withDelay: (delay, value) => { delays.push(delay); return value }, runOnUI: fn => fn, scrollTo() {}, cancelAnimation() {}, useSharedValue: value => ({ value }), useAnimatedStyle: fn => fn() },
     '@/core/lyricFont': { useLyricFontFamily: () => 'Chinese' },
     '@/store/setting/hook': { useSettingValue: () => false },
@@ -135,14 +135,13 @@ test('only the current list row owns a timed renderer, including after a backwar
     assert.equal(reaction(), 0)
     list.props.onContentSizeChange(360, height + 500)
     assert.ok(Math.abs(reaction() - target) < 0.001)
-    list.props.onScrollBeginDrag()
-    assert.equal(reaction(), null)
+    assert.equal(list.props.getItemLayout, undefined)
     const timed = []
     lyricLines.forEach((item, index) => {
-      const el = list.props.renderItem({ item, index })
+      const el = list.props.children[1][index].props.children
       const row = el.type(el.props)
       const body = row.props.children.props.children.props.children
-      const layers = body[0].props.children
+      const layers = body[0].props.children.props.children
       if (activeLine === 1 && index === 2) {
         reactToMotion({ index: 1, destination: 48, strength: 2 }, null)
         assert.deepEqual(delays, [5 ** 1.2 * 24])
@@ -154,6 +153,8 @@ test('only the current list row owns a timed renderer, including after a backwar
       if (layers[1]?.props.children.type === exports.default) timed.push(index)
     })
     assert.deepEqual(timed, activeLine < 0 ? [] : [activeLine])
+    list.props.onScrollBeginDrag()
+    assert.equal(reaction(), null)
   }
 })
 

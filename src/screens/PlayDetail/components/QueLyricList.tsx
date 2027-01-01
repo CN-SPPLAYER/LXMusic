@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  FlatList,
+  ScrollView,
   Pressable,
   StyleSheet,
   View,
@@ -31,7 +31,7 @@ import { useTheme } from '@/store/theme/hook'
 import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
 import CreditAvatars from './CreditAvatars'
 import Text from '@/components/common/Text'
-import { lyricScrollOffset, lyricSpring } from '@/core/player/lyricTimeline'
+import { lyricScrollOffset, lyricSpring, queSpringConfig } from '@/core/player/lyricTimeline'
 import { buildSyncedWords } from './syncedWordLyric'
 import LyricWord from './LyricWord'
 import QueWordLine from './QueWordLine'
@@ -141,17 +141,15 @@ const QueLyricLine = memo(
     useAnimatedReaction(() => motion.value, (step, previous) => {
       cancelAnimation(rowY)
       const distance = step ? index - step.index : 0
-      if (!step || distance < -3 || distance > 7) {
+      if (!step) {
         springActive.value = false
         return
       }
-      const { delay, duration, dampingRatio } = lyricSpring(distance, step.strength)
+      const { delay, duration, dampingRatio } = lyricSpring(distance, 2)
       if (!previous || !springActive.value) rowY.value = scrollY.value
       springActive.value = true
-      const spring = withSpring(step.destination, { duration, dampingRatio }, finished => {
-        if (finished) springActive.value = false
-      })
-      rowY.value = distance === 0 ? spring : withDelay(delay, spring)
+      const spring = withSpring(step.destination, queSpringConfig(duration, step.destination - rowY.value, dampingRatio))
+      rowY.value = delay ? withDelay(delay, spring) : spring
     }, [index, motion, rowY, scrollY, springActive])
     const scaleStyle = useAnimatedStyle(() => ({
       transform: [{ translateY: springActive.value ? scrollY.value - rowY.value : 0 }, { scale: scale.value }],
@@ -209,6 +207,8 @@ const QueLyricLine = memo(
         style={[styles.lineContent, { paddingHorizontal: ROW_PADDING_H }]}
       >
         <Animated.View style={[scaleStyle, { transformOrigin }]}>
+          <CreditAvatars text={line.text} align={textAlign} size={fontSize} fontFamily={fontFamily} fontWeight={fontWeight}
+            color={isCurrent ? playedColor : unplayedColor} lineHeight={lineHeight}>
           {isBlank ? (
             isBreathingInterlude(line.time, nextLineTime) ? (
               <InterludeDots
@@ -269,6 +269,7 @@ const QueLyricLine = memo(
               ) : null}
             </View>
           )}
+          </CreditAvatars>
           {translations.map(({ text, words }, i) => (
             <Animated.View key={i} style={{ paddingTop: 4 }}>
               <View style={{ height: lineHeight * 0.85, overflow: 'hidden' }}>
@@ -321,7 +322,6 @@ const QueLyricLine = memo(
             <InterludeDots startTimeMs={gapStart} endTimeMs={nextLineTime} color={playedColor}
               fontSize={fontSize} lineHeight={lineHeight} align={textAlign} />
           ) : null}
-          <CreditAvatars text={line.text} align={textAlign} size={lineHeight} />
         </Animated.View>
       </View>
     )
@@ -358,9 +358,9 @@ export default function QueLyricList({
   const lyricColors = useLyricColors()
   const fontFamily = useLyricFontFamily()
   const maskBlur = useSettingValue('player.queLyricMaskBlur')
-  const springValue = useSettingValue('player.queSpringValue')
+  const springValue = 2
 
-  const listRef = useAnimatedRef<FlatList<Line>>()
+  const listRef = useAnimatedRef<ScrollView>()
   const scrollY = useSharedValue(0)
   const motion = useSharedValue<RowMotion | null>(null)
   const following = useSharedValue(false)
@@ -450,9 +450,10 @@ export default function QueLyricList({
           scrollTo(listRef, 0, Math.max(0, Math.min(destination, contentHeight.value - viewportHeight)), false)
           return
         }
-        const { duration, dampingRatio } = lyricSpring(0, strength)
+        const duration = 460
+        const dampingRatio = 0.85
         scrollY.value = start
-        scrollY.value = withSpring(destination, { duration, dampingRatio }, (finished) => {
+        scrollY.value = withSpring(destination, queSpringConfig(duration, destination - start, dampingRatio), (finished) => {
           if (finished) moving.value = false
         })
       })(index, target, animated, lastScrollY.current, strengthRef.current)
@@ -634,18 +635,8 @@ export default function QueLyricList({
   const footerComponent = <View style={{ height: footerHeight }} />
 
   const listNode = (
-    <FlatList
+    <ScrollView
       ref={listRef}
-      data={lyricLines}
-      renderItem={renderItem}
-      keyExtractor={(item, index) => `${item.time}:${index}`}
-      ListHeaderComponent={headerComponent}
-      ListFooterComponent={footerComponent}
-      getItemLayout={(_, index) => ({
-        length: heights[index] ?? estimateFor(index),
-        offset: offsets[index] ?? headerHeight + index * estimatedHeight,
-        index,
-      })}
       onContentSizeChange={handleContentSize}
       onScrollBeginDrag={handleScrollBeginDrag}
       onScrollEndDrag={handleScrollEndDrag}
@@ -656,13 +647,14 @@ export default function QueLyricList({
       onTouchCancel={handleScrollEndDrag}
       onScroll={handleScroll}
       scrollEventThrottle={16}
-      initialNumToRender={22}
-      maxToRenderPerBatch={22}
-      windowSize={11}
       removeClippedSubviews={false}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
-    />
+    >
+      {headerComponent}
+      {lyricLines.map((item, index) => <View key={`${item.time}:${index}`} collapsable={false}>{renderItem({ item, index })}</View>)}
+      {footerComponent}
+    </ScrollView>
   )
 
   return (
@@ -670,7 +662,6 @@ export default function QueLyricList({
       {viewport.height > 0 && viewport.width > 0 ? (
         maskBlur ? (
           <MaskedView
-            key={`${viewport.width}:${viewport.height}`}
             style={StyleSheet.absoluteFill}
             maskElement={
               <LinearGradient

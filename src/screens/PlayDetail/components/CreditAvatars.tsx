@@ -1,6 +1,5 @@
-import { memo, useEffect, useMemo, useState } from 'react'
-import { View } from 'react-native'
-import Image from '@/components/common/Image'
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Image, Text, type TextStyle } from 'react-native'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import kg from '@/utils/musicSdk/kg/musicSearch'
 import wy from '@/utils/musicSdk/wy/musicSearch'
@@ -23,7 +22,18 @@ export const creditNames = (text: string) => {
   return [...new Set(names)].slice(0, 4)
 }
 
-const Pictures = ({ names, size, align }: { names: string[]; size: number; align: string }) => {
+interface CreditProps {
+  text: string
+  size: number
+  align: 'left' | 'center' | 'right'
+  fontFamily: string
+  fontWeight: TextStyle['fontWeight']
+  lineHeight: number
+  color: string
+  children: ReactNode
+}
+
+const Pictures = ({ names, text, size, align, fontFamily, fontWeight, lineHeight, color, children }: CreditProps & { names: string[] }) => {
   const { musicInfo: raw } = usePlayMusicInfo()
   const music = raw && 'progress' in raw ? raw.metadata.musicInfo : raw
   const [photos, setPhotos] = useState<{ music: typeof music; urls: string[] } | null>(null)
@@ -51,16 +61,16 @@ const Pictures = ({ names, size, align }: { names: string[]; size: number; align
     void load()
     return () => { cancelled = true }
   }, [music, names])
-  if (!photos || photos.music !== music || !photos.urls.length) return null
-  const side = Math.min(36, size)
+  if (!photos || photos.music !== music || !photos.urls.length) return children
+  const side = Math.min(28, size)
   return (
-    <View pointerEvents="none" style={{ flexDirection: 'row', columnGap: 6, marginTop: 4, justifyContent: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center' }}>
-      {photos.urls.map(url => <Image key={url} url={url} style={{ width: side, height: side, borderRadius: side / 2 }} />)}
-    </View>
+    <Text style={{ fontSize: size, lineHeight, fontFamily, fontWeight, color, textAlign: align, includeFontPadding: false }}>
+      {text}{photos.urls.map(url => <Image key={url} source={{ uri: url }} accessibilityLabel={names.join(', ')} style={{ width: side, height: side }} />)}
+    </Text>
   )
 }
 
-export default memo(({ text, size, align }: { text: string; size: number; align: string }) => {
-  const names = useMemo(() => creditNames(text), [text])
-  return names.length ? <Pictures key={text} names={names} size={size} align={align} /> : null
+export default memo((props: CreditProps) => {
+  const names = useMemo(() => creditNames(props.text), [props.text])
+  return names.length ? <Pictures key={props.text} {...props} names={names} /> : props.children
 })

@@ -41,11 +41,24 @@ export const activeLyricIndex = (times: number[], position: number, ahead = 0) =
 export const lyricScrollOffset = (offsets: number[], index: number) =>
   index <= 0 ? 0 : Math.max(0, (offsets[index] ?? 0) - (offsets[0] ?? 0))
 
-export const lyricSpring = (distance: number, strength: number) => {
+export const lyricSpring = (distance: number, strength = 2) => {
   'worklet'
   return {
-    delay: distance < -3 ? 0 : Math.min(11, distance + 4) ** 1.2 * 24,
-    duration: 460 + Math.max(0, Math.min(12, distance + 4)) * 32,
-    dampingRatio: 1 - (0.2 + strength * 0.05),
+    delay: distance < -3 ? 0 : distance > 7 ? 460 : (distance + 4) ** 1.2 * 24,
+    duration: distance < -3 ? 460 : 460 + (distance + 4) * 32,
+    dampingRatio: 1 - 0.5 * (0.2 + strength * 0.05),
+  }
+}
+
+export const queSpringConfig = (duration: number, displacement: number, dampingRatio = 0.85) => {
+  'worklet'
+  const omega = 8000 / duration
+  const settle = Math.max(0.000001, Math.abs(displacement) * 0.0001)
+  return {
+    mass: 1,
+    stiffness: omega * omega,
+    damping: 2 * dampingRatio * omega,
+    restDisplacementThreshold: settle,
+    restSpeedThreshold: settle * 20,
   }
 }
