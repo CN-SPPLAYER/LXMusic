@@ -29,7 +29,7 @@ const MAX_PREVIEW_ROWS = 5
 const SLIDE_OUT = scaleSizeW(12)
 const SLIDE_IN = scaleSizeW(16)
 const HANDOFF_TIMING = {
-  duration: 260,
+  duration: 220,
   easing: Easing.bezier(0.25, 0.1, 0.25, 1),
 }
 
@@ -185,7 +185,7 @@ const MiniLyric = ({
   }), [outgoingFade])
 
   const incomingStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(handoff.value, [0, 0.25, 0.8, 1], [0, 0, 1, 1], Extrapolation.CLAMP),
+    opacity: 1,
     transform: [
       {
         translateY:
@@ -213,7 +213,8 @@ const MiniLyric = ({
             unplayedColor={unplayedColor}
             playedColor={playedColor}
             fontWeight={fontWeight}
-            isActive={true}
+            isActive={index === displayIndex || opts.dim}
+            freezeAt={opts.dim ? timing.dissolveAt - 0.001 : undefined}
             preservePlayed={opts.dim}
             size={fontSize}
             textAlign={textAlign}
@@ -233,7 +234,8 @@ const MiniLyric = ({
               unplayedColor={lyricColors?.inactiveTranslation ?? unplayedColor}
               playedColor={lyricColors?.activeTranslation ?? playedColor}
               fontWeight={fontWeight}
-              isActive={true}
+              isActive={index === displayIndex || opts.dim}
+              freezeAt={opts.dim ? timing.dissolveAt - 0.001 : undefined}
               preservePlayed={opts.dim}
               size={fontSize}
               textAlign={textAlign}
@@ -289,7 +291,6 @@ const MiniLyric = ({
     )
   }
 
-  const previewRows = rows.filter((r) => r.index !== displayIndex && r.index > displayIndex)
   const outgoingLyric = outgoingIndex != null ? lyricLines[outgoingIndex] : null
   const hasContent = rows.length > 0 || outgoingLyric != null
 
@@ -306,14 +307,11 @@ const MiniLyric = ({
               {renderLine(outgoingIndex, { karaoke: true, dim: true })}
             </Animated.View>
           ) : null}
-          <Animated.View key={`line-${displayIndex}`} style={incomingStyle}>
-            {renderLine(displayIndex, { karaoke: true, dim: false })}
-            {previewRows.map((row) => (
-              <Fragment key={`p-${row.index}`}>
-                {renderLine(row.index, { karaoke: false, dim: true })}
-              </Fragment>
-            ))}
-          </Animated.View>
+          {rows.map(row => (
+            <Animated.View key={row.index} style={row.index === displayIndex ? incomingStyle : undefined}>
+              {renderLine(row.index, { karaoke: true, dim: false })}
+            </Animated.View>
+          ))}
         </View>
       ) : (
         <Text

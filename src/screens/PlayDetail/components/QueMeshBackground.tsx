@@ -1,10 +1,13 @@
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 import { Canvas, ImageShader, Rect, Shader, Skia, type Uniforms } from '@shopify/react-native-skia'
-import { useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated'
+import { useDerivedValue, useFrameCallback, useSharedValue, useAnimatedStyle, withTiming, runOnJS } from 'react-native-reanimated'
+import Animated from 'react-native-reanimated'
+import MusicFreeBackground from './MusicFreeBackground'
+import { immersiveCoverFadeValue } from '../immersiveCoverFade'
 import LinearGradient from 'react-native-linear-gradient'
 import { useSettingValue } from '@/store/setting/hook'
-import { useQueCoverColors, useQueCoverImage } from '@/core/queCover'
+import { useQueCoverSnapshot, type QueCoverSnapshot } from '@/core/queCover'
 import { QUE_CLASSIC_SKSL, QUE_FLUID_SKSL } from '@/core/queShaders'
 import { parseColor } from '@/utils/color'
 
@@ -18,10 +21,10 @@ const darkenRgba = (color: string, factor: number): number[] => {
   return [(rgb.r * factor) / 255, (rgb.g * factor) / 255, (rgb.b * factor) / 255, 1]
 }
 
-const QueMeshBackground = memo(({ pic }: { pic: string }) => {
+const CoverLayer = memo(({ snapshot, immersiveCover }: { snapshot: QueCoverSnapshot; immersiveCover: boolean }) => {
   const flowStyle = useSettingValue('player.queLyricFlowStyle')
-  const colors = useQueCoverColors(pic)
-  const coverImage = useQueCoverImage(flowStyle === 1 ? pic : null)
+  const { colors, image: coverImage } = snapshot
+  const coverStyle = useAnimatedStyle(() => ({ opacity: 1 - immersiveCoverFadeValue.value }))
   const [size, setSize] = useState({ width: 0, height: 0 })
   const time = useSharedValue(0)
 
@@ -117,8 +120,33 @@ const QueMeshBackground = memo(({ pic }: { pic: string }) => {
           </Rect>
         </Canvas>
       ) : null}
+      {immersiveCover ? <Animated.View style={[StyleSheet.absoluteFill, coverStyle]}>
+        <MusicFreeBackground pic={snapshot.pic} immersiveCoverEnabled showImmersiveCover renderBase={false} />
+      </Animated.View> : null}
     </View>
   )
+})
+
+const QueMeshBackground = memo(({ pic, immersiveCover = false }: { pic: string; immersiveCover?: boolean }) => {
+  const ready = useQueCoverSnapshot(pic)
+  const [layers, setLayers] = useState<{ front: QueCoverSnapshot; back: QueCoverSnapshot | null } | null>(null)
+  const opacity = useSharedValue(1)
+  const dropBack = useCallback((expected: string) => {
+    setLayers(current => current?.front.pic === expected ? { front: current.front, back: null } : current)
+  }, [])
+  useEffect(() => {
+    if (!ready) return
+    setLayers(current => current?.front === ready ? current : { front: ready, back: current?.front ?? null })
+    opacity.value = 0
+    opacity.value = withTiming(1, { duration: 360 }, finished => {
+      if (finished) runOnJS(dropBack)(ready.pic)
+    })
+  }, [ready, opacity, dropBack])
+  const fade = useAnimatedStyle(() => ({ opacity: opacity.value }))
+  return <View style={styles.container} pointerEvents="none">
+    {layers?.back ? <CoverLayer snapshot={layers.back} immersiveCover={immersiveCover} /> : null}
+    {layers ? <Animated.View style={[StyleSheet.absoluteFill, fade]}><CoverLayer snapshot={layers.front} immersiveCover={immersiveCover} /></Animated.View> : null}
+  </View>
 })
 
 export default QueMeshBackground

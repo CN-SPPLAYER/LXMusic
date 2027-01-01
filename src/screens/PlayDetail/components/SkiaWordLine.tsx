@@ -25,6 +25,7 @@ interface SkiaWordLineProps {
   typeface?: SkTypeface | null
   baseOpacity?: number
   overlayOpacity?: SharedValue<number>
+  freezeAt?: number
   aheadMs?: number
 }
 
@@ -55,6 +56,7 @@ const SkiaWordLine = memo(
     typeface,
     baseOpacity = 1,
     overlayOpacity,
+    freezeAt,
     aheadMs = 0,
   }: SkiaWordLineProps) => {
     const positionMs = getCurrentPositionMsShared()
@@ -123,7 +125,7 @@ const SkiaWordLine = memo(
     const scale = fullW > 0 && metrics.inkWidth > 0 ? fullW / metrics.inkWidth : 1
     const scaledXs = useMemo(() => metrics.charX.map((x) => x * scale), [metrics, scale])
     const clip = useDerivedValue(() => {
-      const t = positionMs.value + aheadMs
+      const t = Math.min(positionMs.value + aheadMs, freezeAt ?? Infinity)
       const times = charStartMs
       const xs = scaledXs
       const n = times.length
@@ -158,7 +160,7 @@ const SkiaWordLine = memo(
         }
       }
       return x
-    }, [charStartMs, scaledXs, fullW, lineEndTime, aheadMs])
+    }, [charStartMs, scaledXs, fullW, lineEndTime, aheadMs, freezeAt])
     const clipStyle = useAnimatedStyle(() => ({ width: clip.value }))
     const overlayStyle = useAnimatedStyle(() => ({
       opacity: overlayOpacity ? overlayOpacity.value : 1,

@@ -44,6 +44,7 @@ interface LyricWordProps {
   style?: StyleProp<ViewStyle>
   allowDissolve?: boolean
   dissolveAt?: number
+  freezeAt?: number
   preservePlayed?: boolean
 }
 
@@ -233,9 +234,10 @@ const MeasuredLyricWord = ({
   style,
   allowDissolve = false,
   dissolveAt,
+  freezeAt,
   preservePlayed = false,
 }: LyricWordProps) => {
-  const unplayedColor = preservePlayed ? playedColor : idleColor
+  const unplayedColor = preservePlayed && freezeAt == null ? playedColor : idleColor
   const [boxWidth, setBoxWidth] = useState(0)
   const [textLines, setTextLines] = useState<TextLine[]>([])
   const [measured, setMeasured] = useState(false)
@@ -503,6 +505,7 @@ const MeasuredLyricWord = ({
         <KaraokeLine
           text={text}
           chars={skia.chars}
+          freezeAt={freezeAt}
           lineEnd={skia.lineEnd}
           unplayedColor={unplayedColor}
           playedColor={playedColor}
@@ -520,7 +523,7 @@ const MeasuredLyricWord = ({
           singleLine
           words={words}
           lineTime={lineTime}
-          nextLineTime={dissolveAt || Infinity}
+          nextLineTime={freezeAt == null ? dissolveAt || Infinity : freezeAt + 0.001}
           width={textWidth}
           fontSize={fontSize}
           lineHeight={lineHeight ?? Math.ceil(fontSize * 1.3)}

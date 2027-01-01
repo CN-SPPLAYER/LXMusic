@@ -7,10 +7,10 @@ import {
   type SkFont,
 } from '@shopify/react-native-skia'
 import { useDerivedValue } from 'react-native-reanimated'
-import { timedWordProgress } from '@/core/player/lyricTimeline'
+import { timedWordProgress, lyricReadOpacity } from '@/core/player/lyricTimeline'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 import { useQueTypeface } from '@/core/queLyricFont'
-import { parseColor, toCssRgba } from '@/utils/color'
+import { parseColor } from '@/utils/color'
 import type { Word } from '@/plugins/lyric'
 
 interface QueWordLineProps {
@@ -70,7 +70,7 @@ export const computeLiftOffset = (
   'worklet'
   const elapsed = Math.min(now, endMs) - startMs
   if (elapsed <= 0) return 0
-  const liftT = Math.min(1, elapsed / liftDuration)
+  const liftT = Math.min(1, elapsed / Math.max(1, liftDuration))
   const lift = LIFT_PX * (liftT >= 1 ? 1 : 1 - Math.pow(2, -10 * liftT))
   const reset = Math.max(0, Math.min(1, (now - endMs) / 640))
   const eased = reset < 0.5 ? 4 * reset ** 3 : 1 - (-2 * reset + 2) ** 3 / 2
@@ -82,7 +82,8 @@ interface QueWordItemProps {
   lineTime: number
   font: SkFont
   nextLineTime: number
-  colors: string[]
+  colors: number[][]
+  fadeStart: number
   keepPlayed: boolean
 }
 
@@ -93,6 +94,7 @@ const QueWordItem = memo(
     font,
     nextLineTime,
     colors,
+    fadeStart,
     keepPlayed,
   }: QueWordItemProps) => {
     const position = getCurrentPositionMsShared()
@@ -101,7 +103,7 @@ const QueWordItem = memo(
     const offset = item.startTime
     const startMs = lineTime + offset
     const wordDuration = item.time
-    const liftDuration = 240 + item.time * 10
+    const liftDuration = Math.max(1, Math.min(240, item.time))
 
     const y = useDerivedValue(() => {
       const now = position.value
@@ -109,17 +111,20 @@ const QueWordItem = memo(
     }, [item.y, startMs, liftDuration, lineTime, nextLineTime])
 
     const edge = useDerivedValue(() => {
-      if (keepPlayed) return item.x + fullWidth
-      const now = position.value
+      const now = keepPlayed ? Math.min(position.value, nextLineTime - 0.001) : position.value
       const progress = timedWordProgress(now, lineTime, nextLineTime, offset, wordDuration)
       return item.x + progress * fullWidth
     }, [position, keepPlayed, item.x, fullWidth, lineTime, nextLineTime, offset, wordDuration])
+    const fadedColors = useDerivedValue(() => {
+      const opacity = lyricReadOpacity(position.value, fadeStart)
+      return [colors[0].map((channel, index) => colors[1][index] + (channel - colors[1][index]) * opacity), colors[1]]
+    }, [position, fadeStart, colors])
     const start = useDerivedValue(() => ({ x: edge.value - SOFTNESS, y: 0 }))
     const end = useDerivedValue(() => ({ x: edge.value, y: 0 }))
 
     return (
       <Text text={item.text} font={font} x={item.x} y={y}>
-        <LinearGradient start={start} end={end} colors={colors} />
+        <LinearGradient start={start} end={end} colors={fadedColors} />
       </Text>
     )
   }
@@ -148,6 +153,7 @@ const QueWordLine = memo(
     const layout = useMemo(() => {
       if (!typeface || width <= 0 || !words.length) return null
       const font = Skia.Font(typeface, fontSize)
+      font.setSubpixel(true)
       if (syntheticBold) font.setEmbolden(true)
       const { ascent, descent } = font.getMetrics()
       const baseline = (lineHeight - descent - ascent) / 2 + LIFT_PAD
@@ -212,10 +218,12 @@ const QueWordLine = memo(
       }
     }, [words, width, fontSize, lineHeight, textAlign, typeface, syntheticBold, singleLine])
 
-    const colors = useMemo(() => [
-      playedColor,
-      toCssRgba(parseColor(unplayedColor), 0.4 * parseColorAlpha(unplayedColor)),
-    ], [playedColor, unplayedColor])
+    const colors = useMemo(() => [playedColor, unplayedColor].map((color, index) => {
+      const rgb = parseColor(color)
+      return [rgb.r / 255, rgb.g / 255, rgb.b / 255, parseColorAlpha(color) * (index ? 0.4 : 1)]
+    }), [playedColor, unplayedColor])
+    const lastEnd = lineTime + words.reduce((end, word) => Math.max(end, word.startTime + word.time), 0)
+    const fadeStart = nextLineTime - lastEnd > 2500 ? lastEnd : nextLineTime
 
     if (!layout || (expectedRows && layout.height !== expectedRows * lineHeight + LIFT_PAD)) return fallback
 
@@ -229,6 +237,7 @@ const QueWordLine = memo(
             font={layout.font}
             nextLineTime={nextLineTime}
             colors={colors}
+            fadeStart={fadeStart}
             keepPlayed={keepPlayed}
           />
         ))}

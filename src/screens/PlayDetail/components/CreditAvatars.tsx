@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Image, Text, type TextStyle } from 'react-native'
+import { Image, Text, View, type TextStyle } from 'react-native'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import kg from '@/utils/musicSdk/kg/musicSearch'
 import wy from '@/utils/musicSdk/wy/musicSearch'
@@ -64,9 +64,12 @@ const Pictures = ({ names, text, size, align, fontFamily, fontWeight, lineHeight
   if (!photos || photos.music !== music || !photos.urls.length) return children
   const side = Math.min(28, size)
   return (
-    <Text style={{ fontSize: size, lineHeight, fontFamily, fontWeight, color, textAlign: align, includeFontPadding: false }}>
-      {text}{photos.urls.map(url => <Image key={url} source={{ uri: url }} accessibilityLabel={names.join(', ')} style={{ width: side, height: side }} />)}
-    </Text>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center', columnGap: 4 }}>
+      <Text style={{ maxWidth: '100%', flexShrink: 1, fontSize: size, lineHeight, fontFamily, fontWeight, color, textAlign: align, includeFontPadding: false }}>{text}</Text>
+      {photos.urls.map(url => <View key={url} style={{ width: side, height: side, borderRadius: side / 2, overflow: 'hidden' }}>
+        <Image source={{ uri: url }} accessibilityLabel={names.join(', ')} resizeMode="cover" style={{ width: side, height: side, borderRadius: side / 2 }} />
+      </View>)}
+    </View>
   )
 }
 

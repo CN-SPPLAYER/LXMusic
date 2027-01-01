@@ -62,3 +62,9 @@ export const queSpringConfig = (duration: number, displacement: number, dampingR
     restSpeedThreshold: settle * 20,
   }
 }
+
+export const lyricReadOpacity = (now: number, end: number) => {
+  'worklet'
+  const progress = Math.max(0, Math.min(1, (now - end) / 320))
+  return 1 - progress * progress * (3 - 2 * progress)
+}

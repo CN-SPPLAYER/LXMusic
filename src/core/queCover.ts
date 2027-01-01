@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlphaType, ColorType, Skia, type SkImage } from '@shopify/react-native-skia'
 import RNFS from 'react-native-fs'
+import { Image } from 'react-native'
 import { defaultHeaders } from '@/components/common/Image'
 import { analyzeCover, getCachedCoverAnalysis } from '@/utils/hooks/coverAnalysis'
 
@@ -245,4 +246,27 @@ export const useQueCoverImage = (picUrl?: string | null): SkImage | null => {
     }
   }, [picUrl])
   return image
+}
+
+export interface QueCoverSnapshot {
+  pic: string
+  image: SkImage | null
+  colors: [string, string, string]
+}
+
+export const useQueCoverSnapshot = (pic: string) => {
+  const [snapshot, setSnapshot] = useState<QueCoverSnapshot | null>(null)
+  useEffect(() => {
+    if (!pic) return
+    let cancelled = false
+    void Promise.all([
+      decodeQueCoverImage(pic),
+      analyzeCover(pic),
+      /^https?:/i.test(pic) ? Image.prefetch(pic).catch(() => false) : Promise.resolve(true),
+    ]).then(([image, analysis]) => {
+      if (!cancelled && (image || analysis)) setSnapshot({ pic, image, colors: resolveQueColors(analysis?.palette) })
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [pic])
+  return snapshot
 }

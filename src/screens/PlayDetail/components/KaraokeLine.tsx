@@ -18,6 +18,7 @@ interface KaraokeLineProps {
   rnWidth?: number
   highlightOpacity?: SharedValue<number>
   skipMeasure?: boolean
+  freezeAt?: number
   aheadMs?: number
 }
 
@@ -34,6 +35,7 @@ const KaraokeLine = memo(
     playedColor,
     rnWidth = 0,
     highlightOpacity,
+    freezeAt,
     aheadMs = 0,
   }: KaraokeLineProps) => {
     const fontFamily = useLyricFontFamily()
@@ -56,6 +58,7 @@ const KaraokeLine = memo(
         fontFamily={fontFamily}
         typeface={typeface}
         overlayOpacity={highlightOpacity}
+        freezeAt={freezeAt}
         aheadMs={aheadMs}
       />
     )

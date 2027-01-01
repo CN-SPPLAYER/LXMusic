@@ -13,7 +13,6 @@ import { useBgPic } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 
 import { DARK_MASK_COLOR } from '@/theme'
-import MusicFreeBackground from '@/screens/PlayDetail/components/MusicFreeBackground'
 import QueMeshBackground from '@/screens/PlayDetail/components/QueMeshBackground'
 import { immersiveCoverFadeValue } from '@/screens/PlayDetail/immersiveCoverFade'
 
@@ -99,21 +98,10 @@ export default ({
     const isPresetThemeBg = typeof bgSource === 'number'
 
     const bgLayer =
-      forceDynamicBg && !plainBlurBackground && typeof pic === 'string' ? (
+      forceDynamicBg && !plainBlurBackground ? (
         <>
           {}
-          <QueMeshBackground pic={pic} />
-          {}
-          {immersiveCover ? (
-            <Animated.View style={[StyleSheet.absoluteFill, immersiveCoverStyle]}>
-              <MusicFreeBackground
-                pic={pic}
-                immersiveCoverEnabled
-                showImmersiveCover
-                renderBase={false}
-              />
-            </Animated.View>
-          ) : null}
+          <QueMeshBackground pic={typeof pic === 'string' ? pic : ''} immersiveCover={immersiveCover} />
         </>
       ) : disableBackground ? null : (
         <View

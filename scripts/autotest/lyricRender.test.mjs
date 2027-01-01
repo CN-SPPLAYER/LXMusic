@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url)
 const babel = require('@babel/core')
 const clock = { value: 0 }
 const timeline = require('../../.tmp/autotest/src/core/player/lyricTimeline.js')
-const font = { getTextWidth: text => text.length * 20, getMetrics: () => ({ ascent: -16, descent: 4 }), setEmbolden() {} }
+const font = { getTextWidth: text => text.length * 20, getMetrics: () => ({ ascent: -16, descent: 4 }), setEmbolden() {}, setSubpixel() {} }
 const modules = {
   react: { memo: fn => fn, useMemo: fn => fn() },
   'react-native-reanimated': { useDerivedValue: fn => ({ get value() { return fn() } }) },
@@ -52,7 +52,7 @@ test('preloaded full page and preview paint identical glyph colors without a whi
     assert.equal(glyph.type, 'text')
     clock.value = 1500
     const paint = glyph.props.children.props
-    assert.deepEqual(paint.colors, ['#ff0000', 'rgba(128, 128, 128, 0.4)'])
+    assert.deepEqual(paint.colors.value, [[1, 0, 0, 1], [128 / 255, 128 / 255, 128 / 255, 0.4]])
     assert.equal(paint.end.value.x, 48)
     assert.equal(paint.start.value.x, 32)
     clock.value = 2200
@@ -75,13 +75,13 @@ test('QueMusic row delay grows from above to below the current line', () => {
   assert.equal(timeline.lyricSpring(8, 4).duration, 844)
 })
 
-const loadDetail = file => {
+const loadDetail = (file, extras = {}) => {
   const mod = {}
   const { code } = babel.transformFileSync('src/screens/PlayDetail/components/' + file + '.tsx', {
     configFile: false, babelrc: false,
     plugins: [['@babel/plugin-transform-typescript', { isTSX: true }], ['@babel/plugin-transform-react-jsx', { runtime: 'automatic' }], '@babel/plugin-transform-modules-commonjs'],
   })
-  new Function('require', 'exports', code)(id => modules[id] ?? (id === 'react/jsx-runtime' ? require(id) : {}), mod)
+  new Function('require', 'exports', code)(id => extras[id] ?? modules[id] ?? (id === 'react/jsx-runtime' ? require(id) : {}), mod)
   return mod
 }
 const dots = loadDetail('InterludeDots')
@@ -100,6 +100,7 @@ test('creator names require a credit label and are deduplicated', () => {
 
 test('only the current list row owns a timed renderer, including after a backwards seek', () => {
   let reaction
+  let scrollEvents
   let reactToMotion
   const delays = []
   let height = 600
@@ -107,7 +108,7 @@ test('only the current list row owns a timed renderer, including after a backwar
     ...modules,
     react: { ...modules.react, useCallback: fn => fn, useRef: current => ({ current }), useEffect: fn => fn(), useLayoutEffect() {}, useState: value => [value?.height === 0 ? { width: 360, height } : value] },
     'react-native': { StyleSheet: { create: s => s }, View: 'view', ScrollView: 'list' },
-    'react-native-reanimated': { View: 'animated', useAnimatedRef: () => ({ current: {} }), useAnimatedReaction: (fn, action) => { reaction = fn; reactToMotion = action }, withSpring: target => target, withDelay: (delay, value) => { delays.push(delay); return value }, runOnUI: fn => fn, scrollTo() {}, cancelAnimation() {}, useSharedValue: value => ({ value }), useAnimatedStyle: fn => fn() },
+    'react-native-reanimated': { View: 'animated', ScrollView: 'list', useAnimatedScrollHandler: handlers => { scrollEvents = handlers; return handlers }, runOnJS: fn => fn, useAnimatedRef: () => ({ current: {} }), useAnimatedReaction: (fn, action) => { reaction = fn; reactToMotion = action }, withSpring: target => target, withDelay: (delay, value) => { delays.push(delay); return value }, runOnUI: fn => fn, scrollTo() {}, cancelAnimation() {}, useSharedValue: value => ({ value }), useAnimatedStyle: fn => fn() },
     '@/core/lyricFont': { useLyricFontFamily: () => 'Chinese' },
     '@/store/setting/hook': { useSettingValue: () => false },
     '@/store/theme/hook': { useTheme: () => ({}) },
@@ -153,7 +154,7 @@ test('only the current list row owns a timed renderer, including after a backwar
       if (layers[1]?.props.children.type === exports.default) timed.push(index)
     })
     assert.deepEqual(timed, activeLine < 0 ? [] : [activeLine])
-    list.props.onScrollBeginDrag()
+    scrollEvents.onBeginDrag()
     assert.equal(reaction(), null)
   }
 })
@@ -178,4 +179,73 @@ test('custom unread color survives both ink modes for lyrics, translations and i
     assert.equal(colors.inactive, '#d0d0d0')
     assert.equal(colors.active, '#ff1222')
   }
+})
+
+
+test('leaving word rows retain the boundary progress without becoming fully played', () => {
+  const line = exports.default({ ...props, width: 200, nextLineTime: 1500, keepPlayed: true })
+  const glyph = line.props.children[0].type(line.props.children[0].props)
+  clock.value = 1500
+  const edge = glyph.props.children.props.end.value.x
+  assert.ok(edge > 0 && edge < 96)
+  clock.value = 1700
+  assert.equal(glyph.props.children.props.end.value.x, edge)
+  clock.value = 1300
+  assert.ok(glyph.props.children.props.end.value.x < edge)
+})
+
+test('interlude occupies space only during its interval and never oscillates', () => {
+  const sample = dots.interludeFrame
+  assert.deepEqual(sample(999, 1000, 7000), { height: 0, opacity: 0, light: 0 })
+  assert.equal(sample(1000, 1000, 7000).height, 0)
+  for (let time = 1560; time < 6680; time += 17) assert.equal(sample(time, 1000, 7000).height, 1)
+  assert.equal(sample(7000, 1000, 7000).height, 0)
+  assert.equal(sample(1500, 1000, Infinity).height, 0)
+})
+
+
+test('matched creator avatars use both circular clipping and a circular image', () => {
+  const music = { source: 'kg', artists: [] }
+  const url = 'https://example.invalid/person.jpg'
+  const mod = loadDetail('CreditAvatars', {
+    react: { ...modules.react, useState: () => [{ music, urls: [url] }], useEffect() {} },
+    'react-native': { View: 'view', Image: 'image', Text: 'text' },
+    '@/store/player/hook': { usePlayMusicInfo: () => ({ musicInfo: music }) },
+  })
+  const entry = mod.default({ text: 'composer: Alice', size: 24, align: 'left', lineHeight: 32, children: 'original' })
+  const row = entry.type(entry.props)
+  assert.equal(row.props.style.flexDirection, 'row')
+  const circle = row.props.children[1][0]
+  assert.equal(circle.props.style.overflow, 'hidden')
+  assert.equal(circle.props.style.borderRadius, 12)
+  assert.equal(circle.props.children.props.style.borderRadius, 12)
+  assert.deepEqual(circle.props.children.props.source, { uri: url })
+})
+
+
+test('read tint fades at a real interlude and restores on backward seek', () => {
+  const fade = timeline.lyricReadOpacity
+  assert.equal(fade(1000, 1000), 1)
+  assert.equal(fade(1160, 1000), 0.5)
+  assert.equal(fade(1320, 1000), 0)
+  assert.equal(fade(900, 1000), 1)
+  const canvas = exports.default({ ...props, width: 200, nextLineTime: 6000, keepPlayed: true })
+  const glyph = canvas.props.children[0].type(canvas.props.children[0].props)
+  clock.value = 1900
+  assert.equal(glyph.props.children.props.colors.value[0][0], 1)
+  clock.value = 2220
+  assert.deepEqual(glyph.props.children.props.colors.value[0], glyph.props.children.props.colors.value[1])
+  clock.value = 1300
+  assert.equal(glyph.props.children.props.colors.value[0][0], 1)
+})
+
+test('each word reaches its lift endpoint by the end of its own timing', () => {
+  const canvas = exports.default({ ...props, width: 200, nextLineTime: 6000 })
+  const glyph = canvas.props.children[0].type(canvas.props.children[0].props)
+  clock.value = 1900
+  const endpoint = glyph.props.y.value
+  clock.value = 2200
+  assert.equal(glyph.props.y.value, endpoint)
+  clock.value = 4000
+  assert.equal(glyph.props.y.value, endpoint)
 })
