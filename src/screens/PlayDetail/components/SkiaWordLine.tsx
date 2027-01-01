@@ -1,7 +1,8 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useState } from 'react'
-import { View, type LayoutChangeEvent, type TextStyle } from 'react-native'
-import { Skia, type FontWeight } from '@shopify/react-native-skia'
-import Animated, { useAnimatedStyle, useDerivedValue } from 'react-native-reanimated'
+import { memo, useMemo } from 'react'
+import { PixelRatio, View, type TextStyle } from 'react-native'
+import { Canvas, Paragraph, Rect, LinearGradient, Skia, type FontWeight, type SkParagraph } from '@shopify/react-native-skia'
+import { useDerivedValue } from 'react-native-reanimated'
+import SplitLyricText from './SplitLyricText'
 import Text from '@/components/common/Text'
 import { setSpText } from '@/utils/pixelRatio'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
@@ -21,10 +22,83 @@ interface SkiaWordLineProps {
   fallbackWidth?: number
 }
 
+interface Geom {
+  charX: number[]
+  paragraph: SkParagraph
+  layoutWidth: number
+  width: number
+  height: number
+  y: number
+}
+
 const parseWeight = (weight: string | undefined): number | null => {
   if (!weight) return null
-  const n = Number(weight)
+  const n = weight === 'bold' ? 700 : Number(weight)
   return Number.isFinite(n) && n !== 400 ? n : null
+}
+
+const geomCache = new Map<string, Geom>()
+const MAX_GEOM_CACHE = 128
+
+const getGeom = (
+  text: string,
+  size: number,
+  fontWeight: string | undefined,
+  lineHeight: number | undefined
+): Geom | null => {
+  const fontSize = setSpText(size)
+  const weight = parseWeight(fontWeight)
+  const key = `${text}|${fontSize}|${weight ?? 0}|${lineHeight ?? 0}`
+  const cached = geomCache.get(key)
+  if (cached) return cached
+  try {
+    const builder = Skia.ParagraphBuilder.Make({})
+    builder.pushStyle({
+      color: Skia.Color('#000000'),
+      fontSize,
+      ...(weight ? { fontStyle: { weight: weight as FontWeight } } : null),
+      ...(lineHeight
+        ? { heightMultiplier: lineHeight / fontSize, halfLeading: 1 as unknown as boolean }
+        : null),
+    })
+    builder.addText(text)
+    const paragraph = builder.build()
+    const layoutWidth = Math.max(4096, text.length * fontSize * 2)
+    paragraph.layout(layoutWidth)
+    const charX: number[] = []
+    let prev = 0
+    for (let i = 0; i < text.length; i++) {
+      const r = paragraph.getRectsForRange(i, i + 1)[0]
+      const x = r ? r.x : prev
+      charX.push(x)
+      prev = x
+    }
+    let inkWidth = 0
+    for (let i = text.length - 1; i >= 0; i--) {
+      if (/^\s$/.test(text[i])) continue
+      const r = paragraph.getRectsForRange(i, i + 1)[0]
+      if (r) {
+        inkWidth = r.x + r.width
+        break
+      }
+    }
+    if (inkWidth <= 0) inkWidth = paragraph.getLongestLine()
+    if (!Number.isFinite(inkWidth) || inkWidth <= 0) return null
+    const height = lineHeight ?? Math.ceil(fontSize * 1.3)
+    const geom: Geom = {
+      charX,
+      paragraph,
+      layoutWidth,
+      width: Math.ceil(inkWidth),
+      height,
+      y: (height - paragraph.getHeight()) / 2,
+    }
+    if (geomCache.size >= MAX_GEOM_CACHE) geomCache.delete(geomCache.keys().next().value!)
+    geomCache.set(key, geom)
+    return geom
+  } catch {
+    return null
+  }
 }
 
 const SkiaWordLine = memo(
@@ -42,66 +116,24 @@ const SkiaWordLine = memo(
     rnWidth,
     fallbackWidth,
   }: SkiaWordLineProps) => {
-    const [selfWidth, setSelfWidth] = useState(0)
-    useLayoutEffect(() => {
-      setSelfWidth(0)
-    }, [text, fontWeight])
-    const handleTextLayout = useCallback((e: LayoutChangeEvent) => {
-      const w = e.nativeEvent.layout.width
-      if (w <= 0) return
-      setSelfWidth((prev) => {
-        if (prev > 0 && prev < 9000 && Math.abs(w - (Math.ceil(prev) + 1)) < 1.5) return prev
-        return Math.abs(prev - w) > 0.5 ? w : prev
-      })
-    }, [])
-
-    const geom = useMemo(() => {
-      const fontSize = setSpText(size)
-      const weight = parseWeight(fontWeight)
-      const builder = Skia.ParagraphBuilder.Make({})
-      builder.pushStyle({
-        color: Skia.Color('#000000'),
-        fontSize,
-        ...(weight ? { fontStyle: { weight: weight as FontWeight } } : null),
-        ...(lineHeight
-          ? { heightMultiplier: lineHeight / fontSize, halfLeading: 1 as unknown as boolean }
-          : null),
-      })
-      builder.addText(text)
-      const measurer = builder.build()
-      measurer.layout(4096)
-      const charX: number[] = []
-      let prev = 0
-      for (let i = 0; i < text.length; i++) {
-        const r = measurer.getRectsForRange(i, i + 1)[0]
-        const x = r ? r.x : prev
-        charX.push(x)
-        prev = x
+    const geom = useMemo(
+      () => getGeom(text, size, fontWeight, lineHeight),
+      [text, size, fontWeight, lineHeight]
+    )
+    const fallback = fallbackWidth && fallbackWidth > 0 && fallbackWidth < 4096
+      ? Math.ceil(fallbackWidth)
+      : 0
+    const fullW = rnWidth && rnWidth > 0
+      ? Math.ceil(rnWidth)
+      : geom?.width ?? fallback
+    const scaledXs = useMemo(() => {
+      if (!fullW) return []
+      if (geom && geom.width > 0) {
+        const ratio = fullW / geom.width
+        return geom.charX.map((x) => x * ratio)
       }
-      let inkWidth = 0
-      for (let i = text.length - 1; i >= 0; i--) {
-        if (/^\s$/.test(text[i])) continue
-        const r = measurer.getRectsForRange(i, i + 1)[0]
-        if (r) {
-          inkWidth = r.x + r.width
-          break
-        }
-      }
-      if (inkWidth <= 0) inkWidth = measurer.getLongestLine()
-      return { charX, inkWidth }
-    }, [text, size, fontWeight, lineHeight])
-
-    const anchorWidth =
-      rnWidth && rnWidth > 0
-        ? Math.ceil(rnWidth) + 1
-        : selfWidth > 0 && selfWidth < 9000
-          ? Math.ceil(selfWidth) + 1
-          : 0
-
-    const fullW = anchorWidth
-    const ratio = fullW > 0 && geom.inkWidth > 0 ? fullW / geom.inkWidth : 1
-    const scaledXs = useMemo(() => geom.charX.map((x) => x * ratio), [geom, ratio])
-
+      return charStartMs.map((_, index) => fullW * index / Math.max(1, charStartMs.length))
+    }, [geom, fullW, charStartMs])
     const positionMs = getCurrentPositionMsShared()
     const clip = useDerivedValue(() => {
       const t = positionMs.value
@@ -140,59 +172,42 @@ const SkiaWordLine = memo(
           }
         }
       }
-      return x
-    })
-
-    const maskStyle = useAnimatedStyle(() => ({ width: clip.value }))
-
-    const textStyle: TextStyle = {
+      return Math.max(0, Math.min(fullW, x))
+    }, [positionMs, charStartMs, scaledXs, fullW, lineEndTime])
+    const stops = useDerivedValue(() => {
+      const fraction = fullW > 0 ? clip.value / fullW : 0
+      return [0, fraction, fraction, 1]
+    }, [clip, fullW])
+    const style: TextStyle = {
       textAlign,
       fontWeight: fontWeight as TextStyle['fontWeight'],
       lineHeight,
+      textShadowRadius: 0,
+      textShadowColor: 'transparent',
     }
-
-    const containerAlign =
+    const alignSelf =
       textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
-
-    const baseText = (
-      <Text
-        size={size}
-        color={unplayedColor}
-        style={[
-          textStyle,
-          fullW > 0 ? { width: fullW } : fallbackWidth ? { width: fallbackWidth } : null,
-        ]}
-        textBreakStrategy="simple"
-        numberOfLines={1}
-        onLayout={handleTextLayout}
-      >
-        {text}
-      </Text>
-    )
-
-    if (fullW <= 0 && !fallbackWidth) {
-      return <View style={{ alignSelf: containerAlign }}>{baseText}</View>
+    if (!isActive || !fullW || !charStartMs.length) {
+      return <Text size={size} color={unplayedColor} style={style} numberOfLines={1}>{text}</Text>
     }
-
+    if (!geom || fullW * PixelRatio.get() > 4096) {
+      return (
+        <View style={{ alignSelf }}>
+          <SplitLyricText text={text} width={fullW} clip={clip} size={size} style={style}
+            played={playedColor} unplayed={unplayedColor} />
+        </View>
+      )
+    }
     return (
-      <View style={{ position: 'relative', alignSelf: containerAlign }}>
-        {baseText}
-        {isActive && fullW > 0 && (
-          <Animated.View
-            pointerEvents="none"
-            style={[{ position: 'absolute', left: 0, top: 0, overflow: 'hidden' }, maskStyle]}
-          >
-            <Text
-              size={size}
-              color={playedColor}
-              style={[textStyle, { width: fullW }]}
-              textBreakStrategy="simple"
-              numberOfLines={1}
-            >
-              {text}
-            </Text>
-          </Animated.View>
-        )}
+      <View accessible accessibilityLabel={text} style={{ alignSelf, width: fullW, height: geom.height }}>
+        <Canvas style={{ width: fullW, height: geom.height }}>
+          <Paragraph paragraph={geom.paragraph} x={0} y={geom.y} width={geom.layoutWidth} />
+          <Rect x={0} y={0} width={fullW} height={geom.height} blendMode="srcIn">
+            <LinearGradient start={{ x: 0, y: 0 }} end={{ x: fullW, y: 0 }}
+              colors={[playedColor, playedColor, unplayedColor, unplayedColor]}
+              positions={stops as unknown as number[]} />
+          </Rect>
+        </Canvas>
       </View>
     )
   }

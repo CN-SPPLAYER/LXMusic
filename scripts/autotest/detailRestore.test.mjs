@@ -58,19 +58,55 @@ test('system font is scoped to detail, including animated text', () => {
 
 test('restored glyph mask follows real timestamps, rewind and completion', () => {
   const clock = { value: 0 }
+  const split = load('screens/PlayDetail/components/SplitLyricText.tsx', {
+    react: { memo: fn => fn },
+    '@/components/common/Text': 'text',
+    'react-native': { View: 'view', PixelRatio: { get: () => 3 } },
+    'react-native-reanimated': { View: 'mask', useDerivedValue: fn => ({ get value() { return fn() } }), useAnimatedStyle: fn => fn },
+  })
   const { default: Line } = load('screens/PlayDetail/components/SkiaWordLine.tsx', {
+    './SplitLyricText': split,
     react: { memo: fn => fn, useCallback: fn => fn, useState: v => [v], useLayoutEffect() {}, useMemo: fn => fn() },
     '@/components/common/Text': 'text',
-    'react-native': { View: 'view' },
+    'react-native': { View: 'view', PixelRatio: { get: () => 2 } },
     'react-native-reanimated': { View: 'mask', useDerivedValue: fn => ({ get value() { return fn() } }), useAnimatedStyle: fn => fn },
     '@/core/player/lyricClock': { getCurrentPositionMsShared: () => clock },
     '@/utils/pixelRatio': { setSpText: n => n },
-    '@shopify/react-native-skia': { Skia: { Color: c => c, ParagraphBuilder: { Make: () => ({
+    '@shopify/react-native-skia': { Canvas: 'canvas', Paragraph: 'paragraph', Rect: 'rect', LinearGradient: 'gradient', Skia: { Color: c => c, ParagraphBuilder: { Make: () => ({
       pushStyle(style) { assert.equal(style.halfLeading, 1); assert.equal(style.fontFamilies, undefined) }, addText() {},
-      build: () => ({ layout() {}, getRectsForRange: i => [{ x: i * 20, width: 20 }] }),
+      build: () => ({ layout() {}, getHeight: () => 30, getRectsForRange: i => [{ x: i * 20, width: 20 }] }),
     }) } } },
   })
-  const row = Line({ text: 'AB', size: 20, lineHeight: 30, rnWidth: 39, isActive: true, charStartMs: [1000, 1400], lineEndTime: 2000 })
-  const mask = row.props.children[1].props.style[1]
-  assert.deepEqual([999, 1200, 1400, 1700, 2000, 1100].map(t => { clock.value = t; return mask().width }), [0, 10, 20, 30, 40, 5])
+  const props = { text: 'AB', size: 20, lineHeight: 30, rnWidth: 40, isActive: true, charStartMs: [1000, 1400], lineEndTime: 2000, playedColor: '#ff0000', unplayedColor: '#ffffff' }
+  const row = Line(props)
+  const [paragraph, paint] = row.props.children.props.children
+  assert.equal(paragraph.type, 'paragraph')
+  assert.equal(paint.props.blendMode, 'srcIn')
+  const gradient = paint.props.children.props
+  assert.deepEqual(gradient.colors, ['#ff0000', '#ff0000', '#ffffff', '#ffffff'])
+  assert.deepEqual([999, 1200, 1400, 1700, 2000, 1100].map(t => {
+    clock.value = t
+    const [start, a, b, end] = gradient.positions.value
+    assert.deepEqual([start, a, end], [0, b, 1])
+    return a * gradient.end.x
+  }), [0, 10, 20, 30, 40, 5])
+  const next = Line({ ...props, charStartMs: [2200, 2600], lineEndTime: 2900 })
+  assert.deepEqual(next.props.children.props.children[1].props.children.props.positions.value, [0, 0, 0, 1])
+  const long = Line({ ...props, text: 'A'.repeat(300), rnWidth: 6000, charStartMs: Array.from({length: 300}, (_, i) => 1000 + i * 3) })
+  assert.equal(long.props.children.type, split.default)
+  assert.ok(long.props.children.props.clip.value > 0)
+  const scaled = Line({ ...props, rnWidth: 20 })
+  assert.equal(scaled.props.children.props.children[1].props.children.props.end.x, 20)
+  const noSkia = load('screens/PlayDetail/components/SkiaWordLine.tsx', {
+    './SplitLyricText': split,
+    react: { memo: fn => fn, useMemo: fn => fn() },
+    '@/components/common/Text': 'text',
+    'react-native': { View: 'view', PixelRatio: { get: () => 2 } },
+    'react-native-reanimated': { useDerivedValue: fn => ({ get value() { return fn() } }) },
+    '@/core/player/lyricClock': { getCurrentPositionMsShared: () => clock },
+    '@/utils/pixelRatio': { setSpText: n => n },
+    '@shopify/react-native-skia': { Canvas: 'canvas', Paragraph: 'paragraph', Rect: 'rect', LinearGradient: 'gradient', Skia: { Color: c => c, ParagraphBuilder: { Make: () => { throw new Error('no skia') } } } },
+  }).default({ ...props, text: 'CD', rnWidth: 40, charStartMs: [1000, 1400], lineEndTime: 2000 })
+  assert.equal(noSkia.props.children.type, split.default)
+  assert.equal(noSkia.props.children.props.width, 40)
 })
