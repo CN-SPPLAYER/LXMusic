@@ -14,10 +14,8 @@ import IsHandleAudioFocus from './IsHandleAudioFocus'
 import IsShowLyricTranslation from './IsShowLyricTranslation'
 import IsShowLyricRoma from './IsShowLyricRoma'
 import IsLyricBold from './IsLyricBold'
-import IsLyricDissolveEffect from './IsLyricDissolveEffect'
 import QueLyricEffects from './QueLyricEffects'
 import IsProgressSpectrum from './IsProgressSpectrum'
-import LyricFont from './LyricFont'
 import LyricAlign from './LyricAlign'
 import WordLyricColor from './WordLyricColor'
 import PlayHighQuality from './PlayHighQuality'
@@ -45,10 +43,8 @@ export const PlayerStyleSettings = () => {
       <IsShowLyricTranslation />
       <IsShowLyricRoma />
       <IsLyricBold />
-      <IsLyricDissolveEffect />
       <QueLyricEffects />
       <IsProgressSpectrum />
-      <LyricFont />
       <LyricAlign />
       <WordLyricColor />
       <IsS2T />

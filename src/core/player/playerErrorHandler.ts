@@ -463,6 +463,7 @@ export const executeFailureStrategy = async (
 
   const isOnline = isOnlineMusic(currentMusicInfo)
 
+  const selection = playerState.playMusicInfo
   const isOffline = await checkNetworkConnectivity()
   if (isOffline) {
     const songId = 'progress' in musicInfo ? musicInfo.metadata?.musicInfo?.id : musicInfo.id
@@ -499,7 +500,7 @@ export const executeFailureStrategy = async (
       }
       try {
         const pic = await readPic(localFile)
-        if (pic) {
+        if (pic && selection === playerState.playMusicInfo && selection.musicInfo?.id === musicInfo.id) {
           setMusicInfo({ pic })
           global.app_event.picUpdated()
           console.log('LOCAL_FILE event=embedded_cover_loaded data=', pic.substring(0, 80))

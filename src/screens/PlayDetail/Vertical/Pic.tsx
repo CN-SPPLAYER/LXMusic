@@ -276,6 +276,7 @@ export default memo(
               needsOffscreenAlphaCompositing={shouldForceLayerComposition}
             >
               <Image
+                key={playerMusicInfo.id}
                 url={playerMusicInfo.pic}
                 nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic}
                 style={imageStyle}

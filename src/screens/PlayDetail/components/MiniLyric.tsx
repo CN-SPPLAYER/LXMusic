@@ -18,12 +18,10 @@ import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import LyricWord from './LyricWord'
-import { buildSyncedWords } from './syncedWordLyric'
-import { useLyricFontFamily } from '@/core/lyricFont'
 import useLyricColors from '@/utils/hooks/useLyricColors'
 
 const CONTAINER_PADDING_VERTICAL = 10
-const MAX_PREVIEW_LINES = 5
+const MAX_PREVIEW_LINES = 12
 
 const SLIDE_OUT = scaleSizeW(12)
 const SLIDE_IN = scaleSizeW(16)
@@ -62,8 +60,6 @@ const MiniLyric = ({
   const textAlign = usePlayDetailProfileValue('playDetail.style.miniLyricAlign')
   const miniLyricFontSize = usePlayDetailProfileValue('playDetail.style.miniLyricFontSize')
 
-  const fontFamily = useLyricFontFamily()
-  const fontWeight = useSettingValue('player.isLyricBold') ? '700' : '400'
   const fontSize = miniLyricFontSize / 10
   const rowLineHeight = Math.ceil(setSpText(fontSize) * 1.45)
 
@@ -73,12 +69,11 @@ const MiniLyric = ({
   const translationColor = lyricColors?.activeTranslation ?? activeColor
   const placeholderColor = lyricColors?.inactiveTranslation ?? theme['c-font-label']
 
-
-  const [previousIndex, setDisplayIndex] = useState(activeLine)
+  const [displayed, setDisplayIndex] = useState(activeLine)
+  const linesRef = useRef(lyricLines)
+  const sameSong = linesRef.current === lyricLines
+  const displayIndex = sameSong ? displayed : activeLine
   const [outgoingIndex, setOutgoingIndex] = useState<number | null>(null)
-  const previousLines = useRef(lyricLines)
-  const sameLyrics = previousLines.current === lyricLines
-  const displayIndex = sameLyrics ? previousIndex : activeLine
   const displayIndexRef = useRef(activeLine)
   const transitionIdRef = useRef(0)
   const transitionRunningRef = useRef(false)
@@ -94,8 +89,8 @@ const MiniLyric = ({
 
   useEffect(() => {
     const prev = displayIndexRef.current
-    const changed = previousLines.current !== lyricLines
-    previousLines.current = lyricLines
+    const changed = linesRef.current !== lyricLines
+    linesRef.current = lyricLines
     if (!changed && prev === activeLine) return
 
     transitionIdRef.current += 1
@@ -135,19 +130,19 @@ const MiniLyric = ({
     )
   }, [activeLine, lyricLines, handoff, direction, slideMotion, finishHandoff])
 
-
   const rows: MiniRow[] | null = useMemo(() => {
-    const usable = (availableHeight ?? Infinity) - CONTAINER_PADDING_VERTICAL * 2
-    const maxRows = Math.min(MAX_PREVIEW_LINES, Math.max(1, Math.floor(usable / rowLineHeight)))
+    if (!availableHeight || availableHeight <= 0) return null
+    const usable = availableHeight - CONTAINER_PADDING_VERTICAL * 2
+    const maxRows = Math.max(1, Math.floor(usable / rowLineHeight))
     const out: MiniRow[] = []
     let usedRows = 0
     for (let i = displayIndex < 0 ? 0 : displayIndex; i < lyricLines.length; i++) {
       if (out.length >= MAX_PREVIEW_LINES) break
       const line = lyricLines[i]
       if (!line) break
-      const trans = line.extendedLyrics.find(text => text.trim()) ?? null
+      const trans = line.extendedLyrics.length > 0 ? line.extendedLyrics[0] : null
       const need = 1 + (trans ? 1 : 0)
-      if (out.length && usedRows + need > maxRows) break
+      if (usedRows + need > maxRows) break
       out.push({ index: i, text: line.text, trans, active: i === displayIndex })
       usedRows += need
     }
@@ -162,7 +157,7 @@ const MiniLyric = ({
       : 4000
     const nextTime = lyricLines[index + 1]?.time ?? Infinity
     const total = Math.min(wordTotal, nextTime - (line?.time ?? 0))
-    return { lineTime: line?.time ?? 0, total: total > 0 ? total : 4000, dissolveAt: Number.isFinite(nextTime) ? nextTime : undefined }
+    return { lineTime: line?.time ?? 0, total: total > 0 ? total : 4000 }
   }
 
   const outgoingStyle = useAnimatedStyle(() => ({
@@ -192,7 +187,7 @@ const MiniLyric = ({
   const renderLine = (index: number, opts: { karaoke: boolean; dim: boolean }) => {
     const line = lyricLines[index]
     if (!line) return null
-    const trans = line.extendedLyrics.find(text => text.trim()) ?? null
+    const trans = line.extendedLyrics.length > 0 ? line.extendedLyrics[0] : null
     const words = shouldShowWordLyric ? wordLines[index] : null
     const timing = timingFor(index)
     if (opts.karaoke) {
@@ -203,13 +198,9 @@ const MiniLyric = ({
             words={words}
             lineTime={timing.lineTime}
             total={timing.total}
-            dissolveAt={timing.dissolveAt}
             unplayedColor={unplayedColor}
             playedColor={activeColor}
-            fontWeight={fontWeight}
             isActive={true}
-            holdReadColor
-            allowDissolve={false}
             size={fontSize}
             textAlign={textAlign}
             scrollWhenOverflow={true}
@@ -220,16 +211,12 @@ const MiniLyric = ({
           {trans ? (
             <LyricWord
               text={trans}
-              words={buildSyncedWords(trans, words)}
+              words={words}
               lineTime={timing.lineTime}
               total={timing.total}
-            dissolveAt={timing.dissolveAt}
               unplayedColor={unplayedColor}
               playedColor={translationColor}
-              fontWeight={fontWeight}
-            isActive={true}
-            holdReadColor
-            allowDissolve={false}
+              isActive={true}
               size={fontSize}
               textAlign={textAlign}
               scrollWhenOverflow={true}
@@ -246,8 +233,8 @@ const MiniLyric = ({
         <Text
           numberOfLines={1}
           size={fontSize}
-          color={unplayedColor}
-          style={{ fontFamily, fontWeight, textAlign, lineHeight: rowLineHeight }}
+          color={opts.dim ? placeholderColor : unplayedColor}
+          style={{ textAlign, lineHeight: rowLineHeight }}
         >
           {line.text}
         </Text>
@@ -256,7 +243,7 @@ const MiniLyric = ({
             numberOfLines={1}
             size={fontSize}
             color={placeholderColor}
-            style={{ fontFamily, fontWeight, textAlign, lineHeight: rowLineHeight, opacity: 0.8 }}
+            style={{ textAlign, lineHeight: rowLineHeight, opacity: 0.8 }}
           >
             {trans}
           </Text>
@@ -266,7 +253,7 @@ const MiniLyric = ({
   }
 
   const previewRows = (rows ?? []).filter((r) => r.index !== displayIndex && r.index > displayIndex)
-  const outgoingLyric = sameLyrics && outgoingIndex != null ? lyricLines[outgoingIndex] : null
+  const outgoingLyric = sameSong && outgoingIndex != null ? lyricLines[outgoingIndex] : null
   const hasContent = (rows ? rows.length > 0 : !!lyricLines[displayIndex]) || outgoingLyric != null
 
   return (
@@ -308,7 +295,6 @@ const styles = createStyle({
     overflow: 'hidden',
   },
   stage: {
-    width: '100%',
     position: 'relative',
   },
   layer: {

@@ -257,15 +257,20 @@ export interface QueCoverSnapshot {
 export const useQueCoverSnapshot = (pic: string) => {
   const [snapshot, setSnapshot] = useState<QueCoverSnapshot | null>(null)
   useEffect(() => {
-    if (!pic) return
+    if (!pic) {
+      setSnapshot(null)
+      return
+    }
     let cancelled = false
     void Promise.all([
       decodeQueCoverImage(pic),
       analyzeCover(pic),
       /^https?:/i.test(pic) ? Image.prefetch(pic).catch(() => false) : Promise.resolve(true),
     ]).then(([image, analysis]) => {
-      if (!cancelled && (image || analysis)) setSnapshot({ pic, image, colors: resolveQueColors(analysis?.palette) })
-    }).catch(() => {})
+      if (!cancelled) setSnapshot(image || analysis ? { pic, image, colors: resolveQueColors(analysis?.palette) } : null)
+    }).catch(() => {
+      if (!cancelled) setSnapshot(null)
+    })
     return () => { cancelled = true }
   }, [pic])
   return snapshot

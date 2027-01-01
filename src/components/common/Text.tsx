@@ -1,4 +1,4 @@
-import { memo, type ComponentProps } from 'react'
+import { createContext, useContext, memo, type ComponentProps } from 'react'
 import {
   Text,
   type TextProps as _TextProps,
@@ -18,8 +18,11 @@ export interface TextProps extends _TextProps {
   color?: ColorValue
 }
 
+export const SystemFontContext = createContext(false)
+
 const useCustomFontFamily = (): string | undefined => {
   const theme = useTheme()
+  if (useContext(SystemFontContext)) return 'sans-serif'
   return theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
 }
 

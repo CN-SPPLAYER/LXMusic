@@ -22,7 +22,8 @@ import {
 } from '@/core/playDetailProfile'
 import usePlainBlurBackground from './usePlainBlurBackground'
 import { PlayDetailInkProvider } from './PlayDetailInkContext'
-import { useBgPic } from '@/store/common/hook'
+import { usePlayerMusicInfo } from '@/store/player/hook'
+import { SystemFontContext } from '@/components/common/Text'
 import { useLyricClockTicker } from '@/core/player/lyricClock'
 import { log } from '@/utils/log'
 
@@ -40,7 +41,8 @@ export default ({ componentId }: { componentId: string }) => {
   const [degraded, setDegraded] = useState(false)
   const laidOutRef = useRef(false)
   const forceDynamicBg = bgDynamic !== false && !plainBlurBackground && !degraded
-  const bgPic = useBgPic()
+  const { pic } = usePlayerMusicInfo()
+  const bgPic = pic?.startsWith('/') ? 'file://' + pic : pic || null
   const darkInkAvailable = useMemo(
     () => forceDynamicBg && !plainBlurBackground && !degraded && typeof bgPic === 'string' && bgPic.length > 0,
     [forceDynamicBg, plainBlurBackground, degraded, bgPic]
@@ -107,8 +109,10 @@ export default ({ componentId }: { componentId: string }) => {
   }, [componentId, applyProfile])
 
   return (
+    <SystemFontContext.Provider value={true}>
     <PlayDetailInkProvider darkInkAvailable={darkInkAvailable}>
     <PageContent
+      dynamicCover={bgPic}
       allowDynamicBackground
       forceDynamicBg={forceDynamicBg}
       plainBlurBackground={plainBlurBackground}
@@ -144,6 +148,7 @@ export default ({ componentId }: { componentId: string }) => {
       </View>
     </PageContent>
     </PlayDetailInkProvider>
+    </SystemFontContext.Provider>
   )
 }
 

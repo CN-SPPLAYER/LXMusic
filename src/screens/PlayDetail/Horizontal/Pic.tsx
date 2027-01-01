@@ -118,6 +118,7 @@ export default memo(({ componentId }: { componentId: string }) => {
       <Animated.View style={[styles.content, imageContainerStyle, coverScaleStyle, { overflow: 'hidden' }]}>
         <Animated.View style={spinStyle}>
           <Image
+            key={musicInfo.id}
             url={musicInfo.pic}
             nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic}
             style={imageStyle}

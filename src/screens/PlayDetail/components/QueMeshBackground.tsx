@@ -120,7 +120,7 @@ const CoverLayer = memo(({ snapshot, immersiveCover }: { snapshot: QueCoverSnaps
           </Rect>
         </Canvas>
       ) : null}
-      {immersiveCover ? <Animated.View style={[StyleSheet.absoluteFill, coverStyle]}>
+      {immersiveCover ? <Animated.View key={snapshot.pic} style={[StyleSheet.absoluteFill, coverStyle]}>
         <MusicFreeBackground pic={snapshot.pic} immersiveCoverEnabled showImmersiveCover renderBase={false} />
       </Animated.View> : null}
     </View>
@@ -135,17 +135,21 @@ const QueMeshBackground = memo(({ pic, immersiveCover = false }: { pic: string; 
     setLayers(current => current?.front.pic === expected ? { front: current.front, back: null } : current)
   }, [])
   useEffect(() => {
-    if (!ready) return
+    if (!ready) {
+      setLayers(null)
+      return
+    }
+    if (ready.pic !== pic) return
     setLayers(current => current?.front === ready ? current : { front: ready, back: current?.front ?? null })
     opacity.value = 0
     opacity.value = withTiming(1, { duration: 360 }, finished => {
       if (finished) runOnJS(dropBack)(ready.pic)
     })
-  }, [ready, opacity, dropBack])
+  }, [ready, pic, opacity, dropBack])
   const fade = useAnimatedStyle(() => ({ opacity: opacity.value }))
   return <View style={styles.container} pointerEvents="none">
-    {layers?.back ? <CoverLayer snapshot={layers.back} immersiveCover={immersiveCover} /> : null}
-    {layers ? <Animated.View style={[StyleSheet.absoluteFill, fade]}><CoverLayer snapshot={layers.front} immersiveCover={immersiveCover} /></Animated.View> : null}
+    {layers?.back ? <CoverLayer key={layers.back.pic} snapshot={layers.back} immersiveCover={immersiveCover} /> : null}
+    {layers ? <Animated.View style={[StyleSheet.absoluteFill, fade]}><CoverLayer key={layers.front.pic} snapshot={layers.front} immersiveCover={immersiveCover} /></Animated.View> : null}
   </View>
 })
 

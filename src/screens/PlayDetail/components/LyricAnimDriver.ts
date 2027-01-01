@@ -1,11 +1,16 @@
 import { type RefObject } from 'react'
 import { type View } from 'react-native'
-import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
+import playerState from '@/store/player/state'
+import settingState from '@/store/setting/state'
+
+const clock = () => {
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function')
+    return performance.now()
+  return Date.now()
+}
 
 interface AnimEntry {
   ref: RefObject<View | null>
-  tailRef: RefObject<View | null> | null
-  tailInnerRef: RefObject<View | null> | null
   lineTime: number
   total: number
   textWidth: number
@@ -13,29 +18,17 @@ interface AnimEntry {
   lastWidth: number
 }
 
+const LYRIC_WORD_AHEAD_MS = 300
+
 class LyricAnimDriverImpl {
   private entries = new Map<string, AnimEntry>()
   private rafId = 0
   private running = false
+  private syncStoreMs = -1
+  private syncClockAt = 0
 
-  register(
-    id: string,
-    ref: RefObject<View | null>,
-    lineTime: number,
-    total: number,
-    tailRef: RefObject<View | null> | null = null,
-    tailInnerRef: RefObject<View | null> | null = null
-  ) {
-    this.entries.set(id, {
-      ref,
-      tailRef,
-      tailInnerRef,
-      lineTime,
-      total,
-      textWidth: 0,
-      textLeft: 0,
-      lastWidth: -1,
-    })
+  register(id: string, ref: RefObject<View | null>, lineTime: number, total: number) {
+    this.entries.set(id, { ref, lineTime, total, textWidth: 0, textLeft: 0, lastWidth: -1 })
     this.ensureRunning()
   }
 
@@ -57,8 +50,6 @@ class LyricAnimDriverImpl {
     if (e) {
       e.textWidth = textWidth
       e.textLeft = textLeft
-      e.lastWidth = -1
-      this.applyEntry(e, getCurrentPositionMsShared().value)
     }
   }
 
@@ -73,33 +64,36 @@ class LyricAnimDriverImpl {
     cancelAnimationFrame(this.rafId)
   }
 
-  private applyEntry(e: AnimEntry, currentMs: number) {
-    const { ref, tailRef, tailInnerRef, lineTime, total, textWidth, textLeft } = e
-    if (lineTime < 0 || textWidth <= 0 || !ref.current) return
-
-    let p = total > 0 ? (currentMs - lineTime) / total : 1
-    p = Math.max(0, Math.min(1, p))
-
-    const w = p * textWidth
-    if (Math.abs(w - e.lastWidth) < 0.25) return
-    e.lastWidth = w
-    ref.current.setNativeProps({ style: { left: textLeft, width: w } })
-    if (tailRef?.current) tailRef.current.setNativeProps({ style: { left: textLeft + w } })
-    if (tailInnerRef?.current) {
-      tailInnerRef.current.setNativeProps({
-        style: { transform: [{ translateX: -(textLeft + w) }] },
-      })
-    }
-  }
-
   private tick = () => {
     if (this.entries.size === 0) {
       this.running = false
       return
     }
 
-    const currentMs = getCurrentPositionMsShared().value
-    this.entries.forEach((e) => this.applyEntry(e, currentMs))
+    const storeMs = playerState.progress.nowPlayTime * 1000
+    const isPlay = playerState.isPlay
+    const rate = settingState.setting['player.playbackRate'] || 1
+
+    if (this.syncStoreMs !== storeMs || !isPlay) {
+      this.syncStoreMs = storeMs
+      this.syncClockAt = clock()
+    }
+
+    const currentMs = isPlay ? storeMs + (clock() - this.syncClockAt) * rate : storeMs
+
+    this.entries.forEach((e) => {
+      const { ref, lineTime, total, textWidth, textLeft } = e
+      if (lineTime < 0 || textWidth <= 0 || !ref.current) return
+
+      const speedFactor = 0.82
+      let p = total > 0 ? (currentMs - LYRIC_WORD_AHEAD_MS - lineTime) / (total * speedFactor) : 1
+      p = Math.max(0, Math.min(1, p))
+
+      const w = p * textWidth
+      if (Math.abs(w - e.lastWidth) < 0.5) return
+      e.lastWidth = w
+      ref.current.setNativeProps({ style: { left: textLeft, width: w } })
+    })
 
     this.rafId = requestAnimationFrame(this.tick)
   }

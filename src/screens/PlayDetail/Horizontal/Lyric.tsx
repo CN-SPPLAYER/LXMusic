@@ -1,4 +1,4 @@
-import { memo, useMemo, useEffect, useRef, useCallback, useState } from 'react'
+import { memo, useMemo, useEffect, useRef, useCallback } from 'react'
 import {
   View,
   FlatList,
@@ -25,13 +25,8 @@ import { AnimatedColorText } from '@/components/common/Text'
 import { setSpText } from '@/utils/pixelRatio'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
-import InterludeDots, { isBreathingInterlude } from '../components/InterludeDots'
 import PlayLine, { type PlayLineType } from '../components/PlayLine'
 import LyricWord from '../components/LyricWord'
-import { buildSyncedWords } from '../components/syncedWordLyric'
-import CreditAvatars from '../components/CreditAvatars'
-import { useLyricFontFamily } from '@/core/lyricFont'
-import QueWordLine from '../components/QueWordLine'
 import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
 import usePageScale from './usePageScale'
 
@@ -86,20 +81,13 @@ const LrcLine = memo(
     const playedWeight = isLyricBold || ((isPlayed || isActive) && !hasWordData) ? 'bold' : 'normal'
     const wordPlayedColor = colors[0]
     const wordUnplayedColor = lyricColors?.wordUnplayed ?? theme['c-350']
-    const fontFamily = useLyricFontFamily()
-    const [width, setWidth] = useState(0)
     const mainWords = wordLines[lineNum]
     const wordTotal = mainWords?.length
       ? mainWords[mainWords.length - 1].startTime + mainWords[mainWords.length - 1].time
       : 4000
     const lineTotal = Math.min(wordTotal, nextLineTime - line.time)
-    const gapStart = mainWords?.length ? line.time + wordTotal : -1
-    const pixelSize = setSpText(size)
-    const weight = isLyricBold ? '700' : '400'
-    const animated = isActive && shouldShowWordLyric && !!mainWords?.length
 
     const handleLayout = ({ nativeEvent }: LayoutChangeEvent) => {
-      setWidth(Math.max(0, nativeEvent.layout.width - 2 * s(20)))
       onLayout(lineNum, nativeEvent.layout.height, nativeEvent.layout.width)
     }
     const handlePress = useCallback(() => {
@@ -117,16 +105,8 @@ const LrcLine = memo(
           }}
           onLayout={handleLayout}
         >
-        <CreditAvatars text={line.text} align={textAlign} size={pixelSize} fontFamily={fontFamily} fontWeight={weight} color={colors[0]} lineHeight={lineHeight}>
-          {!line.text.trim() ? (
-            isActive && isBreathingInterlude(line.time, nextLineTime) ? (
-              <InterludeDots startTimeMs={line.time} endTimeMs={nextLineTime} color={wordPlayedColor} fontSize={pixelSize} lineHeight={lineHeight} align={textAlign} />
-            ) : <View style={{ height: lineHeight }} />
-          ) : animated && mainWords ? (
-            <QueWordLine words={mainWords} lineTime={line.time} nextLineTime={nextLineTime}
-              width={width} fontSize={pixelSize} lineHeight={lineHeight} textAlign={textAlign}
-              fontWeight={weight} playedColor={wordPlayedColor} unplayedColor={wordUnplayedColor}
-              fallback={<LyricWord
+          {shouldShowWordLyric && wordLines[lineNum]?.length ? (
+            <LyricWord
               text={line.text}
               words={wordLines[lineNum]}
               lineTime={line.time}
@@ -139,7 +119,7 @@ const LrcLine = memo(
               fontWeight={activeOnlyWeight}
               lineHeight={lineHeight}
               rowLabel={`横屏主行${lineNum}`}
-            />} />
+            />
           ) : (
             <AnimatedColorText
               style={{
@@ -157,13 +137,12 @@ const LrcLine = memo(
               {line.text}
             </AnimatedColorText>
           )}
-        </CreditAvatars>
-        {line.extendedLyrics.map((lrc, index) =>
-            animated ? (
+          {line.extendedLyrics.map((lrc, index) =>
+            isWordLyricEnabled && wordLines[lineNum]?.length ? (
               <LyricWord
                 key={index}
                 text={lrc}
-              words={buildSyncedWords(lrc, mainWords)}
+                words={wordLines[lineNum]}
                 lineTime={line.time}
                 total={lineTotal > 0 ? lineTotal : 4000}
                 unplayedColor={wordUnplayedColor}
@@ -195,9 +174,6 @@ const LrcLine = memo(
               </AnimatedColorText>
             )
           )}
-        {isActive && isBreathingInterlude(gapStart, nextLineTime) ? (
-          <InterludeDots startTimeMs={gapStart} endTimeMs={nextLineTime} color={wordPlayedColor} fontSize={pixelSize} lineHeight={lineHeight} />
-        ) : null}
         </View>
       </TouchableOpacity>
     )
@@ -239,9 +215,7 @@ export default () => {
   const playLineRef = useRef<PlayLineType>(null)
   const isPauseScrollRef = useRef(true)
   const scrollTimoutRef = useRef<NodeJS.Timeout | null>(null)
-  const delayScrollTimeout = useRef<NodeJS.Timeout | null>(null)
   const lineRef = useRef({ line: 0, prevLine: 0 })
-  const isFirstSetLrc = useRef(true)
   const scrollInfoRef = useRef<NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null>(null)
   const listLayoutInfoRef = useRef<{
     spaceHeight: number
@@ -252,7 +226,6 @@ export default () => {
     lineHeights: [],
     prefixOffsets: [],
   })
-  const scrollCancelRef = useRef<(() => void) | null>(null)
   const isShowLyricProgressSetting = usePlayDetailProfileValue(
     'playDetail.isShowLyricProgressSetting'
   )
@@ -313,11 +286,11 @@ export default () => {
     []
   )
 
-  const handleScrollToActive = (index = lineRef.current.line) => {
-    if (index < 0) return
+  const handleScrollToActive = (index = lineRef.current.line, animated = true) => {
+    if (index < 0 || index >= lyricLines.length) return
     if (!flatListRef.current) return
     try {
-      flatListRef.current.scrollToIndex({ index, animated: true, viewPosition: 0.42 })
+      flatListRef.current.scrollToIndex({ index, animated, viewPosition: 0.42 })
     } catch {}
   }
 
@@ -330,17 +303,9 @@ export default () => {
   const handleScrollBeginDrag = () => {
     isPauseScrollRef.current = true
     playLineRef.current?.setVisible(true)
-    if (delayScrollTimeout.current) {
-      clearTimeout(delayScrollTimeout.current)
-      delayScrollTimeout.current = null
-    }
     if (scrollTimoutRef.current) {
       clearTimeout(scrollTimoutRef.current)
       scrollTimoutRef.current = null
-    }
-    if (scrollCancelRef.current) {
-      scrollCancelRef.current()
-      scrollCancelRef.current = null
     }
   }
 
@@ -353,15 +318,11 @@ export default () => {
       isPauseScrollRef.current = false
       if (!playerState.isPlay) return
       handleScrollToActive()
-    }, 5000)
+    }, 3000)
   }
 
   useEffect(() => {
     return () => {
-      if (delayScrollTimeout.current) {
-        clearTimeout(delayScrollTimeout.current)
-        delayScrollTimeout.current = null
-      }
       if (scrollTimoutRef.current) {
         clearTimeout(scrollTimoutRef.current)
         scrollTimoutRef.current = null
@@ -370,46 +331,29 @@ export default () => {
   }, [])
 
   useEffect(() => {
-
-    listLayoutInfoRef.current.lineHeights = []
-    lineRef.current.prevLine = 0
-    lineRef.current.line = 0
-    if (!flatListRef.current) return
-    flatListRef.current.scrollToOffset({
-      offset: 0,
-      animated: false,
-    })
-    if (!lyricLines.length) return
+    const infos = listLayoutInfoRef.current
+    infos.lineHeights = []
+    infos.prefixOffsets = []
+    isPauseScrollRef.current = false
+    if (scrollTimoutRef.current) clearTimeout(scrollTimoutRef.current)
+    scrollTimoutRef.current = null
+    lineRef.current.line = Math.max(0, line)
+    lineRef.current.prevLine = lineRef.current.line
     playLineRef.current?.updateLyricLines(lyricLines)
-    requestAnimationFrame(() => {
-      if (isFirstSetLrc.current) {
-        isFirstSetLrc.current = false
-        setTimeout(() => {
-          isPauseScrollRef.current = false
-          handleScrollToActive()
-        }, 100)
-      } else {
-        if (delayScrollTimeout.current) clearTimeout(delayScrollTimeout.current)
-        delayScrollTimeout.current = setTimeout(() => {
-          handleScrollToActive(0)
-        }, 100)
-      }
-    })
+    playLineRef.current?.setVisible(false)
   }, [lyricLines])
 
   useEffect(() => {
-    if (line < 0) return
+    const index = Math.max(0, line)
+    const sequential = index === lineRef.current.line + 1
     lineRef.current.prevLine = lineRef.current.line
-    lineRef.current.line = line
-    if (!flatListRef.current || isPauseScrollRef.current) return
-
-    if (line - lineRef.current.prevLine != 1) {
-      handleScrollToActive()
-      return
-    }
-
-    handleScrollToActive()
-  }, [line])
+    lineRef.current.line = index
+    if (isPauseScrollRef.current || index >= lyricLines.length) return
+    const frame = requestAnimationFrame(() => {
+      if (!isPauseScrollRef.current) handleScrollToActive(index, sequential)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [line, lyricLines])
 
   useEffect(() => {
     requestAnimationFrame(() => {
@@ -420,12 +364,13 @@ export default () => {
 
   const handleScrollToIndexFailed: FlatListType['onScrollToIndexFailed'] = (info) => {
     void wait().then(() => {
-      handleScrollToActive(info.index)
+      if (!isPauseScrollRef.current && info.index === lineRef.current.line) handleScrollToActive(info.index, false)
     })
   }
 
   const handleLineLayout = useCallback<LineProps['onLayout']>((lineNum, height) => {
     const infos = listLayoutInfoRef.current
+    if (infos.lineHeights[lineNum] === height) return
     infos.lineHeights[lineNum] = height
     recomputeLyricPrefix(infos)
     playLineRef.current?.updateLayoutInfo(infos)
@@ -433,6 +378,7 @@ export default () => {
 
   const handleSpaceLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
     const infos = listLayoutInfoRef.current
+    if (infos.spaceHeight === nativeEvent.layout.height) return
     infos.spaceHeight = nativeEvent.layout.height
     recomputeLyricPrefix(infos)
     playLineRef.current?.updateLayoutInfo(infos)
@@ -448,10 +394,6 @@ export default () => {
       if (scrollTimoutRef.current) {
         clearTimeout(scrollTimoutRef.current)
         scrollTimoutRef.current = null
-      }
-      if (scrollCancelRef.current) {
-        scrollCancelRef.current()
-        scrollCancelRef.current = null
       }
       isPauseScrollRef.current = false
       const line = lyricLines[index]

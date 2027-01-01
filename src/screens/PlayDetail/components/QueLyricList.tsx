@@ -249,11 +249,8 @@ const QueLyricLine = memo(
                     textAlign={textAlign}
                     fontWeight={fontWeight}
                     isActive={isCurrent}
-                    freezeAt={leaving ? nextLineTime - 0.001 : undefined}
-                    preservePlayed={leaving}
                     playedColor={playedColor}
                     unplayedColor={unplayedColor}
-                    readOpacity={readOpacity}
                   />
                 }
                 lineTime={line.time}
@@ -286,9 +283,6 @@ const QueLyricLine = memo(
                   unplayedColor={inactiveTranslation}
                   playedColor={activeTranslation}
                   isActive={isCurrent}
-                  preservePlayed={leaving}
-                  freezeAt={leaving ? nextLineTime - 0.001 : undefined}
-                  readOpacity={readOpacity}
                   size={fontSizeSp / 1.25}
                   lineHeight={lineHeight * 0.85}
                   textAlign={textAlign}
@@ -308,7 +302,7 @@ const QueLyricLine = memo(
           ))}
           {!isBlank && isBreathingInterlude(gapStart, nextLineTime) ? (
             <InterludeDots startTimeMs={gapStart} endTimeMs={nextLineTime} color={playedColor}
-              fontSize={fontSize} lineHeight={lineHeight} leadingSpace={lineSpacing} />
+              fontSize={fontSize} lineHeight={lineHeight} />
           ) : null}
         </Animated.View>
       </View>

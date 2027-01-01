@@ -2,7 +2,6 @@ import { memo, useCallback } from 'react'
 import { Pressable, View } from 'react-native'
 import Text from '@/components/common/Text'
 import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
-import Slider from '@/screens/Home/Views/Setting/components/Slider'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
@@ -30,8 +29,6 @@ export default memo(() => {
   const t = useI18n()
   const theme = useTheme()
   const flowStyle = useSettingValue('player.queLyricFlowStyle')
-  const springValue = useSettingValue('player.queSpringValue')
-  const maskBlur = useSettingValue('player.queLyricMaskBlur')
   const playFade = useSettingValue('player.isEnablePlayFade')
   const { width } = useWindowSize()
   const scale = getPageScaleSoft(width)
@@ -42,9 +39,6 @@ export default memo(() => {
     updateSetting({ 'player.queLyricFlowStyle': next })
   }, [])
 
-  const handleSpringValue = useCallback((value: number) => {
-    updateSetting({ 'player.queSpringValue': Math.round(value) })
-  }, [])
 
   return (
     <View style={styles.container}>
@@ -80,30 +74,10 @@ export default memo(() => {
         </Text>
       </View>
       <CheckBoxItem
-        check={maskBlur}
-        label={t('setting_que_lyric_mask_blur')}
-        onChange={(value) => updateSetting({ 'player.queLyricMaskBlur': value })}
-      />
-      <CheckBoxItem
         check={playFade}
         label={t('setting_play_pause_fade')}
         onChange={(value) => updateSetting({ 'player.isEnablePlayFade': value })}
       />
-      <View style={[styles.springRow, { paddingHorizontal: Math.round(16 * scale) }]}>
-        <Text size={12} color={theme['c-font']}>
-          {t('setting_que_spring_value')}
-        </Text>
-        <Slider
-          value={springValue}
-          minimumValue={0}
-          maximumValue={4}
-          step={1}
-          onSlidingComplete={handleSpringValue}
-        />
-        <Text size={12} color={theme['c-font-label']}>
-          {t('setting_que_spring_value_value', { num: Math.round(springValue) })}
-        </Text>
-      </View>
     </View>
   )
 })
@@ -133,11 +107,5 @@ const styles = createStyle({
   },
   desc: {
     marginTop: 8,
-  },
-  springRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 2,
   },
 })

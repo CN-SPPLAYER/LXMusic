@@ -20,7 +20,7 @@ import { LIST_IDS } from '@/config/constant'
 import { addDislikeInfo } from '@/core/dislikeList'
 import { clearPlayedList, addPlayedList, removePlayedList } from '@/core/player/playedList'
 import { clearTempPlayeList, removeTempPlayList } from '@/core/player/tempPlayList'
-import { getMusicUrl, getPicPath, getLyricInfo } from '@/core/music'
+import { getMusicUrl, getLyricInfo } from '@/core/music'
 import {
   getOtherSource,
   getPlayQuality,
@@ -37,6 +37,7 @@ import {
   getLyricPlainLines,
   isWyCloudMusic,
 } from '@/core/music/utils'
+import { applyCover } from './cover'
 import { getLogFilter } from '@/utils/debugLog'
 import { validateAudioUrl } from '@/core/music/urlValidator'
 import { executeFailureStrategy, type FailureStrategyResult } from './playerErrorHandler'
@@ -789,20 +790,11 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
 
   void initTrackInfo(musicInfo, playerState.musicInfo)
 
-  void getPicPath({ musicInfo, listId: playMusicInfo.listId }).then((url: string) => {
-    if (
-      musicInfo.id != playMusicInfo.musicInfo?.id ||
-      playerState.musicInfo.pic == url ||
-      playerState.loadErrorPicUrl == url
-    )
-      return
-    setMusicInfo({ pic: url })
-    global.app_event.picUpdated()
-  })
+  void applyCover(playMusicInfo)
 
   void getLyricInfo({ musicInfo })
     .then((lyricInfo) => {
-      if (musicInfo.id != playMusicInfo.musicInfo?.id) return
+      if (playMusicInfo !== playerState.playMusicInfo) return
       setMusicInfo(buildLyricState(musicInfo, lyricInfo))
       global.app_event.lyricUpdated()
     })
@@ -810,7 +802,7 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
       if (getLogFilter('lyric'))
         console.log('[LYRIC][fetch] failed', err instanceof Error ? err.message : err)
       console.log(err instanceof Error ? err.message : err)
-      if (musicInfo.id != playMusicInfo.musicInfo?.id) return
+      if (playMusicInfo !== playerState.playMusicInfo) return
       setMusicInfo(buildLyricFailedState())
       global.app_event.lyricUpdated()
       setStatusText(PURE_MUSIC_LYRIC_TEXT)
@@ -841,17 +833,7 @@ const applyLyric = (musicInfo: LX.Player.PlayMusic) => {
 const debouncePlay = (musicInfo: LX.Player.PlayMusic) => {
   setMusicUrl(musicInfo)
 
-  void getPicPath({ musicInfo, listId: playerState.playMusicInfo.listId }).then((url: string) => {
-    if (
-      musicInfo.id != playerState.playMusicInfo.musicInfo?.id ||
-      playerState.musicInfo.pic == url ||
-      playerState.loadErrorPicUrl == url
-    )
-      return
-    setMusicInfo({ pic: url })
-    global.app_event.picUpdated()
-  })
-
+  void applyCover(playerState.playMusicInfo)
   applyLyric(musicInfo)
 }
 
@@ -905,12 +887,14 @@ export const handlePlay = async () => {
     setPlayIntent(true)
     setStatusText('')
     if (getLogFilter('lyric')) console.log('[LYRIC][apply] same_track_replay action=reapply')
+    void applyCover(playMusicInfo)
     applyLyric(musicInfo)
     setResource(musicInfo, lastResolvedUrl, 0)
     return
   }
 
   await setStop()
+  if (playMusicInfo !== playerState.playMusicInfo) return
   global.app_event.pause()
 
   debouncePlay(musicInfo)

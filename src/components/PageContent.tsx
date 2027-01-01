@@ -18,6 +18,7 @@ import { immersiveCoverFadeValue } from '@/screens/PlayDetail/immersiveCoverFade
 
 interface Props {
   children: React.ReactNode
+  dynamicCover?: string | null
   allowDynamicBackground?: boolean
   forceDynamicBg?: boolean
   immersiveCover?: boolean
@@ -30,6 +31,7 @@ interface Props {
 
 export default ({
   children,
+  dynamicCover,
   allowDynamicBackground = false,
   forceDynamicBg = false,
   disableBackground = false,
@@ -41,7 +43,8 @@ export default ({
 }: Props) => {
   const theme = useTheme()
   const windowSize = useWindowSize()
-  const dynamicPic = useBgPic()
+  const sharedPic = useBgPic()
+  const dynamicPic = dynamicCover === undefined ? sharedPic : dynamicCover
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const pic = disableBackground
