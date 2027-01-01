@@ -1,4 +1,5 @@
 export const LYRIC_LINE_AHEAD_MS = 0
+export const LYRIC_AHEAD_MS = 150
 
 export const wordProgress = (active: boolean, now: number, start: number, duration: number, end: number) => {
   'worklet'

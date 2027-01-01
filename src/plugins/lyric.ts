@@ -4,6 +4,7 @@ import { log } from '@/utils/log'
 import { normalizeLineFractions, parseWordLyric } from './lyricWord'
 import { buildWordLineTable } from './wordLineTable'
 import { getLogFilter } from '@/utils/debugLog'
+import { LYRIC_AHEAD_MS } from '@/core/player/lyricTimeline'
 
 export type Line = Lines[number]
 export type Word = { text: string; startTime: number; time: number }
@@ -33,7 +34,7 @@ const lrcTools = {
     this.lrc = new Lyric({
       onPlay: this.onPlay.bind(this),
       onSetLyric: this.onSetLyric.bind(this),
-      offset: 10,
+      offset: LYRIC_AHEAD_MS,
     })
   },
   onPlay(line: number, text: string) {

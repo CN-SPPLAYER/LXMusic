@@ -18,6 +18,7 @@ test('detail clock applies desktop lead exactly once across pause, seek and resu
   t.mock.method(Date, 'now', () => now)
   const clock = load('src/core/player/lyricClock.ts', {
     './lyricClockCore': require('../../.tmp/autotest/src/core/player/lyricClockCore.js'),
+    './lyricTimeline': require('../../.tmp/autotest/src/core/player/lyricTimeline.js'),
     'react-native-reanimated': { makeMutable: value => ({ value }), runOnUI: fn => fn },
   })
   const position = clock.getCurrentPositionMsShared()

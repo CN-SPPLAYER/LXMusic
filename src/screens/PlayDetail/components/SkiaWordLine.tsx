@@ -174,10 +174,8 @@ const SkiaWordLine = memo(
       }
       return Math.max(0, Math.min(fullW, x))
     }, [positionMs, charStartMs, scaledXs, fullW, lineEndTime])
-    const stops = useDerivedValue(() => {
-      const fraction = fullW > 0 ? clip.value / fullW : 0
-      return [0, fraction, fraction, 1]
-    }, [clip, fullW])
+    const start = useDerivedValue(() => ({ x: clip.value - 0.001, y: 0 }), [clip])
+    const end = useDerivedValue(() => ({ x: clip.value, y: 0 }), [clip])
     const style: TextStyle = {
       textAlign,
       fontWeight: fontWeight as TextStyle['fontWeight'],
@@ -203,9 +201,8 @@ const SkiaWordLine = memo(
         <Canvas style={{ width: fullW, height: geom.height }}>
           <Paragraph paragraph={geom.paragraph} x={0} y={geom.y} width={geom.layoutWidth} />
           <Rect x={0} y={0} width={fullW} height={geom.height} blendMode="srcIn">
-            <LinearGradient start={{ x: 0, y: 0 }} end={{ x: fullW, y: 0 }}
-              colors={[playedColor, playedColor, unplayedColor, unplayedColor]}
-              positions={stops as unknown as number[]} />
+            <LinearGradient start={start} end={end}
+              colors={[playedColor, unplayedColor]} />
           </Rect>
         </Canvas>
       </View>

@@ -83,20 +83,22 @@ test('restored glyph mask follows real timestamps, rewind and completion', () =>
   assert.equal(paragraph.type, 'paragraph')
   assert.equal(paint.props.blendMode, 'srcIn')
   const gradient = paint.props.children.props
-  assert.deepEqual(gradient.colors, ['#ff0000', '#ff0000', '#ffffff', '#ffffff'])
+  assert.deepEqual(gradient.colors, ['#ff0000', '#ffffff'])
   assert.deepEqual([999, 1200, 1400, 1700, 2000, 1100].map(t => {
     clock.value = t
-    const [start, a, b, end] = gradient.positions.value
-    assert.deepEqual([start, a, end], [0, b, 1])
-    return a * gradient.end.x
+    const start = gradient.start.value.x
+    const end = gradient.end.value.x
+    assert.ok(Math.abs(start - (end - 0.001)) < 0.00001)
+    return end
   }), [0, 10, 20, 30, 40, 5])
   const next = Line({ ...props, charStartMs: [2200, 2600], lineEndTime: 2900 })
-  assert.deepEqual(next.props.children.props.children[1].props.children.props.positions.value, [0, 0, 0, 1])
+  assert.equal(next.props.children.props.children[1].props.children.props.end.value.x, 0)
   const long = Line({ ...props, text: 'A'.repeat(300), rnWidth: 6000, charStartMs: Array.from({length: 300}, (_, i) => 1000 + i * 3) })
   assert.equal(long.props.children.type, split.default)
   assert.ok(long.props.children.props.clip.value > 0)
+  clock.value = 2000
   const scaled = Line({ ...props, rnWidth: 20 })
-  assert.equal(scaled.props.children.props.children[1].props.children.props.end.x, 20)
+  assert.equal(scaled.props.children.props.children[1].props.children.props.end.value.x, 20)
   const noSkia = load('screens/PlayDetail/components/SkiaWordLine.tsx', {
     './SplitLyricText': split,
     react: { memo: fn => fn, useMemo: fn => fn() },

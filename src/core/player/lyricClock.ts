@@ -1,4 +1,5 @@
 import { makeMutable, runOnUI, useFrameCallback, type SharedValue } from 'react-native-reanimated'
+import { LYRIC_AHEAD_MS } from './lyricTimeline'
 import {
   IDLE_LYRIC_CLOCK,
   lyricClockPositionAt,
@@ -8,10 +9,9 @@ import {
   type LyricClockSnapshot,
 } from './lyricClockCore'
 
-const DESKTOP_LYRIC_OFFSET_MS = 150
 const displayTime = (ms: number) => {
   'worklet'
-  return ms + DESKTOP_LYRIC_OFFSET_MS
+  return ms + LYRIC_AHEAD_MS
 }
 const positionShared = makeMutable(0)
 const clockState = makeMutable<LyricClockSnapshot>(IDLE_LYRIC_CLOCK)
