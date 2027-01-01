@@ -4,7 +4,7 @@ import {
   isRecommendStreamNearEnd,
   loadMoreRecommendStream,
 } from '@/core/recommendStream'
-import { pause, playNext } from '@/core/player/player'
+import { getPlaybackRevision, getPlayIntent, pause, playNext } from '@/core/player/player'
 import { handleSongTransitionTrackStart, resetSongTransition } from '@/core/player/songTransition'
 import { setStatusText, setIsPlay } from '@/core/player/playStatus'
 import { setStop, updateOptions } from '@/plugins/player'
@@ -30,15 +30,15 @@ export default async (setting: LX.AppSetting) => {
       setStatusText(global.i18n.t('player__end'))
       return
     }
+    const revision = getPlaybackRevision()
+    const current = () => revision === getPlaybackRevision() && getPlayIntent() && !global.lx.isPlayedStop
+    if (!current()) return
     void extendRecommendStreamIfNeeded()
       .catch(() => false)
       .then(async (extended) => {
-        if (extended || !isRecommendStreamNearEnd()) {
-          void playNext(true)
-          return
-        }
-        await loadMoreRecommendStream().catch(() => 0)
-        void playNext(true)
+        if (!current()) return
+        if (!extended && isRecommendStreamNearEnd()) await loadMoreRecommendStream().catch(() => 0)
+        if (current()) void playNext(true)
       })
   }
 

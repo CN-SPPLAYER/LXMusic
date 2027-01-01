@@ -8,6 +8,11 @@ import {
   type LyricClockSnapshot,
 } from './lyricClockCore'
 
+const DESKTOP_LYRIC_OFFSET_MS = 150
+const displayTime = (ms: number) => {
+  'worklet'
+  return ms + DESKTOP_LYRIC_OFFSET_MS
+}
 const positionShared = makeMutable(0)
 const clockState = makeMutable<LyricClockSnapshot>(IDLE_LYRIC_CLOCK)
 const clockGen = makeMutable(0)
@@ -20,7 +25,7 @@ const applyReset = (next: LyricClockSnapshot, gen: number) => {
   if (gen < clockGen.value) return
   clockGen.value = gen
   clockState.value = next
-  positionShared.value = next.positionMs
+  positionShared.value = !next.playing && !next.positionMs ? 0 : displayTime(next.positionMs)
 }
 
 const commitSnapshot = (next: LyricClockSnapshot) => {
@@ -28,7 +33,6 @@ const commitSnapshot = (next: LyricClockSnapshot) => {
   shadowRate = next.rate
   jsGen += 1
   const gen = jsGen
-  positionShared.value = next.positionMs
   runOnUI(applyReset)(next, gen)
 }
 
@@ -64,7 +68,7 @@ const freezeLyricClock = (gen: number) => {
     speedScale: 1,
     playing: false,
   }
-  positionShared.value = positionMs
+  positionShared.value = displayTime(positionMs)
 }
 
 export function getCurrentPositionMsShared(): SharedValue<number> {
@@ -74,7 +78,6 @@ export function getCurrentPositionMsShared(): SharedValue<number> {
 export function resetLyricClock(positionMs: number, isPlay: boolean, rate: number) {
   const next = resetLyricClockSnapshot(positionMs, isPlay, rate, Date.now())
   commitSnapshot(next)
-  positionShared.value = next.positionMs
 }
 
 export function stopLyricClock(positionMs: number) {
@@ -110,12 +113,11 @@ export function tickLyricClock() {
   'worklet'
   const snapshot = clockState.value
   if (!snapshot.playing) {
-    if (positionShared.value !== snapshot.positionMs) positionShared.value = snapshot.positionMs
     return
   }
   const now = Date.now()
   if (now < snapshot.anchorMs) return
-  positionShared.value = lyricClockPositionAt(snapshot, now)
+  positionShared.value = displayTime(lyricClockPositionAt(snapshot, now))
 }
 
 export function useLyricClockTicker() {

@@ -12,7 +12,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useLyricLines } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
-import { setSpText } from '@/utils/pixelRatio'
+import { scaleSizeW, setSpText } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
@@ -26,8 +26,10 @@ import { useActiveLyricLine } from './useActiveLyricLine'
 const CONTAINER_PADDING_VERTICAL = 10
 const MAX_PREVIEW_ROWS = 5
 
+const SLIDE_OUT = scaleSizeW(12)
+const SLIDE_IN = scaleSizeW(16)
 const HANDOFF_TIMING = {
-  duration: 280,
+  duration: 260,
   easing: Easing.bezier(0.25, 0.1, 0.25, 1),
 }
 
@@ -67,16 +69,17 @@ const MiniLyric = ({
   const activeColor = lyricColors?.active ?? (theme.isDark ? theme['c-font'] : theme['c-primary'])
   const unplayedColor = lyricColors?.wordUnplayed ?? theme['c-300']
 
-  const displayIndex = activeLine
+  const [displayIndex, setDisplayIndex] = useState(activeLine)
   const [outgoingIndex, setOutgoingIndex] = useState<number | null>(null)
   const displayIndexRef = useRef(activeLine)
   const transitionIdRef = useRef(0)
   const prevLyricLinesRef = useRef(lyricLines)
   const handoff = useSharedValue(1)
-  const travel = useSharedValue(0)
+  const running = useRef(false)
 
   const finishHandoff = useCallback((transitionId: number) => {
     if (transitionId !== transitionIdRef.current) return
+    running.current = false
     setOutgoingIndex(null)
   }, [])
 
@@ -90,11 +93,13 @@ const MiniLyric = ({
     const prev = displayIndexRef.current
     if (!linesChanged && prev === activeLine) return
 
+    setDisplayIndex(activeLine)
     transitionIdRef.current += 1
     const transitionId = transitionIdRef.current
     cancelAnimation(handoff)
 
     if (
+      running.current ||
       linesChanged ||
       activeLine < 0 ||
       prev < 0 ||
@@ -102,14 +107,14 @@ const MiniLyric = ({
       !lyricLines[prev] ||
       !lyricLines[activeLine]
     ) {
+      running.current = false
       displayIndexRef.current = activeLine
       setOutgoingIndex(null)
       handoff.value = 1
       return
     }
 
-    const translated = lyricLines[prev].extendedLyrics.some((text) => text.trim() !== '')
-    travel.value = rowLineHeight * (translated ? 2 : 1)
+    running.current = true
     displayIndexRef.current = activeLine
     setOutgoingIndex(prev)
     handoff.value = 0
@@ -120,7 +125,7 @@ const MiniLyric = ({
         if (finished) runOnJS(handleHandoff)(finished, transitionId)
       }
     )
-  }, [activeLine, lyricLines, handoff, travel, rowLineHeight, handleHandoff])
+  }, [activeLine, lyricLines, handoff, handleHandoff])
 
   const rows: MiniRow[] = useMemo(() => {
     const out: MiniRow[] = []
@@ -165,26 +170,26 @@ const MiniLyric = ({
 
   const outgoingDissolved =
     dissolveEffect && shouldShowWordLyric && outgoingIndex != null &&
-    outgoingIndex === activeLine - 1 && !!wordLines[outgoingIndex]?.length
+    outgoingIndex === displayIndex - 1 && !!wordLines[outgoingIndex]?.length
   const outgoingFade = !outgoingDissolved
   const outgoingStyle = useAnimatedStyle(() => ({
     opacity: outgoingFade
       ? interpolate(handoff.value, [0, 0.4, 1], [1, 0, 0], Extrapolation.CLAMP)
-      : 1,
+      : interpolate(handoff.value, [0, 0.25, 0.65], [1, 1, 0], Extrapolation.CLAMP),
     transform: [
       {
         translateY:
-          -travel.value * handoff.value,
+          -SLIDE_OUT * handoff.value,
       },
     ],
   }), [outgoingFade])
 
   const incomingStyle = useAnimatedStyle(() => ({
-    opacity: 1,
+    opacity: interpolate(handoff.value, [0, 0.25, 0.8, 1], [0, 0, 1, 1], Extrapolation.CLAMP),
     transform: [
       {
         translateY:
-          travel.value * (1 - handoff.value),
+          SLIDE_IN * (1 - handoff.value),
       },
     ],
   }))
@@ -297,11 +302,11 @@ const MiniLyric = ({
       {hasContent ? (
         <View style={styles.stage}>
           {outgoingIndex != null && outgoingLyric ? (
-            <Animated.View pointerEvents="none" style={[styles.layer, outgoingStyle]}>
+            <Animated.View key={`line-${outgoingIndex}`} pointerEvents="none" style={[styles.layer, outgoingStyle]}>
               {renderLine(outgoingIndex, { karaoke: true, dim: true })}
             </Animated.View>
           ) : null}
-          <Animated.View style={incomingStyle}>
+          <Animated.View key={`line-${displayIndex}`} style={incomingStyle}>
             {renderLine(displayIndex, { karaoke: true, dim: false })}
             {previewRows.map((row) => (
               <Fragment key={`p-${row.index}`}>

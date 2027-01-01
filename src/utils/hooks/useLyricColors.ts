@@ -12,8 +12,6 @@ export interface LyricColors {
   wordUnplayed: string
 }
 
-const isTooLightForLightBg = (color: string): boolean => luminance(parseColor(color)) > 0.72
-
 export default function useLyricColors(): LyricColors | null {
   const ink = usePlayerInk()
   const theme = useTheme()
@@ -25,14 +23,12 @@ export default function useLyricColors(): LyricColors | null {
     const isLightText = luminance(rgb) > 0.5
     const rgba = (alpha: number) => toCssRgba(rgb, alpha)
     const active = customPlayed || '#ef6976'
-    const customUnplayAllowed =
-      Boolean(customUnplay) && (isLightText || !isTooLightForLightBg(customUnplay))
     return {
       active,
-      inactive: rgba(isLightText ? 0.46 : 0.44),
+      inactive: customUnplay || rgba(isLightText ? 0.46 : 0.44),
       activeTranslation: customPlayed || rgba(isLightText ? 0.78 : 0.72),
-      inactiveTranslation: rgba(isLightText ? 0.42 : 0.36),
-      wordUnplayed: customUnplayAllowed ? customUnplay : rgba(isLightText ? 0.34 : 0.3),
+      inactiveTranslation: customUnplay || rgba(isLightText ? 0.42 : 0.36),
+      wordUnplayed: customUnplay || rgba(isLightText ? 0.34 : 0.3),
     }
   }, [inkColor, customPlayed, customUnplay])
 }

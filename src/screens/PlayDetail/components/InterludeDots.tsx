@@ -1,7 +1,6 @@
 import { memo, useMemo } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import Animated, { useAnimatedStyle, useDerivedValue } from 'react-native-reanimated'
-import { setSpText } from '@/utils/pixelRatio'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 
 type LyricAlign = 'left' | 'center' | 'right'
@@ -12,11 +11,11 @@ const getFlexAlign = (align?: LyricAlign): 'flex-start' | 'center' | 'flex-end' 
   return 'center'
 }
 
-const INTERLUDE_MIN_DURATION_MS = 4000
+const INTERLUDE_MIN_DURATION_MS = 2500
 const INTERLUDE_TARGET_BREATHE_MS = 1500
 
 export const isBreathingInterlude = (startTimeMs: number, endTimeMs: number) =>
-  startTimeMs > 0 && endTimeMs > startTimeMs && endTimeMs - startTimeMs >= INTERLUDE_MIN_DURATION_MS
+  startTimeMs >= 0 && Number.isFinite(endTimeMs) && endTimeMs - startTimeMs > INTERLUDE_MIN_DURATION_MS
 
 function clamp(min: number, current: number, max: number) {
   'worklet'
@@ -64,7 +63,7 @@ export default memo(function InterludeDots({
 }) {
   const duration = Math.max(1, endTimeMs - startTimeMs)
   const positionMs = useMemo(() => getCurrentPositionMsShared(), [])
-  const px = setSpText(fontSize)
+  const px = fontSize
   const placeholderHeight = lineHeight ?? px * 1.3
 
   const elapsed = useDerivedValue(() => {
@@ -78,7 +77,7 @@ export default memo(function InterludeDots({
     const current = elapsed.value
     if (current < 0) return 0
     const breatheDuration = duration / Math.ceil(duration / INTERLUDE_TARGET_BREATHE_MS)
-    let scale = Math.sin(1.5 * Math.PI - (current / breatheDuration) * 2) / 20 + 1
+    let scale = Math.sin(1.5 * Math.PI - (current / breatheDuration) * 2 * Math.PI) / 20 + 1
     if (current < 2000) scale *= easeOutExpo(current / 2000)
     const remaining = duration - current
     if (remaining < 750) scale *= 1 - easeInOutBack((750 - remaining) / 750 / 2)
@@ -90,8 +89,7 @@ export default memo(function InterludeDots({
     const current = elapsed.value
     if (current < 0) return 0
     let opacity = 1
-    if (current < 500) opacity = 0
-    else if (current < 1000) opacity = (current - 500) / 500
+    if (current < 460) opacity = current / 460
     const remaining = duration - current
     if (remaining < 375) opacity *= clamp(0, remaining / 375, 1)
     return opacity

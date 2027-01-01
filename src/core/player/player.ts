@@ -60,7 +60,10 @@ import { checkIgnoringBatteryOptimization, checkNotificationPermission } from '@
 type RelayTarget = LX.OnlineSource | 'none'
 
 let playIntent = false
+let playbackRevision = 0
+export const getPlaybackRevision = () => playbackRevision
 const setPlayIntent = (val: boolean) => {
+  playbackRevision++
   playIntent = val
 }
 export const getPlayIntent = () => playIntent
@@ -271,9 +274,10 @@ const createDelayNextTimeout = (delay: number) => {
 
   const addDelayNextTimeout = () => {
     clearDelayNextTimeout()
+    const music = playerState.playMusicInfo.musicInfo
     timeout = BackgroundTimer.setTimeout(() => {
       timeout = null
-      if (global.lx.isPlayedStop) return
+      if (!playIntent || playerState.isPlay || music !== playerState.playMusicInfo.musicInfo || global.lx.isPlayedStop) return
       void playNext(true)
     }, delay)
   }
@@ -898,6 +902,7 @@ export const handlePlay = async () => {
     addPlayedList(playMusicInfo as LX.Player.PlayMusicInfo)
 
   if (lastResolvedUrl && lastResolvedMusicId && musicInfo.id === lastResolvedMusicId) {
+    setPlayIntent(true)
     setStatusText('')
     if (getLogFilter('lyric')) console.log('[LYRIC][apply] same_track_replay action=reapply')
     applyLyric(musicInfo)
@@ -1285,8 +1290,10 @@ export const play = () => {
     return
   }
   setStatusText('')
+  const revision = playbackRevision
   const shouldFadeIn = !playerState.isPlay
   const startPlayback = () => {
+    if (revision !== playbackRevision) return Promise.resolve()
     if (shouldFadeIn) preparePlayFade()
     return setPlay().then(
       () => {
@@ -1300,6 +1307,7 @@ export const play = () => {
   }
   void TrackPlayer.getState()
     .then((state) => {
+      if (revision !== playbackRevision) return
       if (state === TPState.Playing) {
         cancelPlayFade()
         global.app_event.playerPlaying()
@@ -1313,6 +1321,8 @@ export const play = () => {
 
 export const pause = async () => {
   setPlayIntent(false)
+  clearLoadTimeout()
+  clearDelayNextTimeout()
   if (playerState.isPlay && settingState.setting['player.isEnablePlayFade']) {
     global.app_event.pause()
     const completed = await fadeOutForPause()
@@ -1325,6 +1335,8 @@ export const pause = async () => {
 
 export const stop = async () => {
   setPlayIntent(false)
+  clearLoadTimeout()
+  clearDelayNextTimeout()
   cancelPlayFade()
   await setStop()
   setTimeout(() => {

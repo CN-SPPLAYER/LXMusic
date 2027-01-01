@@ -109,7 +109,6 @@ const QueWordItem = memo(
     const edge = useDerivedValue(() => {
       if (keepPlayed) return item.x + fullWidth
       const now = position.value
-      if (now >= nextLineTime) return item.x + fullWidth
       const progress = timedWordProgress(now, lineTime, nextLineTime, offset, wordDuration)
       return item.x + progress * fullWidth
     }, [position, keepPlayed, item.x, fullWidth, lineTime, nextLineTime, offset, wordDuration])

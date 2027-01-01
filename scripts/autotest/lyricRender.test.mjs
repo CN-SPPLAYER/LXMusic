@@ -75,17 +75,46 @@ test('QueMusic row delay grows from above to below the current line', () => {
   assert.equal(timeline.lyricSpring(8, 4).duration, 844)
 })
 
+const loadDetail = file => {
+  const mod = {}
+  const { code } = babel.transformFileSync('src/screens/PlayDetail/components/' + file + '.tsx', {
+    configFile: false, babelrc: false,
+    plugins: [['@babel/plugin-transform-typescript', { isTSX: true }], ['@babel/plugin-transform-react-jsx', { runtime: 'automatic' }], '@babel/plugin-transform-modules-commonjs'],
+  })
+  new Function('require', 'exports', code)(id => modules[id] ?? (id === 'react/jsx-runtime' ? require(id) : {}), mod)
+  return mod
+}
+const dots = loadDetail('InterludeDots')
+test('interlude requires a finite gap longer than 2500ms', () => {
+  assert.equal(dots.isBreathingInterlude(0, 2501), true)
+  assert.equal(dots.isBreathingInterlude(1000, 3500), false)
+  assert.equal(dots.isBreathingInterlude(1000, Infinity), false)
+  assert.equal(dots.isBreathingInterlude(-1, 7000), false)
+})
+test('creator names require a credit label and are deduplicated', () => {
+  const { creditNames } = loadDetail('CreditAvatars')
+  assert.deepEqual(creditNames('\u7f16\u66f2\uff1aA\u3001B / A'), ['A', 'B'])
+  assert.deepEqual(creditNames('\u4f5c \u8bcd: Alice'), ['Alice'])
+  assert.deepEqual(creditNames('Tonight: a song'), [])
+})
+
 test('only the current list row owns a timed renderer, including after a backwards seek', () => {
+  let reaction
+  let reactToMotion
+  const delays = []
+  let height = 600
   const stubs = {
     ...modules,
-    react: { ...modules.react, useCallback: fn => fn, useRef: current => ({ current }), useEffect() {}, useState: value => [value?.height === 0 ? { width: 360, height: 600 } : value] },
+    react: { ...modules.react, useCallback: fn => fn, useRef: current => ({ current }), useEffect: fn => fn(), useLayoutEffect() {}, useState: value => [value?.height === 0 ? { width: 360, height } : value] },
     'react-native': { StyleSheet: { create: s => s }, View: 'view', FlatList: 'list' },
-    'react-native-reanimated': { View: 'animated', useSharedValue: value => ({ value }), useAnimatedStyle: fn => fn() },
+    'react-native-reanimated': { View: 'animated', useAnimatedRef: () => ({ current: {} }), useAnimatedReaction: (fn, action) => { reaction = fn; reactToMotion = action }, withSpring: target => target, withDelay: (delay, value) => { delays.push(delay); return value }, runOnUI: fn => fn, scrollTo() {}, cancelAnimation() {}, useSharedValue: value => ({ value }), useAnimatedStyle: fn => fn() },
     '@/core/lyricFont': { useLyricFontFamily: () => 'Chinese' },
     '@/store/setting/hook': { useSettingValue: () => false },
     '@/store/theme/hook': { useTheme: () => ({}) },
     '@/utils/hooks/useLyricColors': () => ({ active: '#ff0000', wordUnplayed: '#808080' }),
     './QueWordLine': exports.default,
+    './InterludeDots': dots,
+    './CreditAvatars': 'credits',
     './LyricWord': 'fallback', '@/components/common/Text': 'plain',
   }
   const listModule = {}
@@ -96,16 +125,56 @@ test('only the current list row owns a timed renderer, including after a backwar
   new Function('require', 'exports', source)(id => stubs[id] ?? (id === 'react/jsx-runtime' ? require(id) : {}), listModule)
   const lyricLines = Array.from({length: 6}, (_, i) => ({ time: 1000 + i * 1200, text: 'ABCD', extendedLyrics: [] }))
   for (const activeLine of [1, 4, 0, -1]) {
+    height = activeLine === 4 ? 420 : 600
     const page = listModule.default({ ...props, lyricLines, activeLine, wordLines: lyricLines.map(() => props.words), shouldShowWordLyric: true })
     const list = page.props.children
+    const target = Math.max(0, activeLine) * 48
+    list.props.onContentSizeChange(360, height + 20)
+    assert.equal(reaction(), Math.min(target, 20))
+    list.props.onContentSizeChange(360, height - 1)
+    assert.equal(reaction(), 0)
+    list.props.onContentSizeChange(360, height + 500)
+    assert.ok(Math.abs(reaction() - target) < 0.001)
+    list.props.onScrollBeginDrag()
+    assert.equal(reaction(), null)
     const timed = []
     lyricLines.forEach((item, index) => {
       const el = list.props.renderItem({ item, index })
       const row = el.type(el.props)
-      const content = row.props.children.props.children.props.children[0]
-      if (content.type === exports.default) timed.push(index)
-      else assert.equal(content.props.children.props.color, '#808080')
+      const body = row.props.children.props.children.props.children
+      const layers = body[0].props.children
+      if (activeLine === 1 && index === 2) {
+        reactToMotion({ index: 1, destination: 48, strength: 2 }, null)
+        assert.deepEqual(delays, [5 ** 1.2 * 24])
+        const gap = el.type({ ...el.props, nextLineTime: item.time + 5000 }).props.children.props.children.props.children[2]
+        assert.equal(gap.props.startTimeMs, item.time + 900)
+        assert.equal(gap.props.endTimeMs, item.time + 5000)
+      }
+      assert.equal(layers[0].props.children.props.color, '#808080')
+      if (layers[1]?.props.children.type === exports.default) timed.push(index)
     })
     assert.deepEqual(timed, activeLine < 0 ? [] : [activeLine])
+  }
+})
+
+test('custom unread color survives both ink modes for lyrics, translations and interludes', () => {
+  const { code } = babel.transformFileSync('src/utils/hooks/useLyricColors.ts', {
+    configFile: false, babelrc: false,
+    plugins: ['@babel/plugin-transform-typescript', '@babel/plugin-transform-modules-commonjs'],
+  })
+  for (const ink of ['#ffffff', '#141414']) {
+    const stubs = {
+      ...modules,
+      '@/screens/PlayDetail/usePlayerInk': () => ink,
+      '@/store/theme/hook': { useTheme: () => ({}) },
+      '@/store/setting/hook': { useSettingValue: key => key.endsWith('UnplayColor') ? '#d0d0d0' : '#ff1222' },
+    }
+    const hook = {}
+    new Function('require', 'exports', code)(id => stubs[id], hook)
+    const colors = hook.default()
+    assert.equal(colors.wordUnplayed, '#d0d0d0')
+    assert.equal(colors.inactiveTranslation, '#d0d0d0')
+    assert.equal(colors.inactive, '#d0d0d0')
+    assert.equal(colors.active, '#ff1222')
   }
 })

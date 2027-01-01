@@ -4,7 +4,7 @@ import playerState from '@/store/player/state'
 import { isTempId, isEmpty } from './utils'
 import { exitApp } from '@/core/common'
 import { getCurrentTrackId } from './playList'
-import { pause, play, playNext, playPrev } from '@/core/player/player'
+import { getPlaybackRevision, getPlayIntent, pause, play, playNext, playPrev } from '@/core/player/player'
 import { showDesktopLyric, hideDesktopLyric } from '@/core/desktopLyric'
 import { updateSetting } from '@/core/common'
 import settingState from '@/store/setting/state'
@@ -279,17 +279,21 @@ const registerPlaybackService = async () => {
     }
   })
   TrackPlayer.addEventListener(TPEvent.PlaybackTrackChanged, async (info) => {
-    global.lx.playerTrackId = await getCurrentTrackId()
+    const revision = getPlaybackRevision()
+    const trackId = await getCurrentTrackId()
+    if (revision !== getPlaybackRevision() || !trackId) return
+    global.lx.playerTrackId = trackId
     if (info.track == null) return
 
-    if (isEmpty()) {
+    if (isEmpty(trackId)) {
       await TrackPlayer.pause()
+      if (revision !== getPlaybackRevision() || trackId !== global.lx.playerTrackId) return
       if (global.lx.isPlayedStop) return handleExitApp('Timeout Exit')
       global.app_event.playerPause()
       global.app_event.pause()
       if (global.lx.playerError) {
         global.lx.playerError = false
-      } else {
+      } else if (getPlayIntent() && !global.lx.gettingUrlId) {
         global.app_event.playerEnded()
       }
       global.app_event.playerEmptied()
