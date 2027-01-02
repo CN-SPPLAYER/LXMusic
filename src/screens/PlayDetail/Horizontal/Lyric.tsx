@@ -27,6 +27,7 @@ import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
 import PlayLine, { type PlayLineType } from '../components/PlayLine'
 import LyricWord from '../components/LyricWord'
+import InterludeDots, { isBreathingInterlude } from '../components/InterludeDots'
 import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
 import usePageScale from './usePageScale'
 
@@ -79,13 +80,19 @@ const LrcLine = memo(
     const isLyricBold = useSettingValue('player.isLyricBold')
     const activeOnlyWeight = isLyricBold || (isActive && !hasWordData) ? 'bold' : 'normal'
     const playedWeight = isLyricBold || ((isPlayed || isActive) && !hasWordData) ? 'bold' : 'normal'
-    const wordPlayedColor = colors[0]
+    const wordPlayedColor = lyricColors ? lyricColors.active : theme['c-primary']
+    const wordPlayedTranslationColor = lyricColors
+      ? lyricColors.activeTranslation
+      : theme['c-primary-alpha-200']
     const wordUnplayedColor = lyricColors?.wordUnplayed ?? theme['c-350']
     const mainWords = wordLines[lineNum]
     const wordTotal = mainWords?.length
       ? mainWords[mainWords.length - 1].startTime + mainWords[mainWords.length - 1].time
       : 4000
     const lineTotal = Math.min(wordTotal, nextLineTime - line.time)
+    const gapStart = mainWords?.length ? line.time + wordTotal : 0
+    const hasInterlude = shouldShowWordLyric && !!mainWords?.length && isBreathingInterlude(gapStart, nextLineTime)
+    const interludeStart = hasInterlude ? gapStart : 0
 
     const handleLayout = ({ nativeEvent }: LayoutChangeEvent) => {
       onLayout(lineNum, nativeEvent.layout.height, nativeEvent.layout.width)
@@ -114,11 +121,12 @@ const LrcLine = memo(
               unplayedColor={wordUnplayedColor}
               playedColor={wordPlayedColor}
               isActive={isActive}
+              interludeStart={interludeStart}
               size={size}
               textAlign={textAlign}
               fontWeight={activeOnlyWeight}
               lineHeight={lineHeight}
-              rowLabel={`横屏主行${lineNum}`}
+              rowLabel={`????${lineNum}`}
             />
           ) : (
             <AnimatedColorText
@@ -146,13 +154,14 @@ const LrcLine = memo(
                 lineTime={line.time}
                 total={lineTotal > 0 ? lineTotal : 4000}
                 unplayedColor={wordUnplayedColor}
-                playedColor={colors[1]}
+                playedColor={wordPlayedTranslationColor}
                 isActive={isActive}
+                interludeStart={interludeStart}
                 size={size * 0.8}
                 textAlign={textAlign}
                 fontWeight={activeOnlyWeight}
                 lineHeight={lineHeight * 0.8}
-                rowLabel={`横屏翻译${lineNum}`}
+                rowLabel={`????${lineNum}`}
               />
             ) : (
               <AnimatedColorText
@@ -174,6 +183,17 @@ const LrcLine = memo(
               </AnimatedColorText>
             )
           )}
+          {hasInterlude ? (
+            <InterludeDots
+              startTimeMs={gapStart}
+              endTimeMs={nextLineTime}
+              playedColor={wordPlayedColor}
+              unplayedColor={wordUnplayedColor}
+              fontSize={size}
+              lineHeight={lineHeight}
+              align={textAlign}
+            />
+          ) : null}
         </View>
       </TouchableOpacity>
     )

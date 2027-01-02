@@ -62,11 +62,18 @@ test('restored glyph mask follows real timestamps, rewind and completion', () =>
     pushStyle(style) { assert.equal(style.halfLeading, 1); assert.equal(style.fontFamilies, undefined) }, addText() {},
     build: () => ({ layout() {}, getHeight: () => 30, getRectsForRange: i => [{ x: i * 20, width: 20 }] }),
   }) } } }
+  let reaction
   const baseMocks = {
-    react: { memo: fn => fn, useCallback: fn => fn, useState: v => [v], useLayoutEffect() {}, useMemo: fn => fn() },
+    react: { memo: fn => fn, useMemo: fn => fn() },
+    './SplitLyricText': 'split',
     '@/components/common/Text': 'text',
     'react-native': { View: 'view', PixelRatio: { get: () => 2 } },
-    'react-native-reanimated': { View: 'mask', useDerivedValue: fn => ({ get value() { return fn() } }), useAnimatedStyle: fn => fn },
+    'react-native-reanimated': {
+      useDerivedValue: fn => ({ get value() { return fn() } }),
+      useSharedValue: value => ({ value }),
+      useAnimatedReaction: (prepare, react) => { reaction = { prepare, react } },
+      withTiming: (toValue, config) => ({ toValue, config }),
+    },
     '@/core/player/lyricClock': { getCurrentPositionMsShared: () => clock },
     '@/utils/pixelRatio': { setSpText: n => n },
     '@shopify/react-native-skia': skia,
@@ -74,31 +81,37 @@ test('restored glyph mask follows real timestamps, rewind and completion', () =>
   const { default: Line } = load('screens/PlayDetail/components/SkiaWordLine.tsx', baseMocks)
   const props = { text: 'AB', size: 20, lineHeight: 30, rnWidth: 40, isActive: true, charStartMs: [1000, 1400], lineEndTime: 2000, playedColor: '#ff0000', unplayedColor: '#ffffff' }
   const row = Line(props)
-  const [base, overlay] = row.props.children
-  assert.equal(base.type, 'text')
-  assert.equal(base.props.color, '#ffffff')
-  assert.equal(base.props.style[1].width, 40)
-  assert.equal(overlay.type, 'mask')
-  assert.equal(overlay.props.style[1]().width, 0)
-  assert.equal(overlay.props.children.type, 'text')
-  assert.equal(overlay.props.children.props.color, '#ff0000')
-  assert.equal(overlay.props.children.props.style[1].width, 40)
-  const mask = overlay.props.style[1]
+  const split = row.props.children
+  assert.equal(split.type, 'split')
+  assert.equal(split.props.width, 40)
+  assert.equal(split.props.played, '#ff0000')
+  assert.equal(split.props.unplayed, '#ffffff')
+  const clip = split.props.clip
   assert.deepEqual([999, 1200, 1400, 1700, 2000, 1100].map(t => {
     clock.value = t
-    return mask().width
+    return clip.value
   }), [0, 10, 20, 30, 40, 5])
-  const next = Line({ ...props, charStartMs: [2200, 2600], lineEndTime: 2900 })
+  const progress = split.props.playedProgress
+  assert.equal(progress.value, 0)
+  reaction.react(reaction.prepare(), null)
+  assert.deepEqual(progress.value, { toValue: 1, config: { duration: 80 } })
+  const leaving = Line({ ...props, playedActive: false })
+  reaction.react(reaction.prepare(), 1)
+  assert.deepEqual(leaving.props.children.props.playedProgress.value, { toValue: 0, config: { duration: 90 } })
+  const interlude = Line({ ...props, interludeStart: 1500 })
+  clock.value = 1600
+  reaction.react(reaction.prepare(), 1)
+  assert.deepEqual(interlude.props.children.props.playedProgress.value, { toValue: 0, config: { duration: 90 } })
   clock.value = 1100
-  assert.equal(next.props.children[1].props.style[1]().width, 0)
+  const next = Line({ ...props, charStartMs: [2200, 2600], lineEndTime: 2900 })
+  assert.equal(next.props.children.props.clip.value, 0)
   clock.value = 2000
   const scaled = Line({ ...props, rnWidth: 20 })
-  assert.equal(scaled.props.children[1].props.style[1]().width, 20)
+  assert.equal(scaled.props.children.props.clip.value, 20)
   const noSkia = load('screens/PlayDetail/components/SkiaWordLine.tsx', {
     ...baseMocks,
     '@shopify/react-native-skia': { Skia: { Color: c => c, ParagraphBuilder: { Make: () => { throw new Error('no skia') } } } },
   }).default({ ...props, text: 'CD', rnWidth: 40, charStartMs: [1000, 1400], lineEndTime: 2000 })
-  assert.equal(noSkia.props.children[0].props.color, '#ffffff')
-  assert.equal(noSkia.props.children[1].props.children.props.color, '#ff0000')
-  assert.equal(noSkia.props.children[1].props.style[1]().width, 40)
+  assert.equal(noSkia.props.children.props.width, 40)
+  assert.equal(noSkia.props.children.props.clip.value, 40)
 })

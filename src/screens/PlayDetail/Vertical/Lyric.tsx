@@ -93,7 +93,14 @@ const LrcLine = memo(
           ] as const)
         : ([theme['c-450'], theme['c-400'], 0.8] as const)
     }, [isActive, theme, lyricColors])
-    const wordPlayedColor = colors[0]
+    const wordPlayedColor = lyricColors
+      ? lyricColors.active
+      : theme.isDark
+        ? theme['c-font']
+        : theme['c-primary-font-active']
+    const wordPlayedTranslationColor = lyricColors
+      ? lyricColors.activeTranslation
+      : theme['c-primary-alpha-200']
     const wordUnplayedColor = lyricColors?.wordUnplayed ?? theme['c-450']
     const mainWords = wordLines[lineNum]
     const wordTotal = mainWords?.length
@@ -101,9 +108,9 @@ const LrcLine = memo(
       : 4000
     const lineTotal = Math.min(wordTotal, nextLineTime - line.time)
     const isBlankLine = line.text.trim() === '' && line.extendedLyrics.every((lrc) => !lrc.trim())
-    const interludeEnd = Number.isFinite(nextLineTime) ? nextLineTime : 0
-    const showInterludeDots =
-      isActive && isBlankLine && isBreathingInterlude(line.time, interludeEnd)
+    const gapStart = mainWords?.length ? line.time + wordTotal : 0
+    const hasInterlude = shouldShowWordLyric && !!mainWords?.length && isBreathingInterlude(gapStart, nextLineTime)
+    const interludeStart = hasInterlude ? gapStart : 0
 
     const handleLayout = ({ nativeEvent }: LayoutChangeEvent) => {
       onLayout(lineNum, nativeEvent.layout.height, nativeEvent.layout.width)
@@ -119,18 +126,7 @@ const LrcLine = memo(
         onLayout={handleLayout}
       >
         {isBlankLine ? (
-          showInterludeDots ? (
-            <InterludeDots
-              startTimeMs={line.time}
-              endTimeMs={interludeEnd}
-              color={wordPlayedColor}
-              fontSize={displaySize}
-              lineHeight={lineHeight}
-              align={textAlign}
-            />
-          ) : (
-            <View style={{ height: lineHeight }} />
-          )
+          <View style={{ height: lineHeight }} />
         ) : shouldShowWordLyric && wordLines[lineNum]?.length ? (
           <LyricWord
             text={line.text}
@@ -140,11 +136,12 @@ const LrcLine = memo(
             unplayedColor={wordUnplayedColor}
             playedColor={wordPlayedColor}
             isActive={isActive}
+            interludeStart={interludeStart}
             size={displaySize}
             textAlign={textAlign}
             fontWeight={lineFontWeight}
             lineHeight={lineHeight}
-            rowLabel={`歌词页主行${lineNum}`}
+            rowLabel={`?????${lineNum}`}
           />
         ) : (
           <AnimatedColorText
@@ -172,13 +169,14 @@ const LrcLine = memo(
               lineTime={line.time}
               total={lineTotal > 0 ? lineTotal : 4000}
               unplayedColor={wordUnplayedColor}
-              playedColor={colors[1]}
+              playedColor={wordPlayedTranslationColor}
               isActive={isActive}
+              interludeStart={interludeStart}
               size={displaySize * 0.8}
               textAlign={textAlign}
               fontWeight={lineFontWeight}
               lineHeight={lineHeight * 0.8}
-              rowLabel={`歌词页翻译${lineNum}`}
+              rowLabel={`??????${lineNum}`}
             />
           ) : (
             <AnimatedColorText
@@ -199,6 +197,17 @@ const LrcLine = memo(
             </AnimatedColorText>
           )
         )}
+        {hasInterlude ? (
+          <InterludeDots
+            startTimeMs={gapStart}
+            endTimeMs={nextLineTime}
+            playedColor={wordPlayedColor}
+            unplayedColor={wordUnplayedColor}
+            fontSize={displaySize}
+            lineHeight={lineHeight}
+            align={textAlign}
+          />
+        ) : null}
       </View>
     )
     return enablePress ? (

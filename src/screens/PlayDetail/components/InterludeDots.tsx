@@ -1,6 +1,11 @@
 import { memo, useMemo } from 'react'
 import { View, type ViewStyle } from 'react-native'
-import Animated, { useAnimatedStyle, useDerivedValue } from 'react-native-reanimated'
+import Animated, {
+  interpolateColor,
+  useAnimatedStyle,
+  useDerivedValue,
+  type SharedValue,
+} from 'react-native-reanimated'
 import { setSpText } from '@/utils/pixelRatio'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 
@@ -12,127 +17,104 @@ const getFlexAlign = (align?: LyricAlign): 'flex-start' | 'center' | 'flex-end' 
   return 'center'
 }
 
-const INTERLUDE_MIN_DURATION_MS = 4000
-const INTERLUDE_TARGET_BREATHE_MS = 1500
+const INTERLUDE_MIN_GAP_MS = 2500
+const APPEAR_DELAY_MS = 100
+const APPEAR_DURATION_MS = 460
+const LIGHT_OFFSET_MS = APPEAR_DELAY_MS + APPEAR_DURATION_MS
+const LIGHT_TAIL_MS = 420
+const DOT_COLOR_DURATION_MS = 320
+const OUT_DURATION_MS = 320
 
 export const isBreathingInterlude = (startTimeMs: number, endTimeMs: number) =>
-  startTimeMs > 0 && endTimeMs > startTimeMs && endTimeMs - startTimeMs >= INTERLUDE_MIN_DURATION_MS
+  Number.isFinite(endTimeMs) &&
+  startTimeMs >= 0 &&
+  endTimeMs > startTimeMs &&
+  endTimeMs - startTimeMs > INTERLUDE_MIN_GAP_MS
 
 function clamp(min: number, current: number, max: number) {
   'worklet'
   return Math.max(min, Math.min(current, max))
 }
 
-function easeInOutBack(x: number) {
+function easeOutCubic(x: number) {
   'worklet'
-  const c1 = 1.70158
-  const c2 = c1 * 1.525
-  return x < 0.5
-    ? ((2 * x) ** 2 * ((c2 + 1) * 2 * x - c2)) / 2
-    : ((2 * x - 2) ** 2 * ((c2 + 1) * (x * 2 - 2) + c2) + 2) / 2
+  return 1 - (1 - x) ** 3
 }
 
-function easeOutExpo(x: number) {
-  'worklet'
-  return x === 1 ? 1 : 1 - 2 ** (-10 * x)
-}
-
-function getDotOpacity(elapsed: number, duration: number, delay: number, globalOpacity: number) {
-  'worklet'
-  const dotsDuration = Math.max(1, duration - 750)
-  return clamp(
-    0,
-    globalOpacity * clamp(0.25, (((elapsed - delay) * 3) / dotsDuration) * 0.75, 1),
-    1
-  )
+function useDotStyle(
+  elapsed: SharedValue<number>,
+  lightDuration: number,
+  index: number,
+  unplayedColor: string,
+  playedColor: string
+) {
+  return useAnimatedStyle(() => {
+    'worklet'
+    const litStart = LIGHT_OFFSET_MS + (index / 3) * lightDuration
+    const progress = easeOutCubic(
+      clamp(0, (elapsed.value - litStart) / DOT_COLOR_DURATION_MS, 1)
+    )
+    return { backgroundColor: interpolateColor(progress, [0, 1], [unplayedColor, playedColor]) }
+  }, [elapsed, lightDuration, index, unplayedColor, playedColor])
 }
 
 export default memo(function InterludeDots({
   startTimeMs,
   endTimeMs,
-  color,
+  playedColor,
+  unplayedColor,
   fontSize,
   lineHeight,
   align,
 }: {
   startTimeMs: number
   endTimeMs: number
-  color: string
+  playedColor: string
+  unplayedColor: string
   fontSize: number
   lineHeight?: number
   align?: LyricAlign
 }) {
-  const duration = Math.max(1, endTimeMs - startTimeMs)
   const positionMs = useMemo(() => getCurrentPositionMsShared(), [])
   const px = setSpText(fontSize)
   const placeholderHeight = lineHeight ?? px * 1.3
-
-  const elapsed = useDerivedValue(() => {
-    'worklet'
-    const value = positionMs.value - startTimeMs
-    return value < 0 || value > duration ? -1 : value
-  }, [startTimeMs, duration])
-
-  const motion = useDerivedValue(() => {
-    'worklet'
-    const current = elapsed.value
-    if (current < 0) return 0
-    const breatheDuration = duration / Math.ceil(duration / INTERLUDE_TARGET_BREATHE_MS)
-    let scale = Math.sin(1.5 * Math.PI - (current / breatheDuration) * 2) / 20 + 1
-    if (current < 2000) scale *= easeOutExpo(current / 2000)
-    const remaining = duration - current
-    if (remaining < 750) scale *= 1 - easeInOutBack((750 - remaining) / 750 / 2)
-    return Math.max(0, scale) * 0.7
-  }, [duration, elapsed])
-
-  const globalOpacity = useDerivedValue(() => {
-    'worklet'
-    const current = elapsed.value
-    if (current < 0) return 0
-    let opacity = 1
-    if (current < 500) opacity = 0
-    else if (current < 1000) opacity = (current - 500) / 500
-    const remaining = duration - current
-    if (remaining < 375) opacity *= clamp(0, remaining / 375, 1)
-    return opacity
-  }, [duration, elapsed])
-
   const dotSize = px * 0.5
-  const gap = px * 0.25
-  const horizontalPadding = px * 0.75
-  const rowWidth = dotSize * 3 + gap * 2 + horizontalPadding * 2
+  const gap = dotSize * 0.5
+  const rowWidth = dotSize * 3 + gap * 2
+  const lightDuration = Math.max(1, endTimeMs - startTimeMs - LIGHT_TAIL_MS)
+
+  const elapsed = useDerivedValue(() => positionMs.value - startTimeMs, [startTimeMs])
+  const appear = useDerivedValue(() => {
+    'worklet'
+    return easeOutCubic(
+      clamp(0, (elapsed.value - APPEAR_DELAY_MS) / APPEAR_DURATION_MS, 1)
+    )
+  }, [elapsed])
+  const out = useDerivedValue(() => {
+    'worklet'
+    return clamp(0, (positionMs.value - endTimeMs) / OUT_DURATION_MS, 1)
+  }, [endTimeMs])
 
   const rowStyle = useAnimatedStyle(() => {
     'worklet'
-    const scale = motion.value
+    const scale = appear.value * (1 - out.value)
     const translateX =
       align === 'left'
         ? (rowWidth * (scale - 1)) / 2
         : align === 'right'
           ? (rowWidth * (1 - scale)) / 2
           : 0
-    return { transform: [{ scale }, { translateX }] }
+    return { opacity: scale, transform: [{ scale }, { translateX }] }
   }, [align, rowWidth])
 
-  const dotDelay = Math.max(1, duration - 750) / 3
-  const dot0Style = useAnimatedStyle(() => {
-    'worklet'
-    return { opacity: getDotOpacity(elapsed.value, duration, 0, globalOpacity.value) }
-  }, [duration])
-  const dot1Style = useAnimatedStyle(() => {
-    'worklet'
-    return { opacity: getDotOpacity(elapsed.value, duration, dotDelay, globalOpacity.value) }
-  }, [duration, dotDelay])
-  const dot2Style = useAnimatedStyle(() => {
-    'worklet'
-    return { opacity: getDotOpacity(elapsed.value, duration, dotDelay * 2, globalOpacity.value) }
-  }, [duration, dotDelay])
+  const dot0Style = useDotStyle(elapsed, lightDuration, 0, unplayedColor, playedColor)
+  const dot1Style = useDotStyle(elapsed, lightDuration, 1, unplayedColor, playedColor)
+  const dot2Style = useDotStyle(elapsed, lightDuration, 2, unplayedColor, playedColor)
 
   const dotBase: ViewStyle = {
     width: dotSize,
     height: dotSize,
     borderRadius: dotSize / 2,
-    backgroundColor: color,
   }
 
   return (
@@ -149,7 +131,6 @@ export default memo(function InterludeDots({
             flexDirection: 'row',
             alignItems: 'center',
             columnGap: gap,
-            paddingHorizontal: horizontalPadding,
           },
           rowStyle,
         ]}

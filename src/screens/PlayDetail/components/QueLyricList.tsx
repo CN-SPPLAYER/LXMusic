@@ -160,7 +160,6 @@ const QueLyricLine = memo(
           ? 'right center'
           : 'left center'
 
-    const inactiveTextColor = lyricColors ? lyricColors.inactive : theme['c-450']
     const playedColor = lyricColors?.active || '#ef6976'
     const unplayedColor = lyricColors?.wordUnplayed ?? theme['c-450']
 
@@ -226,7 +225,8 @@ const QueLyricLine = memo(
               <InterludeDots
                 startTimeMs={line.time}
                 endTimeMs={nextLineTime}
-                color={isCurrent ? playedColor : inactiveTextColor}
+                playedColor={playedColor}
+                unplayedColor={unplayedColor}
                 fontSize={fontSize}
                 lineHeight={lineHeight}
                 align={textAlign}
@@ -301,8 +301,8 @@ const QueLyricLine = memo(
             </View>
           ))}
           {!isBlank && isBreathingInterlude(gapStart, nextLineTime) ? (
-            <InterludeDots startTimeMs={gapStart} endTimeMs={nextLineTime} color={playedColor}
-              fontSize={fontSize} lineHeight={lineHeight} />
+            <InterludeDots startTimeMs={gapStart} endTimeMs={nextLineTime} playedColor={playedColor}
+              unplayedColor={unplayedColor} fontSize={fontSize} lineHeight={lineHeight} />
           ) : null}
         </Animated.View>
       </View>

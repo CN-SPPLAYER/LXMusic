@@ -1,7 +1,13 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useState } from 'react'
-import { View, type LayoutChangeEvent, type TextStyle } from 'react-native'
+import { memo, useMemo } from 'react'
+import { View, type TextStyle } from 'react-native'
 import { Skia, type FontWeight } from '@shopify/react-native-skia'
-import Animated, { useAnimatedStyle, useDerivedValue } from 'react-native-reanimated'
+import {
+  useAnimatedReaction,
+  useDerivedValue,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
+import SplitLyricText from './SplitLyricText'
 import Text from '@/components/common/Text'
 import { setSpText } from '@/utils/pixelRatio'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
@@ -17,6 +23,8 @@ interface SkiaWordLineProps {
   fontWeight?: string
   lineHeight?: number
   isActive?: boolean
+  playedActive?: boolean
+  interludeStart?: number
   rnWidth?: number
   fallbackWidth?: number
 }
@@ -100,6 +108,8 @@ const SkiaWordLine = memo(
     fontWeight = '400',
     lineHeight,
     isActive = false,
+    playedActive = isActive,
+    interludeStart = 0,
     rnWidth,
     fallbackWidth,
   }: SkiaWordLineProps) => {
@@ -107,26 +117,14 @@ const SkiaWordLine = memo(
       () => getGeom(text, size, fontWeight, lineHeight),
       [text, size, fontWeight, lineHeight]
     )
-    const [selfWidth, setSelfWidth] = useState(0)
-    useLayoutEffect(() => {
-      setSelfWidth(0)
-    }, [text, fontWeight])
-    const handleTextLayout = useCallback((e: LayoutChangeEvent) => {
-      const w = e.nativeEvent.layout.width
-      if (w <= 0) return
-      setSelfWidth((prev) => {
-        if (prev > 0 && prev < 9000 && Math.abs(w - (Math.ceil(prev) + 1)) < 1.5) return prev
-        return Math.abs(prev - w) > 0.5 ? w : prev
-      })
-    }, [])
     const fallback = fallbackWidth && fallbackWidth > 0 && fallbackWidth < 4096
       ? Math.ceil(fallbackWidth)
       : 0
     const fullW = rnWidth && rnWidth > 0
       ? Math.ceil(rnWidth)
-      : selfWidth > 0 && selfWidth < 9000
-        ? Math.ceil(selfWidth)
-        : geom?.width ?? fallback
+      : geom
+        ? geom.width + 1
+        : fallback
     const scaledXs = useMemo(() => {
       if (!fullW) return []
       if (geom && geom.width > 0) {
@@ -136,6 +134,19 @@ const SkiaWordLine = memo(
       return charStartMs.map((_, index) => fullW * index / Math.max(1, charStartMs.length))
     }, [geom, fullW, charStartMs])
     const positionMs = getCurrentPositionMsShared()
+    const playedProgress = useSharedValue(0)
+    useAnimatedReaction(
+      () => {
+        if (!playedActive) return 0
+        if (interludeStart > 0 && positionMs.value >= interludeStart) return 0
+        return 1
+      },
+      (target, previous) => {
+        if (target === previous) return
+        playedProgress.value = withTiming(target, { duration: target ? 80 : 90 })
+      },
+      [playedActive, interludeStart]
+    )
     const clip = useDerivedValue(() => {
       const t = positionMs.value
       const times = charStartMs
@@ -175,7 +186,6 @@ const SkiaWordLine = memo(
       }
       return Math.max(0, Math.min(fullW, x))
     }, [positionMs, charStartMs, scaledXs, fullW, lineEndTime])
-    const maskStyle = useAnimatedStyle(() => ({ width: clip.value }))
     const style: TextStyle = {
       textAlign,
       fontWeight: fontWeight as TextStyle['fontWeight'],
@@ -185,42 +195,25 @@ const SkiaWordLine = memo(
     }
     const alignSelf =
       textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
-    const baseText = (
-      <Text
-        size={size}
-        color={unplayedColor}
-        style={[style, fullW > 0 ? { width: fullW } : null]}
-        numberOfLines={1}
-        ellipsizeMode="clip"
-        textBreakStrategy="simple"
-        onLayout={handleTextLayout}
-      >
-        {text}
-      </Text>
-    )
     if (!fullW) {
-      return <View style={{ alignSelf }}>{baseText}</View>
+      return (
+        <View style={{ alignSelf }}>
+          <Text size={size} color={unplayedColor} style={style} numberOfLines={1}>{text}</Text>
+        </View>
+      )
     }
     return (
       <View accessible accessibilityLabel={text} style={{ alignSelf }}>
-        {baseText}
-        {isActive && charStartMs.length > 0 ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[{ position: 'absolute', left: 0, top: 0, overflow: 'hidden' }, maskStyle]}
-          >
-            <Text
-              size={size}
-              color={playedColor}
-              style={[style, { width: fullW }]}
-              numberOfLines={1}
-              ellipsizeMode="clip"
-              textBreakStrategy="simple"
-            >
-              {text}
-            </Text>
-          </Animated.View>
-        ) : null}
+        <SplitLyricText
+          text={text}
+          width={fullW}
+          clip={clip}
+          size={size}
+          style={style}
+          played={playedColor}
+          unplayed={unplayedColor}
+          playedProgress={playedProgress}
+        />
       </View>
     )
   }

@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   View,
   type LayoutChangeEvent,
@@ -6,7 +6,13 @@ import {
   type TextLayoutEventData,
   type TextStyle,
 } from 'react-native'
-import Animated, { useAnimatedStyle, useDerivedValue } from 'react-native-reanimated'
+import Animated, {
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import SplitLyricText from './SplitLyricText'
 import SkiaWordLine from './SkiaWordLine'
@@ -25,6 +31,8 @@ interface LyricWordProps {
   lineHeight?: number
   numberOfLines?: number
   isActive?: boolean
+  playedActive?: boolean
+  interludeStart?: number
   total?: number
   scrollWhenOverflow?: boolean
   rowLabel?: string
@@ -36,12 +44,25 @@ interface LineWordProps extends LyricWordProps {
 }
 const LineWord = memo(({
   text, lineTime, total, unplayedColor, playedColor, size, textAlign,
-  fontWeight = '400', lineHeight, isActive = false,
+  fontWeight = '400', lineHeight, isActive = false, playedActive = isActive, interludeStart = 0,
 }: LineWordProps) => {
   const [measurement, setMeasurement] = useState({ text, size, fontWeight, width: 0 })
   const width = measurement.text === text && measurement.size === size && measurement.fontWeight === fontWeight
     ? measurement.width : 0
   const position = getCurrentPositionMsShared()
+  const playedProgress = useSharedValue(0)
+  useAnimatedReaction(
+    () => {
+      if (!playedActive) return 0
+      if (interludeStart > 0 && position.value >= interludeStart) return 0
+      return 1
+    },
+    (target, previous) => {
+      if (target === previous) return
+      playedProgress.value = withTiming(target, { duration: target ? 80 : 90 })
+    },
+    [playedActive, interludeStart]
+  )
   const clip = useDerivedValue(() => {
     const progress = total > 0 ? (position.value - lineTime) / total : 0
     return width * Math.max(0, Math.min(1, progress))
@@ -52,7 +73,7 @@ const LineWord = memo(({
     <View style={{ alignSelf }}>
       {isActive && width > 0 ? (
         <SplitLyricText text={text} width={width} clip={clip} size={size}
-          style={style} played={playedColor} unplayed={unplayedColor} />
+          style={style} played={playedColor} unplayed={unplayedColor} playedProgress={playedProgress} />
       ) : (
         <Text size={size} color={unplayedColor} style={style} textBreakStrategy="simple"
           onLayout={e => setMeasurement({ text, size, fontWeight, width: Math.ceil(e.nativeEvent.layout.width) })}>
@@ -119,6 +140,8 @@ const MeasuredLyricWord = ({
   total,
   scrollWhenOverflow = false,
   rowLabel = '',
+  playedActive = isActive,
+  interludeStart = 0,
 }: LyricWordProps) => {
   const [boxWidth, setBoxWidth] = useState(0)
   const [textLines, setTextLines] = useState<TextLine[]>([])
@@ -305,7 +328,8 @@ const MeasuredLyricWord = ({
       return (
         <SkiaWordLine text={text} charStartMs={charStartMs.map(t => t + lineTime)}
           lineEndTime={lineTime + wholeTotal} unplayedColor={unplayedColor} playedColor={playedColor}
-          size={size} textAlign={textAlign} fontWeight={fontWeight} lineHeight={lineHeight} isActive />
+          size={size} textAlign={textAlign} fontWeight={fontWeight} lineHeight={lineHeight} isActive
+          playedActive={playedActive} interludeStart={interludeStart} />
       )
     }
     return (
@@ -323,6 +347,8 @@ const MeasuredLyricWord = ({
           lineHeight={lineHeight}
           clipMode={true}
           isActive={isActive}
+          playedActive={playedActive}
+          interludeStart={interludeStart}
           rowLabel={rowLabel}
         />
       </View>
@@ -346,6 +372,8 @@ const MeasuredLyricWord = ({
           fontWeight={fontWeight}
           lineHeight={lineHeight}
           isActive={isActive}
+          playedActive={playedActive}
+          interludeStart={interludeStart}
           rnWidth={textWidth > 0 ? textWidth : undefined}
           fallbackWidth={99999}
         />
@@ -366,6 +394,8 @@ const MeasuredLyricWord = ({
           lineHeight={lineHeight}
           clipMode={true}
           isActive={isActive}
+          playedActive={playedActive}
+          interludeStart={interludeStart}
           rowLabel={rowLabel}
         />
       )
@@ -398,6 +428,8 @@ const MeasuredLyricWord = ({
           fontWeight={fontWeight}
           lineHeight={lineHeight}
           isActive={isActive}
+          playedActive={playedActive}
+          interludeStart={interludeStart}
           rnWidth={line.width}
         />
       )
@@ -417,6 +449,8 @@ const MeasuredLyricWord = ({
         lineHeight={lineHeight}
         clipMode={true}
         isActive={isActive}
+        playedActive={playedActive}
+        interludeStart={interludeStart}
         rowLabel={rowLabel}
       />
     )
@@ -506,6 +540,8 @@ const MeasuredLyricWord = ({
               fontWeight={fontWeight}
               lineHeight={lineHeight}
               isActive={isActive}
+              playedActive={playedActive}
+              interludeStart={interludeStart}
               rowLabel={rowLabel}
             />
           )}
@@ -516,8 +552,24 @@ const MeasuredLyricWord = ({
 }
 
 const LyricWordEntry = (props: LyricWordProps) => {
-  if (props.isActive || props.numberOfLines === 1 || props.scrollWhenOverflow) {
-    return <MeasuredLyricWord {...props} />
+  const active = !!props.isActive
+  const [leaving, setLeaving] = useState(false)
+  const prevActiveRef = useRef(active)
+  if (active) {
+    prevActiveRef.current = true
+    if (leaving) setLeaving(false)
+  } else if (prevActiveRef.current) {
+    prevActiveRef.current = false
+    setLeaving(true)
+  }
+  useEffect(() => {
+    if (!leaving) return
+    const timer = setTimeout(() => setLeaving(false), 90)
+    return () => clearTimeout(timer)
+  }, [leaving])
+  const visualActive = active || leaving
+  if (visualActive || props.numberOfLines === 1 || props.scrollWhenOverflow) {
+    return <MeasuredLyricWord {...props} isActive={visualActive} playedActive={active} />
   }
   return (
     <StaticLyricWord

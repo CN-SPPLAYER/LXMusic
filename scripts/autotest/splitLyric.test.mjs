@@ -12,8 +12,9 @@ const load = file => {
   const mocks = {
     react: { memo: fn => fn },
     'react-native': { View: 'view', PixelRatio: { get: () => 3 } },
-    'react-native-reanimated': { View: 'animated', useDerivedValue: fn => ({ get value() { return fn() } }), useAnimatedStyle: fn => fn },
+    'react-native-reanimated': { View: 'animated', Text: 'animated-text', useDerivedValue: fn => ({ get value() { return fn() } }), useAnimatedStyle: fn => fn, useSharedValue: value => ({ value }), interpolateColor: (_, __, colors) => colors[1] },
     '@/components/common/Text': 'text',
+    '@/utils/pixelRatio': { setSpText: n => n },
   }
   new Function('require', 'exports', code)(id => mocks[id] ?? require(id), mod)
   return mod.default
@@ -23,17 +24,28 @@ test('played and unplayed glyphs use disjoint intervals with one common origin a
   const clip = { value: 0 }
   const row = load('SplitLyricText')({ width: 105, clip, text: 'ABC', size: 18, style: { lineHeight: 24 }, played: '#ff0000', unplayed: '#ffffff' })
   const [left, right] = row.props.children
-  const inner = right.props.children
-  assert.equal(left.props.children.props.style, inner.props.children.props.style)
-  assert.equal(left.props.children.props.style[1].textShadowRadius, 0)
-  assert.equal(left.props.children.props.color, '#ff0000')
-  assert.equal(inner.props.children.props.color, '#ffffff')
+  const leftInner = left.props.children
+  const leftText = leftInner.props.children
+  const rightInner = right.props.children
+  const rightText = rightInner.props.children
+  assert.equal(leftText.type, 'animated-text')
+  assert.equal(rightText.type, 'animated-text')
+  assert.equal(leftText.props.style[0], rightText.props.style[0])
+  assert.equal(leftText.props.style[1].textShadowRadius, 0)
+  assert.equal(leftText.props.style[1].fontFamily, 'sans-serif')
+  assert.equal(leftText.props.style[1].fontSize, 18)
+  assert.equal(leftText.props.style[2]().color, '#ff0000')
+  assert.equal(rightText.props.style[2].color, '#ffffff')
   for (const x of [0, 12.5, 62.75, 105, 0, 43]) {
     clip.value = x
-    const edge = left.props.style[1]().width
-    const start = right.props.style[1]().left
-    assert.equal(edge, Math.round(x * 3) / 3)
-    assert.equal(edge, start)
-    assert.equal(start + inner.props.style[1]().transform[0].translateX, 0)
+    const edge = Math.round(x * 3) / 3
+    const leftShift = left.props.style[1]().transform[0].translateX
+    const leftChildShift = leftInner.props.style[1]().transform[0].translateX
+    const rightShift = right.props.style[1]().transform[0].translateX
+    const rightChildShift = rightInner.props.style[1]().transform[0].translateX
+    assert.equal(leftShift, edge - 105)
+    assert.equal(rightShift, edge)
+    assert.equal(leftShift + leftChildShift, 0)
+    assert.equal(rightShift + rightChildShift, 0)
   }
 })
