@@ -134,7 +134,7 @@ const SkiaWordLine = memo(
       return charStartMs.map((_, index) => fullW * index / Math.max(1, charStartMs.length))
     }, [geom, fullW, charStartMs])
     const positionMs = getCurrentPositionMsShared()
-    const playedProgress = useSharedValue(0)
+    const playedOpacity = useSharedValue(playedActive ? 1 : 0)
     useAnimatedReaction(
       () => {
         if (!playedActive) return 0
@@ -143,7 +143,7 @@ const SkiaWordLine = memo(
       },
       (target, previous) => {
         if (target === previous) return
-        playedProgress.value = withTiming(target, { duration: target ? 80 : 90 })
+        playedOpacity.value = target ? 1 : withTiming(0, { duration: 90 })
       },
       [playedActive, interludeStart]
     )
@@ -212,7 +212,7 @@ const SkiaWordLine = memo(
           style={style}
           played={playedColor}
           unplayed={unplayedColor}
-          playedProgress={playedProgress}
+          playedOpacity={playedOpacity}
         />
       </View>
     )

@@ -50,7 +50,7 @@ const LineWord = memo(({
   const width = measurement.text === text && measurement.size === size && measurement.fontWeight === fontWeight
     ? measurement.width : 0
   const position = getCurrentPositionMsShared()
-  const playedProgress = useSharedValue(0)
+  const playedOpacity = useSharedValue(playedActive ? 1 : 0)
   useAnimatedReaction(
     () => {
       if (!playedActive) return 0
@@ -59,7 +59,7 @@ const LineWord = memo(({
     },
     (target, previous) => {
       if (target === previous) return
-      playedProgress.value = withTiming(target, { duration: target ? 80 : 90 })
+      playedOpacity.value = target ? 1 : withTiming(0, { duration: 90 })
     },
     [playedActive, interludeStart]
   )
@@ -73,7 +73,7 @@ const LineWord = memo(({
     <View style={{ alignSelf }}>
       {isActive && width > 0 ? (
         <SplitLyricText text={text} width={width} clip={clip} size={size}
-          style={style} played={playedColor} unplayed={unplayedColor} playedProgress={playedProgress} />
+          style={style} played={playedColor} unplayed={unplayedColor} playedOpacity={playedOpacity} />
       ) : (
         <Text size={size} color={unplayedColor} style={style} textBreakStrategy="simple"
           onLayout={e => setMeasurement({ text, size, fontWeight, width: Math.ceil(e.nativeEvent.layout.width) })}>
@@ -167,11 +167,17 @@ const MeasuredLyricWord = ({
       return
     }
     if (boxWidth > 0) {
-      const cached = measurementCache.get(`${text}:${size}:${fontWeight}:${boxWidth}`)
+      const key = `${text}:${size}:${fontWeight}:${boxWidth}`
+      const cached = measurementCache.get(key)
       if (cached) {
         setTextLines(cached)
         setMeasured(true)
         measureTextRef.current = text
+        return
+      }
+      if (measured && measureTextRef.current === text && textLines.length > 0) {
+        if (measurementCache.size >= 256) measurementCache.delete(measurementCache.keys().next().value!)
+        measurementCache.set(key, textLines)
         return
       }
     }

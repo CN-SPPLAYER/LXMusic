@@ -3,7 +3,6 @@ import { PixelRatio, View, type TextStyle, type StyleProp } from 'react-native'
 import Animated, {
   useDerivedValue,
   useAnimatedStyle,
-  interpolateColor,
   useSharedValue,
   type SharedValue,
 } from 'react-native-reanimated'
@@ -17,17 +16,21 @@ interface Props {
   style: TextStyle
   played: string
   unplayed: string
-  playedProgress?: SharedValue<number>
+  playedOpacity?: SharedValue<number>
 }
 
-export default memo(({ width, clip, text, size, style, played, unplayed, playedProgress }: Props) => {
+export default memo(({ width, clip, text, size, style, played, unplayed, playedOpacity }: Props) => {
   const density = PixelRatio.get()
-  const fallbackProgress = useSharedValue(1)
-  const progress = playedProgress ?? fallbackProgress
+  const fallbackOpacity = useSharedValue(1)
+  const opacity = playedOpacity ?? fallbackOpacity
   const edge = useDerivedValue(
     () => Math.round(Math.max(0, Math.min(width, clip.value)) * density) / density,
     [width, clip, density]
   )
+  const unplayedEdge = useDerivedValue(() => (opacity.value >= 0.999 ? edge.value : 0), [
+    opacity,
+    edge,
+  ])
   const leftLayer = useAnimatedStyle(
     () => ({ transform: [{ translateX: edge.value - width }] }),
     [edge, width]
@@ -36,17 +39,14 @@ export default memo(({ width, clip, text, size, style, played, unplayed, playedP
     () => ({ transform: [{ translateX: width - edge.value }] }),
     [edge, width]
   )
+  const leftOpacity = useAnimatedStyle(() => ({ opacity: opacity.value }), [opacity])
   const rightLayer = useAnimatedStyle(
-    () => ({ transform: [{ translateX: edge.value }] }),
-    [edge, width]
+    () => ({ transform: [{ translateX: unplayedEdge.value }] }),
+    [unplayedEdge, width]
   )
   const rightText = useAnimatedStyle(
-    () => ({ transform: [{ translateX: -edge.value }] }),
-    [edge, width]
-  )
-  const playedColor = useAnimatedStyle(
-    () => ({ color: interpolateColor(progress.value, [0, 1], [unplayed, played]) }),
-    [progress, unplayed, played]
+    () => ({ transform: [{ translateX: -unplayedEdge.value }] }),
+    [unplayedEdge, width]
   )
   const glyph: StyleProp<TextStyle> = [
     style,
@@ -60,10 +60,10 @@ export default memo(({ width, clip, text, size, style, played, unplayed, playedP
   ]
   return (
     <View style={{ width, minHeight: style.lineHeight ?? 0, overflow: 'hidden' }} accessible accessibilityLabel={text}>
-      <Animated.View style={[{ width, overflow: 'hidden' }, leftLayer]}>
+      <Animated.View style={[{ width, overflow: 'hidden' }, leftLayer, leftOpacity]}>
         <Animated.View style={[{ width }, leftText]}>
           <Animated.Text
-            style={[...glyph, playedColor]}
+            style={[...glyph, { color: played }]}
             numberOfLines={1}
             ellipsizeMode="clip"
             textBreakStrategy="simple"

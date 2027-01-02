@@ -91,17 +91,17 @@ test('restored glyph mask follows real timestamps, rewind and completion', () =>
     clock.value = t
     return clip.value
   }), [0, 10, 20, 30, 40, 5])
-  const progress = split.props.playedProgress
-  assert.equal(progress.value, 0)
+  const opacity = split.props.playedOpacity
+  assert.equal(opacity.value, 1)
   reaction.react(reaction.prepare(), null)
-  assert.deepEqual(progress.value, { toValue: 1, config: { duration: 80 } })
+  assert.equal(opacity.value, 1)
   const leaving = Line({ ...props, playedActive: false })
   reaction.react(reaction.prepare(), 1)
-  assert.deepEqual(leaving.props.children.props.playedProgress.value, { toValue: 0, config: { duration: 90 } })
+  assert.deepEqual(leaving.props.children.props.playedOpacity.value, { toValue: 0, config: { duration: 90 } })
   const interlude = Line({ ...props, interludeStart: 1500 })
   clock.value = 1600
   reaction.react(reaction.prepare(), 1)
-  assert.deepEqual(interlude.props.children.props.playedProgress.value, { toValue: 0, config: { duration: 90 } })
+  assert.deepEqual(interlude.props.children.props.playedOpacity.value, { toValue: 0, config: { duration: 90 } })
   clock.value = 1100
   const next = Line({ ...props, charStartMs: [2200, 2600], lineEndTime: 2900 })
   assert.equal(next.props.children.props.clip.value, 0)

@@ -12,7 +12,7 @@ const load = file => {
   const mocks = {
     react: { memo: fn => fn },
     'react-native': { View: 'view', PixelRatio: { get: () => 3 } },
-    'react-native-reanimated': { View: 'animated', Text: 'animated-text', useDerivedValue: fn => ({ get value() { return fn() } }), useAnimatedStyle: fn => fn, useSharedValue: value => ({ value }), interpolateColor: (_, __, colors) => colors[1] },
+    'react-native-reanimated': { View: 'animated', Text: 'animated-text', useDerivedValue: fn => ({ get value() { return fn() } }), useAnimatedStyle: fn => fn, useSharedValue: value => ({ value }) },
     '@/components/common/Text': 'text',
     '@/utils/pixelRatio': { setSpText: n => n },
   }
@@ -22,7 +22,8 @@ const load = file => {
 
 test('played and unplayed glyphs use disjoint intervals with one common origin across seeks', () => {
   const clip = { value: 0 }
-  const row = load('SplitLyricText')({ width: 105, clip, text: 'ABC', size: 18, style: { lineHeight: 24 }, played: '#ff0000', unplayed: '#ffffff' })
+  const playedOpacity = { value: 1 }
+  const row = load('SplitLyricText')({ width: 105, clip, playedOpacity, text: 'ABC', size: 18, style: { lineHeight: 24 }, played: '#ff0000', unplayed: '#ffffff' })
   const [left, right] = row.props.children
   const leftInner = left.props.children
   const leftText = leftInner.props.children
@@ -34,8 +35,9 @@ test('played and unplayed glyphs use disjoint intervals with one common origin a
   assert.equal(leftText.props.style[1].textShadowRadius, 0)
   assert.equal(leftText.props.style[1].fontFamily, 'sans-serif')
   assert.equal(leftText.props.style[1].fontSize, 18)
-  assert.equal(leftText.props.style[2]().color, '#ff0000')
+  assert.equal(leftText.props.style[2].color, '#ff0000')
   assert.equal(rightText.props.style[2].color, '#ffffff')
+  assert.deepEqual(left.props.style[2](), { opacity: 1 })
   for (const x of [0, 12.5, 62.75, 105, 0, 43]) {
     clip.value = x
     const edge = Math.round(x * 3) / 3
@@ -48,4 +50,8 @@ test('played and unplayed glyphs use disjoint intervals with one common origin a
     assert.equal(leftShift + leftChildShift, 0)
     assert.equal(rightShift + rightChildShift, 0)
   }
+  playedOpacity.value = 0.5
+  clip.value = 43
+  assert.deepEqual(left.props.style[2](), { opacity: 0.5 })
+  assert.equal(right.props.style[1]().transform[0].translateX, 0)
 })
