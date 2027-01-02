@@ -214,11 +214,26 @@ test('leaving word rows retain the boundary progress without becoming fully play
 
 test('interlude occupies space only during its interval and never oscillates', () => {
   const sample = dots.interludeFrame
-  assert.deepEqual(sample(999, 1000, 7000), { height: 0, opacity: 0, light: 0 })
-  assert.equal(sample(1000, 1000, 7000).height, 0)
-  for (let time = 1560; time < 6680; time += 17) assert.equal(sample(time, 1000, 7000).height, 1)
-  assert.equal(sample(7000, 1000, 7000).height, 0)
-  assert.equal(sample(1500, 1000, Infinity).height, 0)
+  assert.equal(sample(999, 1000, 7000), 0)
+  assert.equal(sample(1000, 1000, 7000), 0)
+  assert.equal(sample(1100, 1000, 7000), 0)
+  let previous = 0
+  for (let time = 1100; time <= 1560; time += 10) {
+    const value = sample(time, 1000, 7000)
+    assert.ok(value >= previous)
+    previous = value
+  }
+  assert.equal(previous, 1)
+  for (let time = 1560; time < 6680; time += 17) assert.equal(sample(time, 1000, 7000), 1)
+  let last = 1
+  for (let time = 6680; time <= 7000; time += 10) {
+    const value = sample(time, 1000, 7000)
+    assert.ok(value <= last)
+    last = value
+  }
+  assert.equal(last, 0)
+  assert.equal(sample(7000, 1000, 7000), 0)
+  assert.equal(sample(1500, 1000, Infinity), 0)
 })
 
 

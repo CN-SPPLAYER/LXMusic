@@ -24,6 +24,7 @@ import usePlainBlurBackground from './usePlainBlurBackground'
 import { PlayDetailInkProvider } from './PlayDetailInkContext'
 import { usePlayerMusicInfo } from '@/store/player/hook'
 import { SystemFontContext } from '@/components/common/Text'
+import { useLyricFontFamily } from '@/core/lyricFont'
 import { useLyricClockTicker } from '@/core/player/lyricClock'
 import { log } from '@/utils/log'
 
@@ -42,6 +43,7 @@ export default ({ componentId }: { componentId: string }) => {
   const laidOutRef = useRef(false)
   const forceDynamicBg = bgDynamic !== false && !plainBlurBackground && !degraded
   const { pic } = usePlayerMusicInfo()
+  const lyricFontFamily = useLyricFontFamily()
   const bgPic = pic?.startsWith('/') ? 'file://' + pic : pic || null
   const darkInkAvailable = useMemo(
     () => forceDynamicBg && !plainBlurBackground && !degraded && typeof bgPic === 'string' && bgPic.length > 0,
@@ -109,7 +111,7 @@ export default ({ componentId }: { componentId: string }) => {
   }, [componentId, applyProfile])
 
   return (
-    <SystemFontContext.Provider value={true}>
+    <SystemFontContext.Provider value={lyricFontFamily}>
     <PlayDetailInkProvider darkInkAvailable={darkInkAvailable}>
     <PageContent
       dynamicCover={bgPic}

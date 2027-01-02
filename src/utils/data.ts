@@ -350,7 +350,7 @@ export const clearMusicUrl = async (keys?: string[]) => {
   await removeDataMultiple(keys)
 }
 
-const LYRIC_CACHE_VERSION = 9
+const LYRIC_CACHE_VERSION = 10
 
 type CachedLyricInfo = LX.Music.LyricInfo & { cacheVersion?: number }
 

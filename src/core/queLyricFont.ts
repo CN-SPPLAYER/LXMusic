@@ -118,3 +118,11 @@ export const useQueTypeface = (bold: boolean) => {
   const typeface = loaded && loaded.key === key ? loaded.face : null
   return { typeface, syntheticBold: bold && !!fontValue }
 }
+
+export const useQueTypefacePreload = () => {
+  const fontValue = useSettingValue('player.lyricFont')
+  useEffect(() => {
+    void loadQueTypeface(fontValue || undefined, false)
+    void loadQueTypeface(fontValue || undefined, true)
+  }, [fontValue])
+}

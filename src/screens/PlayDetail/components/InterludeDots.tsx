@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react'
-import { View, type ViewStyle } from 'react-native'
+import { type ViewStyle } from 'react-native'
 import Animated, {
   interpolateColor,
   useAnimatedStyle,
@@ -25,11 +25,15 @@ const LIGHT_TAIL_MS = 420
 const DOT_COLOR_DURATION_MS = 320
 const OUT_DURATION_MS = 320
 
-export const isBreathingInterlude = (startTimeMs: number, endTimeMs: number) =>
-  Number.isFinite(endTimeMs) &&
-  startTimeMs >= 0 &&
-  endTimeMs > startTimeMs &&
-  endTimeMs - startTimeMs > INTERLUDE_MIN_GAP_MS
+export const isBreathingInterlude = (startTimeMs: number, endTimeMs: number) => {
+  'worklet'
+  return (
+    Number.isFinite(endTimeMs) &&
+    startTimeMs >= 0 &&
+    endTimeMs > startTimeMs &&
+    endTimeMs - startTimeMs > INTERLUDE_MIN_GAP_MS
+  )
+}
 
 function clamp(min: number, current: number, max: number) {
   'worklet'
@@ -39,6 +43,16 @@ function clamp(min: number, current: number, max: number) {
 function easeOutCubic(x: number) {
   'worklet'
   return 1 - (1 - x) ** 3
+}
+
+export const interludeFrame = (positionMs: number, startTimeMs: number, endTimeMs: number) => {
+  'worklet'
+  if (!isBreathingInterlude(startTimeMs, endTimeMs)) return 0
+  const opening = easeOutCubic(
+    clamp(0, (positionMs - startTimeMs - APPEAR_DELAY_MS) / APPEAR_DURATION_MS, 1)
+  )
+  const closing = clamp(0, (endTimeMs - positionMs) / OUT_DURATION_MS, 1)
+  return opening * closing
 }
 
 function useDotStyle(
@@ -66,6 +80,7 @@ export default memo(function InterludeDots({
   fontSize,
   lineHeight,
   align,
+  offsetY = 0,
 }: {
   startTimeMs: number
   endTimeMs: number
@@ -74,6 +89,7 @@ export default memo(function InterludeDots({
   fontSize: number
   lineHeight?: number
   align?: LyricAlign
+  offsetY?: number
 }) {
   const positionMs = useMemo(() => getCurrentPositionMsShared(), [])
   const px = setSpText(fontSize)
@@ -84,28 +100,32 @@ export default memo(function InterludeDots({
   const lightDuration = Math.max(1, endTimeMs - startTimeMs - LIGHT_TAIL_MS)
 
   const elapsed = useDerivedValue(() => positionMs.value - startTimeMs, [startTimeMs])
-  const appear = useDerivedValue(() => {
-    'worklet'
-    return easeOutCubic(
-      clamp(0, (elapsed.value - APPEAR_DELAY_MS) / APPEAR_DURATION_MS, 1)
-    )
-  }, [elapsed])
-  const out = useDerivedValue(() => {
-    'worklet'
-    return clamp(0, (positionMs.value - endTimeMs) / OUT_DURATION_MS, 1)
-  }, [endTimeMs])
+  const frame = useDerivedValue(
+    () => interludeFrame(positionMs.value, startTimeMs, endTimeMs),
+    [startTimeMs, endTimeMs]
+  )
+
+  const containerStyle = useAnimatedStyle(
+    () => ({
+      height: placeholderHeight * frame.value,
+    }),
+    [placeholderHeight]
+  )
 
   const rowStyle = useAnimatedStyle(() => {
     'worklet'
-    const scale = appear.value * (1 - out.value)
+    const scale = frame.value
     const translateX =
       align === 'left'
         ? (rowWidth * (scale - 1)) / 2
         : align === 'right'
           ? (rowWidth * (1 - scale)) / 2
           : 0
-    return { opacity: scale, transform: [{ scale }, { translateX }] }
-  }, [align, rowWidth])
+    return {
+      opacity: scale,
+      transform: [{ scale }, { translateX }, { translateY: offsetY }],
+    }
+  }, [align, rowWidth, offsetY])
 
   const dot0Style = useDotStyle(elapsed, lightDuration, 0, unplayedColor, playedColor)
   const dot1Style = useDotStyle(elapsed, lightDuration, 1, unplayedColor, playedColor)
@@ -118,12 +138,16 @@ export default memo(function InterludeDots({
   }
 
   return (
-    <View
-      style={{
-        height: placeholderHeight,
-        justifyContent: 'center',
-        alignItems: getFlexAlign(align),
-      }}
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        {
+          overflow: 'hidden',
+          justifyContent: 'center',
+          alignItems: getFlexAlign(align),
+        },
+        containerStyle,
+      ]}
     >
       <Animated.View
         style={[
@@ -139,6 +163,6 @@ export default memo(function InterludeDots({
         <Animated.View style={[dotBase, dot1Style]} />
         <Animated.View style={[dotBase, dot2Style]} />
       </Animated.View>
-    </View>
+    </Animated.View>
   )
 })

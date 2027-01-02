@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react'
 import { View, type TextStyle } from 'react-native'
-import { Skia, type FontWeight } from '@shopify/react-native-skia'
+import { Skia, type FontWeight, type SkTypeface, type SkTypefaceFontProvider } from '@shopify/react-native-skia'
 import {
   useAnimatedReaction,
   useDerivedValue,
@@ -11,6 +11,7 @@ import SplitLyricText from './SplitLyricText'
 import Text from '@/components/common/Text'
 import { setSpText } from '@/utils/pixelRatio'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
+import { useQueTypeface } from '@/core/queLyricFont'
 
 interface SkiaWordLineProps {
   text: string
@@ -42,23 +43,50 @@ const parseWeight = (weight: string | undefined): number | null => {
 
 const geomCache = new Map<string, Geom>()
 const MAX_GEOM_CACHE = 128
+const SKIA_LYRIC_FAMILY = 'lx_lyric_face'
+const typefaceIds = new WeakMap<object, number>()
+const typefaceProviders = new WeakMap<object, SkTypefaceFontProvider>()
+let typefaceIdSeed = 0
+
+const getTypefaceId = (typeface: SkTypeface) => {
+  let id = typefaceIds.get(typeface)
+  if (id == null) {
+    typefaceIdSeed += 1
+    id = typefaceIdSeed
+    typefaceIds.set(typeface, id)
+  }
+  return id
+}
+
+const getTypefaceProvider = (typeface: SkTypeface) => {
+  let provider = typefaceProviders.get(typeface)
+  if (!provider) {
+    provider = Skia.TypefaceFontProvider.Make()
+    provider.registerFont(typeface, SKIA_LYRIC_FAMILY)
+    typefaceProviders.set(typeface, provider)
+  }
+  return provider
+}
 
 const getGeom = (
   text: string,
   size: number,
   fontWeight: string | undefined,
-  lineHeight: number | undefined
+  lineHeight: number | undefined,
+  typeface: SkTypeface | null
 ): Geom | null => {
+  if (!typeface) return null
   const fontSize = setSpText(size)
   const weight = parseWeight(fontWeight)
-  const key = `${text}|${fontSize}|${weight ?? 0}|${lineHeight ?? 0}`
+  const key = `${text}|${fontSize}|${weight ?? 0}|${lineHeight ?? 0}|${getTypefaceId(typeface)}`
   const cached = geomCache.get(key)
   if (cached) return cached
   try {
-    const builder = Skia.ParagraphBuilder.Make({})
+    const builder = Skia.ParagraphBuilder.Make({}, getTypefaceProvider(typeface))
     builder.pushStyle({
       color: Skia.Color('#000000'),
       fontSize,
+      fontFamilies: [SKIA_LYRIC_FAMILY],
       ...(weight ? { fontStyle: { weight: weight as FontWeight } } : null),
       ...(lineHeight
         ? { heightMultiplier: lineHeight / fontSize, halfLeading: 1 as unknown as boolean }
@@ -113,9 +141,11 @@ const SkiaWordLine = memo(
     rnWidth,
     fallbackWidth,
   }: SkiaWordLineProps) => {
+    const weight = parseWeight(fontWeight)
+    const { typeface } = useQueTypeface((weight ?? 400) >= 600)
     const geom = useMemo(
-      () => getGeom(text, size, fontWeight, lineHeight),
-      [text, size, fontWeight, lineHeight]
+      () => getGeom(text, size, fontWeight, lineHeight, typeface),
+      [text, size, fontWeight, lineHeight, typeface]
     )
     const fallback = fallbackWidth && fallbackWidth > 0 && fallbackWidth < 4096
       ? Math.ceil(fallbackWidth)

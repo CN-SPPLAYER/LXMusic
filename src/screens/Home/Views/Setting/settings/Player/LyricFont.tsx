@@ -28,8 +28,8 @@ export default memo(() => {
         if (!path) return
         try {
           const font = await copyLyricFont(path)
-          await applyLyricFont()
           updateSetting({ 'player.lyricFont': font.path, 'player.lyricFontName': font.name })
+          await applyLyricFont()
           toast(t('lyric_font_import_success'))
         } catch (error: any) {
           toast(t('lyric_font_import_failed', { msg: error.message }))

@@ -18,11 +18,12 @@ export interface TextProps extends _TextProps {
   color?: ColorValue
 }
 
-export const SystemFontContext = createContext(false)
+export const SystemFontContext = createContext<string | null>(null)
 
 const useCustomFontFamily = (): string | undefined => {
   const theme = useTheme()
-  if (useContext(SystemFontContext)) return 'sans-serif'
+  const detailFontFamily = useContext(SystemFontContext)
+  if (detailFontFamily) return detailFontFamily
   return theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
 }
 

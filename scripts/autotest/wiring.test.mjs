@@ -167,23 +167,23 @@ test('播放器不得用临时铺出的行时间生成逐字歌词', () => {
   assert.doesNotMatch(src, /untimedConverted && source === 'wy'/)
 })
 
-test('跨平台逐字补全必须用真实歌词接口，并按整行文本匹配', () => {
-  const src = read('utils/musicSdk/wy/foreignWordLyric.js')
-  assert.match(src, /findMusic/)
-  assert.match(src, /getLyric\(candidate\)\.promise/)
-  assert.match(src, /fitWordsToText\(chosen\.words, line\.text\)/)
-  assert.match(src, /isSameLineTextKey/)
-  assert.match(src, /lineTextKey/)
-  assert.doesNotMatch(src, /tokenize|synthWords|estimateLineDuration/)
+test('网易逐字歌词只接收官方 yrc，禁止跨平台补全', () => {
+  assert.equal(fs.existsSync(path.join(root, 'utils/musicSdk/wy/foreignWordLyric.js')), false)
   const wyLyric = read('utils/musicSdk/wy/lyric.js')
-  assert.match(wyLyric, /fetchForeignWordLyric\(songInfo, info\.lyric, info\.lxlyric\)/)
+  assert.doesNotMatch(wyLyric, /foreignWordLyric/)
+  assert.doesNotMatch(wyLyric, /fetchForeignWordLyric/)
+  assert.doesNotMatch(wyLyric, /findMusic/)
+  assert.match(wyLyric, /body\.yrc\?\.lyric/)
+  assert.match(wyLyric, /getWordLyricResult\(info\.lyric, info\.lxlyric\)/)
+  const wordLyric = read('utils/musicSdk/wy/wordLyric.js')
+  assert.doesNotMatch(wordLyric, /fitWordsToText|remapWordsToText|lineTextKey/)
   const wySdk = read('utils/musicSdk/wy/index.js')
-  assert.match(wySdk, /getLyric\(songInfo\.songmid, songInfo\)/)
+  assert.match(wySdk, /getLyric\(songInfo\.songmid\)/)
 })
 
 test('歌词缓存版本必须升级，清掉历史假逐字数据', () => {
   const src = read('utils/data.ts')
-  assert.match(src, /LYRIC_CACHE_VERSION = 9/)
+  assert.match(src, /LYRIC_CACHE_VERSION = 10/)
 })
 
 test('单行逐字渲染不得被提前 return 挡掉（封面页假逐字的根因）', () => {

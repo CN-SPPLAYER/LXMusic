@@ -30,6 +30,7 @@ import LyricWord from '../components/LyricWord'
 import InterludeDots, { isBreathingInterlude } from '../components/InterludeDots'
 import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
 import usePageScale from './usePageScale'
+import { useQueTypefacePreload } from '@/core/queLyricFont'
 
 type FlatListType = FlatListProps<Line>
 
@@ -192,6 +193,7 @@ const LrcLine = memo(
               fontSize={size}
               lineHeight={lineHeight}
               align={textAlign}
+              offsetY={s(10)}
             />
           ) : null}
         </View>
@@ -228,6 +230,7 @@ const recomputeLyricPrefix = (infos: {
 const wait = async () => new Promise((resolve) => setTimeout(resolve, 100))
 
 export default () => {
+  useQueTypefacePreload()
   const { lyricLines, wordLines } = useLyricLines()
   const { line } = useLrcPlay()
   const lyricColors = useLyricColors()

@@ -216,9 +216,6 @@ const similarityScore = (left, right) => {
 
 const isSameLineText = (left, right) => left === right || similarityScore(left, right) >= SIMILAR_RATIO
 
-export const lineTextKey = (text) => normalizeLineText(text)
-export const isSameLineTextKey = (left, right) => isSameLineText(left, right)
-
 const editScript = (left, right) => {
   const rows = left.length + 1
   const columns = right.length + 1
@@ -473,44 +470,6 @@ const resolveLineFit = (segment, text) => {
     if (sliced) return sliced
   }
   return splitSegmentShape(segment, text)
-}
-
-const remapWordsToText = (words, text) => {
-  const chars = Array.from(text)
-  if (!chars.length) return null
-  const timed = []
-  for (const word of alignWordBounds(words)) {
-    const count = Array.from(word.text).length
-    if (!count) continue
-    for (let index = 0; index < count; index++) {
-      timed.push({
-        start: word.startTime + (index / count) * word.time,
-        end: word.startTime + ((index + 1) / count) * word.time,
-      })
-    }
-  }
-  if (!timed.length) return null
-  const total = timed.length
-  let prevStart = 0
-  return chars.map((char, index) => {
-    const from = Math.min(total - 1, Math.floor((index / chars.length) * total))
-    const to = Math.min(total - 1, Math.floor(((index + 1) / chars.length) * total))
-    const startTime = Math.max(prevStart, Math.max(0, timed[from].start))
-    prevStart = startTime
-    const end = to > from ? timed[to].start : timed[from].end
-    return { text: char, startTime, time: Math.max(1, end - startTime) }
-  })
-}
-
-export const fitWordsToText = (words, text) => {
-  const aligned = alignWordBounds(words)
-  if (!aligned.length || !text) return null
-  const fit = resolveLineFit({ time: 0, words: aligned }, text)
-  if (fit?.length) {
-    const merged = fit.flatMap((segment) => segment.words)
-    if (merged.length) return merged
-  }
-  return remapWordsToText(aligned, text)
 }
 
 const pickLineSegments = (lines, wordMap) => {

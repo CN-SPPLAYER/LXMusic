@@ -7,6 +7,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated'
 import { setSpText } from '@/utils/pixelRatio'
+import { useLyricFontFamily } from '@/core/lyricFont'
 
 interface Props {
   width: number
@@ -21,6 +22,7 @@ interface Props {
 
 export default memo(({ width, clip, text, size, style, played, unplayed, playedOpacity }: Props) => {
   const density = PixelRatio.get()
+  const fontFamily = useLyricFontFamily()
   const fallbackOpacity = useSharedValue(1)
   const opacity = playedOpacity ?? fallbackOpacity
   const edge = useDerivedValue(
@@ -52,7 +54,7 @@ export default memo(({ width, clip, text, size, style, played, unplayed, playedO
     style,
     {
       fontSize: setSpText(size),
-      fontFamily: 'sans-serif',
+      fontFamily,
       width,
       textShadowColor: 'transparent',
       textShadowRadius: 0,

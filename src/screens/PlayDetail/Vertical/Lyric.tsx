@@ -32,6 +32,7 @@ import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
 import { togglePlay } from '@/core/player/player'
 import { useIsPlay } from '@/store/player/hook'
 import { Icon } from '@/components/common/Icon'
+import { useQueTypefacePreload } from '@/core/queLyricFont'
 import LiquidGlass, {
   PLAY_DETAIL_GLASS_SOURCE_ID,
   useLiquidGlassActive,
@@ -206,6 +207,7 @@ const LrcLine = memo(
             fontSize={displaySize}
             lineHeight={lineHeight}
             align={textAlign}
+            offsetY={isSmallWindow ? 6 : 10}
           />
         ) : null}
       </View>
@@ -270,6 +272,7 @@ const recomputeLyricPrefix = (infos: ListLayoutInfo) => {
 const wait = async () => new Promise((resolve) => setTimeout(resolve, 100))
 
 export default ({ active = true }: { active?: boolean }) => {
+  useQueTypefacePreload()
   const { lyricLines, wordLines } = useLyricLines()
   const { line } = useLrcPlay()
   const lyricColors = useLyricColors()

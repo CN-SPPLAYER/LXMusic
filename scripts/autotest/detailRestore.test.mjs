@@ -37,8 +37,8 @@ test('switching A B A ignores both earlier artwork requests even for the same tr
   assert.equal(changes, 1)
 })
 
-test('system font is scoped to detail, including animated text', () => {
-  let detail = false
+test('detail font follows the lyric font family, other pages follow the theme font', () => {
+  let detail = null
   const { default: Text, AnimatedColorText } = load('components/common/Text.tsx', {
     react: { createContext: () => ({}), useContext: () => detail, memo: fn => fn },
     'react-native': { StyleSheet: { compose: (a, b) => ({ ...a, ...b }) }, Text: 'text', Animated: { Text: 'animated' } },
@@ -49,17 +49,19 @@ test('system font is scoped to detail, including animated text', () => {
     '@/utils/pixelRatio': { setSpText: n => n },
   })
   for (const component of [Text, AnimatedColorText]) {
-    detail = false
+    detail = null
     assert.equal(component({}).props.style.fontFamily, 'custom')
-    detail = true
-    assert.equal(component({}).props.style.fontFamily, 'sans-serif')
+    detail = 'Chinese'
+    assert.equal(component({}).props.style.fontFamily, 'Chinese')
+    detail = 'lx_lyric_font'
+    assert.equal(component({}).props.style.fontFamily, 'lx_lyric_font')
   }
 })
 
 test('restored glyph mask follows real timestamps, rewind and completion', () => {
   const clock = { value: 0 }
-  const skia = { Skia: { Color: c => c, ParagraphBuilder: { Make: () => ({
-    pushStyle(style) { assert.equal(style.halfLeading, 1); assert.equal(style.fontFamilies, undefined) }, addText() {},
+  const skia = { Skia: { Color: c => c, TypefaceFontProvider: { Make: () => ({ registerFont() {} }) }, ParagraphBuilder: { Make: () => ({
+    pushStyle(style) { assert.equal(style.halfLeading, 1); assert.deepEqual(style.fontFamilies, ['lx_lyric_face']) }, addText() {},
     build: () => ({ layout() {}, getHeight: () => 30, getRectsForRange: i => [{ x: i * 20, width: 20 }] }),
   }) } } }
   let reaction
@@ -76,6 +78,7 @@ test('restored glyph mask follows real timestamps, rewind and completion', () =>
     },
     '@/core/player/lyricClock': { getCurrentPositionMsShared: () => clock },
     '@/utils/pixelRatio': { setSpText: n => n },
+    '@/core/queLyricFont': { useQueTypeface: () => ({ typeface: {}, syntheticBold: false }) },
     '@shopify/react-native-skia': skia,
   }
   const { default: Line } = load('screens/PlayDetail/components/SkiaWordLine.tsx', baseMocks)

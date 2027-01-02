@@ -14,6 +14,7 @@ const load = file => {
     'react-native': { View: 'view', PixelRatio: { get: () => 3 } },
     'react-native-reanimated': { View: 'animated', Text: 'animated-text', useDerivedValue: fn => ({ get value() { return fn() } }), useAnimatedStyle: fn => fn, useSharedValue: value => ({ value }) },
     '@/components/common/Text': 'text',
+    '@/core/lyricFont': { useLyricFontFamily: () => 'Chinese' },
     '@/utils/pixelRatio': { setSpText: n => n },
   }
   new Function('require', 'exports', code)(id => mocks[id] ?? require(id), mod)
@@ -33,7 +34,7 @@ test('played and unplayed glyphs use disjoint intervals with one common origin a
   assert.equal(rightText.type, 'animated-text')
   assert.equal(leftText.props.style[0], rightText.props.style[0])
   assert.equal(leftText.props.style[1].textShadowRadius, 0)
-  assert.equal(leftText.props.style[1].fontFamily, 'sans-serif')
+  assert.equal(leftText.props.style[1].fontFamily, 'Chinese')
   assert.equal(leftText.props.style[1].fontSize, 18)
   assert.equal(leftText.props.style[2].color, '#ff0000')
   assert.equal(rightText.props.style[2].color, '#ffffff')

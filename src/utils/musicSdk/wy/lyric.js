@@ -3,7 +3,6 @@ import { eapi } from './utils/crypto'
 import { getLogFilter } from '@/utils/debugLog'
 import { formatWordLyricTime } from '../lyricTimeFormat'
 import { getWordLyricResult } from './wordLyric'
-import { fetchForeignWordLyric } from './foreignWordLyric'
 
 const eapiRequest = (url, data) => {
   return httpFetch('https://interface3.music.163.com/eapi/song/lyric/v1', {
@@ -264,7 +263,7 @@ const fixTimeLabel = (lrc, tlrc, romalrc) => {
   return { lrc, tlrc, romalrc }
 }
 
-const getLyricWithRetry = (songmid, songInfo = null) => {
+const getLyricWithRetry = (songmid) => {
   const requestObj = eapiRequest('/api/song/lyric/v1', {
     id: songmid,
     cp: false,
@@ -280,7 +279,7 @@ const getLyricWithRetry = (songmid, songInfo = null) => {
   const promise = new Promise((resolve, reject) => {
     const attempt = (num) => {
       requestObj.promise
-        .then(async ({ body, statusCode }) => {
+        .then(({ body, statusCode }) => {
           if (statusCode !== 200 || body.code !== 200) {
             throw new Error('获取歌词响应码无效')
           }
@@ -304,9 +303,6 @@ const getLyricWithRetry = (songmid, songInfo = null) => {
             const wordResult = getWordLyricResult(info.lyric, info.lxlyric)
             info.lyric = wordResult.lyric
             info.lxlyric = wordResult.lxlyric
-            try {
-              info.lxlyric = await fetchForeignWordLyric(songInfo, info.lyric, info.lxlyric)
-            } catch {}
             resolve(info)
         } else {
             if (getLogFilter('lyric')) {
@@ -355,7 +351,7 @@ const getLyricWithRetry = (songmid, songInfo = null) => {
   }
 }
 
-export default (songmid, songInfo) => {
-  return getLyricWithRetry(songmid, songInfo)
+export default (songmid) => {
+  return getLyricWithRetry(songmid)
 }
 

@@ -42,7 +42,7 @@ const wy = {
     return apis('wy').getMusicUrl(songInfo, qualityToRequest)
   },
   getLyric(songInfo) {
-    return getLyric(songInfo.songmid, songInfo)
+    return getLyric(songInfo.songmid)
   },
   getPic(songInfo) {
     const requestObj = getMusicInfo(songInfo.songmid)
