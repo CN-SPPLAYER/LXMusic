@@ -186,19 +186,13 @@ test('歌词缓存版本必须升级，清掉历史假逐字数据', () => {
   assert.match(src, /LYRIC_CACHE_VERSION = 10/)
 })
 
-test('单行逐字渲染不得被提前 return 挡掉（封面页假逐字的根因）', () => {
+test('单行逐字渲染走 SkiaWordLine 与 LineWord，不依赖多行测量', () => {
   const src = read('screens/PlayDetail/components/LyricWord.tsx')
-  assert.ok(
-    !/useLayoutEffect\(\(\) => \{\s*if \(numberOfLines === 1\) return/.test(src),
-    '不能再用 `if (numberOfLines === 1) return` 提前退出：textLines 会一直为空，单行模式拿不到 Skia 逐字数据'
-  )
-  assert.match(
-    src,
-    /if \(scrollWhenOverflow \|\| numberOfLines === 1\) \{[\s\S]{0,200}setTextLines\(\[\{ text, start: 0, end: text\.length \}\]\)/
-  )
-  assert.match(src, /if \(numberOfLines === 1 && !scrollWhenOverflow\) \{[\s\S]{0,900}renderScrollLine\(\)/)
+  assert.match(src, /if \(numberOfLines === 1 && !scrollWhenOverflow\) \{[\s\S]{0,1200}<SkiaWordLine/)
+  assert.match(src, /charStartMs && isActive/)
+  assert.match(src, /<LineWord/)
+  assert.match(src, /progressWords=\{followWords\}/)
 })
-
 test('逐字行时间标签必须走统一实现，禁止各平台各自补零', () => {
   const wy = read('utils/musicSdk/wy/lyric.js')
   const mg = read('utils/musicSdk/mg/lyric.js')
@@ -239,16 +233,16 @@ test('第2页逐字走 QueMusic 软边填充抬升，第1页与封面走 SkiaWor
   assert.match(fill, /Skia\.ParagraphBuilder\.Make/)
   assert.match(fill, /getRectsForRange\(i, i \+ 1\)/)
   assert.match(fill, /const clip = useDerivedValue\(\(\) =>/)
-  assert.match(fill, /useAnimatedStyle\(\(\) => \(\{ width: clip\.value \}\)\)/)
-  assert.match(fill, /const t1 = isLast \? lineEndTime : times\[index \+ 1\]/)
+  assert.match(fill, /<SplitLyricText/)
+  assert.match(fill, /clip=\{clip\}/)
+  assert.match(fill, /const t1 = isLast \? lineEndTime : times\[i \+ 1\]/)
   const karaoke = read('screens/PlayDetail/components/KaraokeLine.tsx')
   assert.match(karaoke, /<SkiaWordLine/)
   const lineSrc = read('screens/PlayDetail/components/LyricWord.tsx')
-  assert.match(lineSrc, /<KaraokeLine/)
+  assert.match(lineSrc, /<SkiaWordLine/)
   const driver = read('screens/PlayDetail/components/LyricAnimDriver.ts')
   assert.match(driver, /setNativeProps/)
 })
-
 test('桌面逐字必须左右双裁切，禁止叠加模式覆盖未读白字', () => {
   const javaRoot = path.resolve(
     process.cwd(),

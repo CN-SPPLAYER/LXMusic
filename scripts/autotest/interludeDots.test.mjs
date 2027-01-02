@@ -50,10 +50,9 @@ test('interlude dots animate their own height and center inside the lyric gap', 
   assert.match(dotsSrc, /height: placeholderHeight \* frame\.value/)
   assert.match(dotsSrc, /overflow: 'hidden'/)
   assert.match(dotsSrc, /translateY: offsetY/)
-  const vertical = fs.readFileSync('src/screens/PlayDetail/Vertical/Lyric.tsx', 'utf8')
-  assert.match(vertical, /offsetY=\{isSmallWindow \? 6 : 10\}/)
-  const horizontal = fs.readFileSync('src/screens/PlayDetail/Horizontal/Lyric.tsx', 'utf8')
-  assert.match(horizontal, /offsetY=\{s\(10\)\}/)
+  const list = fs.readFileSync('src/screens/PlayDetail/components/QueLyricList.tsx', 'utf8')
+  assert.match(list, /<InterludeDots/)
+  assert.doesNotMatch(list, /offsetY=/)
 })
 
 test('play detail lyric text uses the built-in lyric font family', () => {

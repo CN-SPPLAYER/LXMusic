@@ -129,7 +129,7 @@ test('only the current list row owns a timed renderer, including after a backwar
     './QueWordLine': exports.default,
     './InterludeDots': dots,
     './CreditAvatars': 'credits',
-    './LyricWord': 'fallback', '@/components/common/Text': 'plain',
+    './LyricWord': 'fallback', '@/components/common/Text': 'plain', './PlayLine': 'playline',
   }
   const listModule = {}
   const source = babel.transformFileSync('src/screens/PlayDetail/components/QueLyricList.tsx', {
@@ -144,11 +144,19 @@ test('only the current list row owns a timed renderer, including after a backwar
     const list = page.props.children
     const target = Math.max(0, activeLine) * 48
     list.props.onContentSizeChange(360, height + 20)
-    assert.equal(reaction(), Math.min(target, 20))
-    list.props.onContentSizeChange(360, height - 1)
-    assert.equal(reaction(), 0)
-    list.props.onContentSizeChange(360, height + 500)
-    assert.ok(Math.abs(reaction() - target) < 0.001)
+    if (activeLine < 0) {
+      assert.equal(reaction(), null)
+      list.props.onContentSizeChange(360, height - 1)
+      assert.equal(reaction(), null)
+      list.props.onContentSizeChange(360, height + 500)
+      assert.equal(reaction(), null)
+    } else {
+      assert.equal(reaction(), Math.min(target, 20))
+      list.props.onContentSizeChange(360, height - 1)
+      assert.equal(reaction(), 0)
+      list.props.onContentSizeChange(360, height + 500)
+      assert.ok(Math.abs(reaction() - target) < 0.001)
+    }
     assert.equal(list.props.getItemLayout, undefined)
     const timed = []
     lyricLines.forEach((item, index) => {

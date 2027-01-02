@@ -17,6 +17,7 @@ import Text from '@/components/common/Text'
 import SplitLyricText from './SplitLyricText'
 import SkiaWordLine from './SkiaWordLine'
 import { type Word } from '@/plugins/lyric'
+import { wordProgressRatio } from '@/plugins/wordLineTable'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 
 interface LyricWordProps {
@@ -36,6 +37,7 @@ interface LyricWordProps {
   total?: number
   scrollWhenOverflow?: boolean
   rowLabel?: string
+  progressWords?: Word[] | null
 }
 
 interface LineWordProps extends LyricWordProps {
@@ -45,6 +47,7 @@ interface LineWordProps extends LyricWordProps {
 const LineWord = memo(({
   text, lineTime, total, unplayedColor, playedColor, size, textAlign,
   fontWeight = '400', lineHeight, isActive = false, playedActive = isActive, interludeStart = 0,
+  progressWords = null,
 }: LineWordProps) => {
   const [measurement, setMeasurement] = useState({ text, size, fontWeight, width: 0 })
   const width = measurement.text === text && measurement.size === size && measurement.fontWeight === fontWeight
@@ -64,9 +67,13 @@ const LineWord = memo(({
     [playedActive, interludeStart]
   )
   const clip = useDerivedValue(() => {
+    'worklet'
+    if (progressWords?.length) {
+      return width * wordProgressRatio(progressWords, position.value - lineTime)
+    }
     const progress = total > 0 ? (position.value - lineTime) / total : 0
     return width * Math.max(0, Math.min(1, progress))
-  }, [position, lineTime, total, width])
+  }, [position, lineTime, total, width, progressWords])
   const style: TextStyle = { textAlign, fontWeight: fontWeight as TextStyle['fontWeight'], lineHeight }
   const alignSelf = textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
   return (
@@ -222,7 +229,11 @@ const MeasuredLyricWord = ({
   }, [words])
 
   const totalCharCount = wordRanges.length ? wordRanges[wordRanges.length - 1].end : 0
-  const isWordsForThisText = totalCharCount > 0 && totalCharCount === text.length
+  const isWordsForThisText =
+    totalCharCount > 0 &&
+    totalCharCount === text.length &&
+    words?.map((word) => word.text).join('') === text
+  const followWords = !isWordsForThisText && words?.length ? words : null
   const wholeTotal = words?.length
     ? words[words.length - 1].startTime + words[words.length - 1].time
     : 4000
@@ -343,6 +354,7 @@ const MeasuredLyricWord = ({
         <LineWord
           text={text}
           words={null}
+          progressWords={followWords}
           lineTime={lineTime}
           total={total ?? wholeTotal}
           unplayedColor={unplayedColor}
@@ -390,6 +402,7 @@ const MeasuredLyricWord = ({
         <LineWord
           text={text}
           words={null}
+          progressWords={followWords}
           lineTime={lineTime}
           total={total ?? wholeTotal ?? 4000}
           unplayedColor={unplayedColor}
@@ -445,8 +458,9 @@ const MeasuredLyricWord = ({
         key={i}
         text={line.text}
         words={null}
-        lineTime={lineTime + lineRanges[i].lineStartTime}
-        total={lineRanges[i].total}
+        progressWords={followWords}
+        lineTime={followWords ? lineTime : lineTime + lineRanges[i].lineStartTime}
+        total={followWords ? total ?? wholeTotal ?? 4000 : lineRanges[i].total}
         unplayedColor={unplayedColor}
         playedColor={usedPlayedColor}
         size={size}
@@ -537,6 +551,7 @@ const MeasuredLyricWord = ({
             <LineWord
               text={text}
               words={null}
+              progressWords={followWords}
               lineTime={lineTime}
               total={total ?? wholeTotal}
               unplayedColor={unplayedColor}

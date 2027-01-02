@@ -79,6 +79,26 @@ const matchByIndex = (
   }
 }
 
+export const wordProgressRatio = (words: Word[], elapsedMs: number): number => {
+  'worklet'
+  if (!words?.length) return 0
+  let total = 0
+  for (const word of words) total += word.text.length
+  if (!total) return 0
+  let index = 0
+  for (const word of words) {
+    const length = word.text.length
+    if (elapsedMs < word.startTime) return index / total
+    if (word.time <= 0 || elapsedMs >= word.startTime + word.time) {
+      index += length
+      continue
+    }
+    const fraction = (elapsedMs - word.startTime) / word.time
+    return (index + Math.min(1, Math.max(0, fraction)) * length) / total
+  }
+  return index / total
+}
+
 export const buildWordLineTable = (
   lines: Lines,
   parsed: { time: number; words: Word[] }[]

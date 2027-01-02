@@ -18,7 +18,7 @@ const code = babel.transformFileSync(source, {
 }).code
 const mod = { exports: {} }
 new Function('module', 'exports', code)(mod, mod.exports)
-const { buildWordLineTable } = mod.exports
+const { buildWordLineTable, wordProgressRatio } = mod.exports
 
 test('a nearby empty row cannot consume timing; preserve displayed spacing and punctuation', () => {
   const words = [{ text: 'one', startTime: 50, time: 200 }, { text: 'two', startTime: 450, time: 300 }]
@@ -101,4 +101,21 @@ test('one matching line must not discard other uniquely aligned word rows with a
   const rows = [1000, 3000, 5000].map((time,i) => ({ time, text: 'ABC'[i] }))
   const parsed = rows.map(({time,text},i) => ({time: time + i * 500, words: [{text,startTime: 0,time: 300}]}))
   assert.deepEqual(buildWordLineTable(rows, parsed), parsed.map(line => line.words))
+})
+
+test('翻译进度跟随主歌词逐字进度，主歌词读完翻译即读完', () => {
+  const words = [
+    { text: '第一', startTime: 0, time: 400 },
+    { text: '条', startTime: 400, time: 300 },
+    { text: '歌词', startTime: 700, time: 500 },
+  ]
+  assert.equal(wordProgressRatio([], 100), 0)
+  assert.equal(wordProgressRatio(words, -100), 0)
+  assert.equal(wordProgressRatio(words, 200), 0.2)
+  assert.equal(wordProgressRatio(words, 400), 0.4)
+  assert.equal(wordProgressRatio(words, 550), 0.5)
+  assert.equal(wordProgressRatio(words, 700), 0.6)
+  assert.equal(wordProgressRatio(words, 950), 0.8)
+  assert.equal(wordProgressRatio(words, 1200), 1)
+  assert.equal(wordProgressRatio(words, 9000), 1)
 })

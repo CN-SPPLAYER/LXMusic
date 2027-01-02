@@ -1,10 +1,8 @@
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { TouchableOpacity, View } from 'react-native'
 import Animated, {
   cancelAnimation,
   Easing,
-  Extrapolation,
-  interpolate,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -12,7 +10,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { isCurrentWordLyricForced, useLrcPlay, useLyricLines } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
-import { scaleSizeW, setSpText } from '@/utils/pixelRatio'
+import { setSpText } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
@@ -23,10 +21,8 @@ import useLyricColors from '@/utils/hooks/useLyricColors'
 const CONTAINER_PADDING_VERTICAL = 10
 const MAX_PREVIEW_LINES = 12
 
-const SLIDE_OUT = scaleSizeW(12)
-const SLIDE_IN = scaleSizeW(16)
 const HANDOFF_TIMING = {
-  duration: 260,
+  duration: 300,
   easing: Easing.bezier(0.25, 0.1, 0.25, 1),
 }
 const SEEK_HANDOFF_TIMING = {
@@ -80,6 +76,8 @@ const MiniLyric = ({
   const handoff = useSharedValue(1)
   const direction = useSharedValue(1)
   const slideMotion = useSharedValue(1)
+  const slideDistance = useSharedValue(0)
+  const pendingTimingRef = useRef(HANDOFF_TIMING)
 
   const finishHandoff = useCallback((transitionId: number) => {
     if (transitionId !== transitionIdRef.current) return
@@ -94,7 +92,6 @@ const MiniLyric = ({
     if (!changed && prev === activeLine) return
 
     transitionIdRef.current += 1
-    const transitionId = transitionIdRef.current
     cancelAnimation(handoff)
 
     if (
@@ -114,21 +111,26 @@ const MiniLyric = ({
     }
 
     const delta = activeLine - prev
+    const outgoing = lyricLines[prev]
+    const outgoingRows = 1 + (outgoing.extendedLyrics[0]?.trim() ? 1 : 0)
     direction.value = delta >= 0 ? 1 : -1
     slideMotion.value = Math.abs(delta) === 1 ? 1 : 0
+    slideDistance.value = rowLineHeight * outgoingRows
+    pendingTimingRef.current = Math.abs(delta) === 1 ? HANDOFF_TIMING : SEEK_HANDOFF_TIMING
     transitionRunningRef.current = true
     displayIndexRef.current = activeLine
     setOutgoingIndex(prev)
     setDisplayIndex(activeLine)
+  }, [activeLine, lyricLines, handoff, direction, slideMotion, slideDistance, rowLineHeight])
+
+  useLayoutEffect(() => {
+    if (outgoingIndex == null) return
+    const transitionId = transitionIdRef.current
     handoff.value = 0
-    handoff.value = withTiming(
-      1,
-      Math.abs(delta) === 1 ? HANDOFF_TIMING : SEEK_HANDOFF_TIMING,
-      (finished) => {
-        if (finished) runOnJS(finishHandoff)(transitionId)
-      }
-    )
-  }, [activeLine, lyricLines, handoff, direction, slideMotion, finishHandoff])
+    handoff.value = withTiming(1, pendingTimingRef.current, (finished) => {
+      if (finished) runOnJS(finishHandoff)(transitionId)
+    })
+  }, [outgoingIndex, handoff, finishHandoff])
 
   const rows: MiniRow[] | null = useMemo(() => {
     if (!availableHeight || availableHeight <= 0) return null
@@ -160,29 +162,28 @@ const MiniLyric = ({
     return { lineTime: line?.time ?? 0, total: total > 0 ? total : 4000 }
   }
 
-  const outgoingStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(handoff.value, [0, 0.4, 1], [1, 0, 0], Extrapolation.CLAMP),
-    transform: [
-      {
-        translateY:
-          -direction.value *
-          slideMotion.value *
-          interpolate(handoff.value, [0, 0.4, 1], [0, SLIDE_OUT, SLIDE_OUT], Extrapolation.CLAMP),
-      },
-    ],
-  }))
+  const outgoingStyle = useAnimatedStyle(() => {
+    const progress = handoff.value
+    return {
+      opacity: 1 - progress,
+      transform: [
+        { translateY: -direction.value * slideMotion.value * slideDistance.value * progress },
+      ],
+    }
+  })
 
-  const incomingStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(handoff.value, [0, 0.25, 0.8, 1], [0, 0, 1, 1], Extrapolation.CLAMP),
-    transform: [
-      {
-        translateY:
-          direction.value *
-          slideMotion.value *
-          interpolate(handoff.value, [0, 0.25, 1], [SLIDE_IN, SLIDE_IN, 0], Extrapolation.CLAMP),
-      },
-    ],
-  }))
+  const incomingStyle = useAnimatedStyle(() => {
+    const progress = handoff.value
+    return {
+      opacity: progress,
+      transform: [
+        {
+          translateY:
+            direction.value * slideMotion.value * slideDistance.value * (1 - progress),
+        },
+      ],
+    }
+  })
 
   const renderLine = (index: number, opts: { karaoke: boolean; dim: boolean }) => {
     const line = lyricLines[index]
@@ -296,6 +297,7 @@ const styles = createStyle({
   },
   stage: {
     position: 'relative',
+    overflow: 'hidden',
   },
   layer: {
     position: 'absolute',
