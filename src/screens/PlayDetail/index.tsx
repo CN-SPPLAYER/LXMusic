@@ -63,21 +63,6 @@ export default ({ componentId }: { componentId: string }) => {
     laidOutRef.current = true
   }, [])
 
-  const [mountedDirs, setMountedDirs] = useState(() => ({
-    vertical: !isHorizontalMode,
-    horizontal: isHorizontalMode,
-  }))
-  useEffect(() => {
-    setMountedDirs((prev) =>
-      isHorizontalMode
-        ? prev.horizontal
-          ? prev
-          : { ...prev, horizontal: true }
-        : prev.vertical
-          ? prev
-          : { ...prev, vertical: true }
-    )
-  }, [isHorizontalMode])
 
   const applyProfile = useCallback(() => {
     const activation = activatePlayDetailProfile(style, isHorizontalMode, profiles, componentId)
@@ -124,27 +109,19 @@ export default ({ componentId }: { componentId: string }) => {
       <StatusBar />
       <View style={styles.stack} onLayout={handleRootLayout} collapsable={false}>
         <OverlayHostProvider>
-          {mountedDirs.vertical ? (
-            <View
-              style={[styles.layer, isHorizontalMode ? styles.layerHidden : null]}
-              pointerEvents={isHorizontalMode ? 'none' : 'auto'}
-            >
-              <ErrorBoundary title="播放详情页渲染失败">
-                <Vertical key="play-detail-vertical" componentId={componentId} />
-              </ErrorBoundary>
-            </View>
-          ) : null}
-          {mountedDirs.horizontal ? (
-            <View
-              style={[styles.layer, isHorizontalMode ? null : styles.layerHidden]}
-              pointerEvents={isHorizontalMode ? 'auto' : 'none'}
-            >
+          {isHorizontalMode ? (
+            <View style={styles.layer}>
               <ErrorBoundary title="播放详情页渲染失败">
                 <Horizontal key="play-detail-horizontal" componentId={componentId} />
               </ErrorBoundary>
             </View>
-          ) : null}
-          {}
+          ) : (
+            <View style={styles.layer}>
+              <ErrorBoundary title="播放详情页渲染失败">
+                <Vertical key="play-detail-vertical" componentId={componentId} />
+              </ErrorBoundary>
+            </View>
+          )}
           <EqualizerPopup />
         </OverlayHostProvider>
       </View>
@@ -167,7 +144,4 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
 
-  layerHidden: {
-    opacity: 0,
-  },
 })

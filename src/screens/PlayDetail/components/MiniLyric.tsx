@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { TouchableOpacity, View } from 'react-native'
+import { TouchableOpacity, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native'
 import Animated, {
   cancelAnimation,
   Easing,
@@ -16,6 +16,8 @@ import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import LyricWord from './LyricWord'
+import QueWordLine from './QueWordLine'
+import { buildSyncedWords } from './syncedWordLyric'
 import useLyricColors from '@/utils/hooks/useLyricColors'
 
 const CONTAINER_PADDING_VERTICAL = 10
@@ -25,16 +27,11 @@ const HANDOFF_TIMING = {
   duration: 300,
   easing: Easing.bezier(0.25, 0.1, 0.25, 1),
 }
-const SEEK_HANDOFF_TIMING = {
-  duration: 140,
-  easing: Easing.out(Easing.quad),
-}
 
 type MiniRow = {
   index: number
   text: string
   trans: string | null
-  active: boolean
 }
 
 const MiniLyric = ({
@@ -49,20 +46,27 @@ const MiniLyric = ({
   availableHeight?: number
 }) => {
   const theme = useTheme()
+  const { width: windowWidth } = useWindowDimensions()
   const { line: activeLine } = useLrcPlay()
   const { lyricLines, wordLines } = useLyricLines()
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
   const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
+  const isLyricBold = useSettingValue('player.isLyricBold')
   const textAlign = usePlayDetailProfileValue('playDetail.style.miniLyricAlign')
   const miniLyricFontSize = usePlayDetailProfileValue('playDetail.style.miniLyricFontSize')
 
+  const [containerWidth, setContainerWidth] = useState(0)
   const fontSize = miniLyricFontSize / 10
-  const rowLineHeight = Math.ceil(setSpText(fontSize) * 1.45)
+  const skiaFontSize = setSpText(fontSize)
+  const rowLineHeight = Math.ceil(skiaFontSize * 1.45)
+  const lyricWidth = Math.max(1, (containerWidth > 0 ? containerWidth : windowWidth) - 40)
+  const fontWeight = isLyricBold ? ('700' as const) : ('400' as const)
 
   const lyricColors = useLyricColors()
   const activeColor = lyricColors?.active ?? (theme.isDark ? theme['c-font'] : theme['c-primary'])
   const unplayedColor = lyricColors?.wordUnplayed ?? theme['c-300']
   const translationColor = lyricColors?.activeTranslation ?? activeColor
+  const translationUnplayed = lyricColors?.inactiveTranslation ?? unplayedColor
   const placeholderColor = lyricColors?.inactiveTranslation ?? theme['c-font-label']
 
   const [displayed, setDisplayIndex] = useState(activeLine)
@@ -70,14 +74,17 @@ const MiniLyric = ({
   const sameSong = linesRef.current === lyricLines
   const displayIndex = sameSong ? displayed : activeLine
   const [outgoingIndex, setOutgoingIndex] = useState<number | null>(null)
+  const [slideDirection, setSlideDirection] = useState(1)
   const displayIndexRef = useRef(activeLine)
   const transitionIdRef = useRef(0)
   const transitionRunningRef = useRef(false)
   const handoff = useSharedValue(1)
-  const direction = useSharedValue(1)
-  const slideMotion = useSharedValue(1)
-  const slideDistance = useSharedValue(0)
-  const pendingTimingRef = useRef(HANDOFF_TIMING)
+  const outgoingReadOpacity = useSharedValue(1)
+
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
+    const width = event.nativeEvent.layout.width
+    if (width > 0) setContainerWidth((prev) => Math.abs(prev - width) < 0.5 ? prev : width)
+  }, [])
 
   const finishHandoff = useCallback((transitionId: number) => {
     if (transitionId !== transitionIdRef.current) return
@@ -94,13 +101,15 @@ const MiniLyric = ({
     transitionIdRef.current += 1
     cancelAnimation(handoff)
 
+    const adjacent = Math.abs(activeLine - prev) === 1
     if (
       changed ||
       activeLine < 0 ||
       prev < 0 ||
       !lyricLines[prev] ||
       !lyricLines[activeLine] ||
-      transitionRunningRef.current
+      transitionRunningRef.current ||
+      !adjacent
     ) {
       transitionRunningRef.current = false
       displayIndexRef.current = activeLine
@@ -111,41 +120,35 @@ const MiniLyric = ({
     }
 
     const delta = activeLine - prev
-    const outgoing = lyricLines[prev]
-    const outgoingRows = 1 + (outgoing.extendedLyrics[0]?.trim() ? 1 : 0)
-    direction.value = delta >= 0 ? 1 : -1
-    slideMotion.value = Math.abs(delta) === 1 ? 1 : 0
-    slideDistance.value = rowLineHeight * outgoingRows
-    pendingTimingRef.current = Math.abs(delta) === 1 ? HANDOFF_TIMING : SEEK_HANDOFF_TIMING
+    setSlideDirection(delta >= 0 ? 1 : -1)
     transitionRunningRef.current = true
     displayIndexRef.current = activeLine
     setOutgoingIndex(prev)
     setDisplayIndex(activeLine)
-  }, [activeLine, lyricLines, handoff, direction, slideMotion, slideDistance, rowLineHeight])
+  }, [activeLine, lyricLines, handoff])
 
   useLayoutEffect(() => {
     if (outgoingIndex == null) return
     const transitionId = transitionIdRef.current
     handoff.value = 0
-    handoff.value = withTiming(1, pendingTimingRef.current, (finished) => {
+    handoff.value = withTiming(1, HANDOFF_TIMING, (finished) => {
       if (finished) runOnJS(finishHandoff)(transitionId)
     })
   }, [outgoingIndex, handoff, finishHandoff])
 
-  const rows: MiniRow[] | null = useMemo(() => {
-    if (!availableHeight || availableHeight <= 0) return null
-    const usable = availableHeight - CONTAINER_PADDING_VERTICAL * 2
-    const maxRows = Math.max(1, Math.floor(usable / rowLineHeight))
+  const rows = useMemo<MiniRow[]>(() => {
+    const maxRows = availableHeight && availableHeight > 0
+      ? Math.max(1, Math.min(MAX_PREVIEW_LINES, Math.floor((availableHeight - CONTAINER_PADDING_VERTICAL * 2) / rowLineHeight)))
+      : 1
     const out: MiniRow[] = []
     let usedRows = 0
     for (let i = displayIndex < 0 ? 0 : displayIndex; i < lyricLines.length; i++) {
-      if (out.length >= MAX_PREVIEW_LINES) break
       const line = lyricLines[i]
       if (!line) break
-      const trans = line.extendedLyrics.length > 0 ? line.extendedLyrics[0] : null
-      const need = 1 + (trans ? 1 : 0)
-      if (usedRows + need > maxRows) break
-      out.push({ index: i, text: line.text, trans, active: i === displayIndex })
+      const trans = line.extendedLyrics.find((lrc) => lrc.trim() !== '') ?? null
+      const need = trans ? 2 : 1
+      if (out.length > 0 && usedRows + need > maxRows) break
+      out.push({ index: i, text: line.text, trans })
       usedRows += need
     }
     return out
@@ -159,72 +162,120 @@ const MiniLyric = ({
       : 4000
     const nextTime = lyricLines[index + 1]?.time ?? Infinity
     const total = Math.min(wordTotal, nextTime - (line?.time ?? 0))
-    return { lineTime: line?.time ?? 0, total: total > 0 ? total : 4000 }
+    return {
+      lineTime: line?.time ?? 0,
+      total: total > 0 ? total : 4000,
+      nextLineTime: nextTime,
+    }
   }
 
-  const outgoingStyle = useAnimatedStyle(() => {
+  const outgoingLyric = sameSong && outgoingIndex != null ? lyricLines[outgoingIndex] : null
+  const outgoingTrans = outgoingLyric?.extendedLyrics.find((lrc) => lrc.trim() !== '') ?? null
+  const outgoingHeight = outgoingLyric ? rowLineHeight * (1 + (outgoingTrans ? 1 : 0)) : 0
+  const visibleRows = rows.reduce((count, row) => count + (row.trans ? 2 : 1), 0)
+  const trackStyle = useAnimatedStyle(() => {
     const progress = handoff.value
-    return {
-      opacity: 1 - progress,
-      transform: [
-        { translateY: -direction.value * slideMotion.value * slideDistance.value * progress },
-      ],
-    }
-  })
+    const distance = slideDirection >= 0
+      ? outgoingHeight * progress
+      : visibleRows * rowLineHeight * (1 - progress)
+    return { transform: [{ translateY: -distance }] }
+  }, [outgoingHeight, slideDirection, visibleRows, rowLineHeight])
 
-  const incomingStyle = useAnimatedStyle(() => {
-    const progress = handoff.value
-    return {
-      opacity: progress,
-      transform: [
-        {
-          translateY:
-            direction.value * slideMotion.value * slideDistance.value * (1 - progress),
-        },
-      ],
-    }
-  })
-
-  const renderLine = (index: number, opts: { karaoke: boolean; dim: boolean }) => {
+  const renderLine = (index: number, opts: { karaoke: boolean; dim: boolean; outgoing?: boolean }) => {
     const line = lyricLines[index]
     if (!line) return null
-    const trans = line.extendedLyrics.length > 0 ? line.extendedLyrics[0] : null
+    const trans = line.extendedLyrics.find((lrc) => lrc.trim() !== '') ?? null
     const words = shouldShowWordLyric ? wordLines[index] : null
     const timing = timingFor(index)
+    const lastWordEnd = words?.length
+      ? timing.lineTime + words[words.length - 1].startTime + words[words.length - 1].time
+      : -1
+    const interludeStart = Number.isFinite(timing.nextLineTime) && lastWordEnd > 0 && timing.nextLineTime - lastWordEnd > 2500
+      ? lastWordEnd
+      : 0
     if (opts.karaoke) {
+      const mainFallback = (
+        <LyricWord
+          text={line.text}
+          words={words}
+          lineTime={timing.lineTime}
+          total={timing.total}
+          unplayedColor={unplayedColor}
+          playedColor={activeColor}
+          isActive={true}
+          interludeStart={interludeStart}
+          size={fontSize}
+          textAlign={textAlign}
+          fontWeight={fontWeight}
+          scrollWhenOverflow={true}
+          numberOfLines={1}
+          lineHeight={rowLineHeight}
+          rowLabel={`${labelPrefix}当前行`}
+        />
+      )
+      const transWords = trans ? buildSyncedWords(trans, words) : null
+      const transFallback = trans ? (
+        <LyricWord
+          text={trans}
+          words={words}
+          lineTime={timing.lineTime}
+          total={timing.total}
+          unplayedColor={translationUnplayed}
+          playedColor={translationColor}
+          isActive={true}
+          interludeStart={interludeStart}
+          size={fontSize}
+          textAlign={textAlign}
+          fontWeight={fontWeight}
+          scrollWhenOverflow={true}
+          numberOfLines={1}
+          lineHeight={rowLineHeight}
+          rowLabel={`${labelPrefix}翻译行`}
+        />
+      ) : null
       return (
         <Fragment key={`g-${index}`}>
-          <LyricWord
-            text={line.text}
-            words={words}
-            lineTime={timing.lineTime}
-            total={timing.total}
-            unplayedColor={unplayedColor}
-            playedColor={activeColor}
-            isActive={true}
-            size={fontSize}
-            textAlign={textAlign}
-            scrollWhenOverflow={true}
-            numberOfLines={1}
-            lineHeight={rowLineHeight}
-            rowLabel={`${labelPrefix}当前行`}
-          />
-          {trans ? (
-            <LyricWord
-              text={trans}
+          {words?.length ? (
+            <QueWordLine
               words={words}
               lineTime={timing.lineTime}
-              total={timing.total}
-              unplayedColor={unplayedColor}
-              playedColor={translationColor}
-              isActive={true}
-              size={fontSize}
-              textAlign={textAlign}
-              scrollWhenOverflow={true}
-              numberOfLines={1}
+              nextLineTime={timing.nextLineTime}
+              fallback={mainFallback}
+              singleLine
+              width={lyricWidth}
+              fontSize={skiaFontSize}
               lineHeight={rowLineHeight}
-              rowLabel={`${labelPrefix}翻译行`}
+              textAlign={textAlign}
+              fontWeight={fontWeight}
+              playedColor={activeColor}
+              unplayedColor={unplayedColor}
+              keepPlayed
+              holdReadColor={!!opts.outgoing}
+              readOpacity={opts.outgoing ? outgoingReadOpacity : undefined}
+              scrollWhenOverflow
             />
+          ) : mainFallback}
+          {trans ? (
+            transWords?.length ? (
+              <QueWordLine
+                words={transWords}
+                lineTime={timing.lineTime}
+                nextLineTime={timing.nextLineTime}
+                fallback={transFallback!}
+                singleLine
+                width={lyricWidth}
+                fontSize={skiaFontSize}
+                lineHeight={rowLineHeight}
+                textAlign={textAlign}
+                fontWeight={fontWeight}
+                playedColor={translationColor}
+                unplayedColor={translationUnplayed}
+                keepPlayed
+                holdReadColor={!!opts.outgoing}
+                readOpacity={opts.outgoing ? outgoingReadOpacity : undefined}
+                scrollWhenOverflow
+              />
+            ) : transFallback
           ) : null}
         </Fragment>
       )
@@ -235,7 +286,7 @@ const MiniLyric = ({
           numberOfLines={1}
           size={fontSize}
           color={opts.dim ? placeholderColor : unplayedColor}
-          style={{ textAlign, lineHeight: rowLineHeight }}
+          style={{ textAlign, lineHeight: rowLineHeight, fontWeight }}
         >
           {line.text}
         </Text>
@@ -244,7 +295,7 @@ const MiniLyric = ({
             numberOfLines={1}
             size={fontSize}
             color={placeholderColor}
-            style={{ textAlign, lineHeight: rowLineHeight, opacity: 0.8 }}
+            style={{ textAlign, lineHeight: rowLineHeight, opacity: 0.8, fontWeight }}
           >
             {trans}
           </Text>
@@ -253,30 +304,39 @@ const MiniLyric = ({
     )
   }
 
-  const previewRows = (rows ?? []).filter((r) => r.index !== displayIndex && r.index > displayIndex)
-  const outgoingLyric = sameSong && outgoingIndex != null ? lyricLines[outgoingIndex] : null
-  const hasContent = (rows ? rows.length > 0 : !!lyricLines[displayIndex]) || outgoingLyric != null
+  const hasContent = rows.length > 0 || outgoingLyric != null
+  const outgoingBlock = outgoingIndex != null && outgoingLyric ? (
+    <View key={`o-${outgoingIndex}`} pointerEvents="none" style={{ height: outgoingHeight }}>
+      {renderLine(outgoingIndex, { karaoke: true, dim: true, outgoing: true })}
+    </View>
+  ) : null
+  const rowsBlock = rows.map((row) => (
+    <View key={row.index} style={{ height: rowLineHeight * (row.trans ? 2 : 1) }}>
+      {renderLine(row.index, { karaoke: row.index === displayIndex, dim: false })}
+    </View>
+  ))
 
   return (
     <TouchableOpacity
       onPress={onPress}
+      onLayout={handleLayout}
       activeOpacity={0.7}
       style={[styles.container, style, availableHeight ? { minHeight: availableHeight } : null]}
     >
       {hasContent ? (
-        <View style={styles.stage}>
-          {outgoingIndex != null && outgoingLyric ? (
-            <Animated.View pointerEvents="none" style={[styles.layer, outgoingStyle]}>
-              {renderLine(outgoingIndex, { karaoke: false, dim: true })}
-            </Animated.View>
-          ) : null}
-          <Animated.View style={incomingStyle}>
-            {renderLine(displayIndex, { karaoke: true, dim: false })}
-            {previewRows.map((row) => (
-              <Fragment key={`p-${row.index}`}>
-                {renderLine(row.index, { karaoke: false, dim: true })}
-              </Fragment>
-            ))}
+        <View style={[styles.stage, { height: visibleRows * rowLineHeight }]}>
+          <Animated.View style={trackStyle}>
+            {slideDirection >= 0 ? (
+              <>
+                {outgoingBlock}
+                {rowsBlock}
+              </>
+            ) : (
+              <>
+                {rowsBlock}
+                {outgoingBlock}
+              </>
+            )}
           </Animated.View>
         </View>
       ) : (
@@ -290,20 +350,16 @@ const MiniLyric = ({
 
 const styles = createStyle({
   container: {
+    width: '100%',
     paddingVertical: CONTAINER_PADDING_VERTICAL,
     paddingLeft: 20,
     paddingRight: 20,
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   stage: {
     position: 'relative',
+    width: '100%',
     overflow: 'hidden',
-  },
-  layer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
   },
 })
 

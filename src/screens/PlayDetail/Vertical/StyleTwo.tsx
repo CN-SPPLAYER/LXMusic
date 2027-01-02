@@ -252,6 +252,9 @@ const LyricPage = ({
   activeIndex: number
   lyricPageIndex: number
 }) => {
+  const initedRef = useRef(false)
+  if (activeIndex === lyricPageIndex) initedRef.current = true
+  if (!initedRef.current) return null
   return <Lyric active={activeIndex === lyricPageIndex} />
 }
 

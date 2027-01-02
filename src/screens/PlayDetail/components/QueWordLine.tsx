@@ -6,7 +6,7 @@ import {
   Skia,
   type SkFont,
 } from '@shopify/react-native-skia'
-import { useDerivedValue, type SharedValue } from 'react-native-reanimated'
+import Animated, { useAnimatedStyle, useDerivedValue, type SharedValue } from 'react-native-reanimated'
 import { timedWordProgress, lyricReadOpacity } from '@/core/player/lyricTimeline'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 import { useQueTypeface } from '@/core/queLyricFont'
@@ -29,6 +29,7 @@ interface QueWordLineProps {
   keepPlayed?: boolean
   holdReadColor?: boolean
   readOpacity?: SharedValue<number>
+  scrollWhenOverflow?: boolean
 }
 
 interface LaidWord extends Word {
@@ -151,6 +152,7 @@ const QueWordLine = memo(
     keepPlayed = false,
     holdReadColor = false,
     readOpacity,
+    scrollWhenOverflow = false,
   }: QueWordLineProps) => {
     const bold = fontWeight === '700'
     const { typeface, syntheticBold } = useQueTypeface(bold)
@@ -223,6 +225,17 @@ const QueWordLine = memo(
       }
     }, [words, width, fontSize, lineHeight, textAlign, typeface, syntheticBold, singleLine])
 
+    const position = getCurrentPositionMsShared()
+    const scrollStyle = useAnimatedStyle(() => {
+      if (!scrollWhenOverflow || !layout || layout.width <= width) {
+        return { transform: [{ translateX: 0 }] }
+      }
+      const duration = Number.isFinite(nextLineTime) ? Math.max(1, nextLineTime - lineTime) : 4000
+      const start = Math.min(0.98, width / layout.width) * duration
+      const progress = Math.max(0, Math.min(1, (position.value - lineTime - start) / Math.max(1, duration - 200 - start)))
+      return { transform: [{ translateX: -(layout.width - width) * progress }] }
+    }, [scrollWhenOverflow, layout, width, lineTime, nextLineTime, position])
+
     const colors = useMemo(() => [playedColor, unplayedColor].map((color, index) => {
       const rgb = parseColor(color)
       return [rgb.r / 255, rgb.g / 255, rgb.b / 255, parseColorAlpha(color) * (index ? 0.4 : 1)]
@@ -232,8 +245,9 @@ const QueWordLine = memo(
 
     if (!layout) return fallback
 
-    return (
-      <Canvas style={{ width: layout.width, height: layout.height, marginTop: -LIFT_PAD }}>
+    const scrolling = scrollWhenOverflow && layout.width > width
+    const canvas = (
+      <Canvas style={{ width: layout.width, height: layout.height, marginTop: scrolling ? 0 : -LIFT_PAD }}>
         {layout.items.map((item, index) => (
           <QueWordItem
             key={`${index}-${item.text}-${item.startTime}`}
@@ -248,6 +262,14 @@ const QueWordLine = memo(
           />
         ))}
       </Canvas>
+    )
+
+    if (!scrolling) return canvas
+
+    return (
+      <Animated.View style={[scrollStyle, { width: layout.width, height: layout.height, marginTop: -LIFT_PAD }]}>
+        {canvas}
+      </Animated.View>
     )
   }
 )

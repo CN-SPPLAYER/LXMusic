@@ -223,6 +223,21 @@ test('播放页逐字行必须走 QueLyricList / QueWordLine，译文按整行�
   assert.doesNotMatch(list, /words=\{wordLines\[lineNum\]\}/)
 })
 
+test('第2页歌曲信息与歌词按需挂载，播放详情页只挂当前方向', () => {
+  const vertical = read('screens/PlayDetail/Vertical/Lyric.tsx')
+  assert.match(vertical, /const LyricHeader = memo/)
+  assert.match(vertical, /musicInfo\.name/)
+  assert.match(vertical, /musicInfo\.singer/)
+  assert.match(vertical, /<LyricHeader \/>/)
+  const two = read('screens/PlayDetail/Vertical/StyleTwo.tsx')
+  assert.match(two, /const initedRef = useRef\(false\)/)
+  assert.match(two, /if \(!initedRef\.current\) return null/)
+  const one = read('screens/PlayDetail/Vertical/StyleOne.tsx')
+  assert.match(one, /<Lyric active=\{activeIndex === 1\} \/>/)
+  const detail = read('screens/PlayDetail/index.tsx')
+  assert.doesNotMatch(detail, /mountedDirs/)
+  assert.match(detail, /isHorizontalMode \? \(/)
+})
 test('第2页逐字走 QueMusic 软边填充抬升，第1页与封面走 SkiaWordLine 裁切', () => {
   const src = read('screens/PlayDetail/components/QueWordLine.tsx')
   assert.match(src, /useQueTypeface/)

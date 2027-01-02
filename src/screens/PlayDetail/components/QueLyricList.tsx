@@ -41,7 +41,7 @@ import QueWordLine from './QueWordLine'
 import InterludeDots, { isBreathingInterlude } from './InterludeDots'
 import PlayLine, { type PlayLineType } from './PlayLine'
 
-const ALIGN_POS = 0.32
+const ALIGN_POS = 0.5
 const RETURN_DELAY_MS = 5000
 const ROW_PADDING_H = 24
 const IDLE_ALPHA = 0.26
@@ -79,6 +79,7 @@ interface QueLyricLineProps {
   line: Line
   index: number
   isCurrent: boolean
+  active: boolean
   width: number
   rowPaddingH: number
   rowPaddingV: number
@@ -105,6 +106,7 @@ const QueLyricLine = memo(
     line,
     index,
     isCurrent,
+    active,
     width,
     rowPaddingH,
     rowPaddingV,
@@ -128,24 +130,36 @@ const QueLyricLine = memo(
     const emphasis = useSharedValue(isCurrent ? 1 : 0)
     const scale = useSharedValue(isCurrent ? 1.02 : 1)
     const lineOpacity = useSharedValue(IDLE_ALPHA)
+    const enteredRef = useRef(false)
 
     useLayoutEffect(() => {
-      lineOpacity.value = withTiming(isCurrent ? 1 : IDLE_ALPHA, {
-        duration: 320,
-        easing: Easing.out(Easing.cubic),
-      })
-      scale.value = withTiming(isCurrent ? 1.02 : 1, {
-        duration: 640,
-        easing: Easing.inOut(Easing.cubic),
-      })
+      const first = !enteredRef.current
+      enteredRef.current = true
       if (isCurrent) {
+        lineOpacity.value = first
+          ? withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) })
+          : 1
+        scale.value = withTiming(1.02, {
+          duration: 640,
+          easing: Easing.inOut(Easing.cubic),
+        })
         setHighlighted(line)
         emphasis.value = 1
       } else if (leaving) {
+        lineOpacity.value = withTiming(IDLE_ALPHA, {
+          duration: 320,
+          easing: Easing.out(Easing.cubic),
+        })
+        scale.value = withTiming(1, {
+          duration: 640,
+          easing: Easing.inOut(Easing.cubic),
+        })
         emphasis.value = withTiming(0, { duration: 320 })
         const timer = setTimeout(() => setHighlighted(null), 330)
         return () => clearTimeout(timer)
       } else {
+        lineOpacity.value = IDLE_ALPHA
+        scale.value = 1
         emphasis.value = 0
       }
     }, [isCurrent, leaving, line, scale, emphasis, lineOpacity])
@@ -159,10 +173,12 @@ const QueLyricLine = memo(
         springActive.value = false
         return
       }
-      const { delay, duration, dampingRatio } = lyricSpring(distance, step.strength)
+      const config = lyricSpring(distance, step.strength)
+      const delay = distance === 0 ? 0 : config.delay
+      const duration = distance === 0 ? 460 : config.duration
       if (!previous || !springActive.value) rowY.value = scrollY.value
       springActive.value = true
-      const spring = withSpring(step.destination, queSpringConfig(duration, step.destination - rowY.value, dampingRatio))
+      const spring = withSpring(step.destination, queSpringConfig(duration, step.destination - rowY.value, config.dampingRatio))
       rowY.value = delay ? withDelay(delay, spring) : spring
     }, [index, motion, rowY, scrollY, springActive])
     const scaleStyle = useAnimatedStyle(() => ({
@@ -200,7 +216,8 @@ const QueLyricLine = memo(
     const gapStart = word?.length
       ? line.time + word.reduce((end, part) => Math.max(end, part.startTime + part.time), 0)
       : -1
-    const fadeStart = isBreathingInterlude(gapStart, nextLineTime) ? gapStart : Infinity
+    const interludeStart = isBreathingInterlude(gapStart, nextLineTime) ? gapStart : 0
+    const fadeStart = interludeStart > 0 ? gapStart : Infinity
     const readOpacity = useSharedValue(isCurrent ? 1 : 0)
     useAnimatedReaction(
       () => (isCurrent ? 1 : emphasis.value) * lyricReadOpacity(clock.value, fadeStart),
@@ -219,7 +236,7 @@ const QueLyricLine = memo(
       color: interpolateColor(readOpacity.value, [0, 1], [inactiveTranslation, activeTranslation]),
       opacity: 1,
     }))
-    const timed = isCurrent || leaving
+    const timed = (isCurrent || leaving) && active
     const handleLayout = useCallback(
       (event: LayoutChangeEvent) => {
         onLayoutHeight(index, event.nativeEvent.layout.height)
@@ -267,6 +284,7 @@ const QueLyricLine = memo(
                     textAlign={textAlign}
                     fontWeight={fontWeight}
                     isActive={isCurrent}
+                    interludeStart={interludeStart}
                     playedColor={playedColor}
                     unplayedColor={unplayedColor}
                   />
@@ -302,6 +320,7 @@ const QueLyricLine = memo(
                   playedColor={activeTranslation}
                   isActive={isCurrent || leaving}
                   playedActive={isCurrent}
+                  interludeStart={interludeStart}
                   size={fontSizeSp / 1.25}
                   lineHeight={lineHeight * 0.85}
                   textAlign={textAlign}
@@ -367,7 +386,7 @@ export default function QueLyricList({
   const maskBlur = useSettingValue('player.queLyricMaskBlur')
   const springSetting = useSettingValue('player.queSpringValue')
   const springValue = typeof springSetting === 'number' ? springSetting : 2
-  const resolvedRowPaddingV = rowPaddingV ?? (isSmallWindow ? 6 : fontSize * 0.45)
+  const resolvedRowPaddingV = rowPaddingV ?? fontSize * 0.625
 
   const listRef = useAnimatedRef<Animated.ScrollView>()
   const playLineRef = useRef<PlayLineType>(null)
@@ -632,6 +651,7 @@ export default function QueLyricList({
         line={item}
         index={index}
         isCurrent={index === activeLine}
+        active={active}
         width={viewport.width}
         rowPaddingH={rowPaddingH}
         rowPaddingV={resolvedRowPaddingV}
@@ -653,6 +673,7 @@ export default function QueLyricList({
     ),
     [
       activeLine,
+      active,
       motion,
       actualScrollY,
       viewport.width,

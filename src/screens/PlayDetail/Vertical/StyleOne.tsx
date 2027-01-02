@@ -1,6 +1,6 @@
 import { setComponentId } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
-import { memo, useState, useRef, useMemo, useEffect, useCallback } from 'react'
+import { memo, useState, useRef, useEffect, useCallback } from 'react'
 import { View, AppState } from 'react-native'
 
 import Header from './components/Header'
@@ -24,14 +24,9 @@ import PlayerPlaylist, { type PlayerPlaylistType } from '@/components/player/Pla
 
 const LyricPage = ({ activeIndex }: { activeIndex: number }) => {
   const initedRef = useRef(false)
-  const lyric = useMemo(() => <Lyric />, [])
-  switch (activeIndex) {
-    case 1:
-      if (!initedRef.current) initedRef.current = true
-      return lyric
-    default:
-      return initedRef.current ? lyric : null
-  }
+  if (activeIndex === 1) initedRef.current = true
+  if (!initedRef.current) return null
+  return <Lyric active={activeIndex === 1} />
 }
 
 const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {

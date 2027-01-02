@@ -22,7 +22,7 @@ const font = {
 }
 const modules = {
   react: { memo: fn => fn, useMemo: fn => fn() },
-  'react-native-reanimated': { useDerivedValue: fn => ({ get value() { return fn() } }) },
+  'react-native-reanimated': { useAnimatedStyle: fn => fn(), useDerivedValue: fn => ({ get value() { return fn() } }) },
   '@shopify/react-native-skia': { Canvas: 'canvas', Text: 'text', LinearGradient: 'gradient', Skia: { Font: () => font } },
   '@/core/queLyricFont': { useQueTypeface: bold => ({ typeface: {}, syntheticBold: bold && syntheticBold }) },
   '@/core/player/lyricClock': { getCurrentPositionMsShared: () => clock },
@@ -142,7 +142,7 @@ test('only the current list row owns a timed renderer, including after a backwar
     height = activeLine === 4 ? 420 : 600
     const page = listModule.default({ ...props, lyricLines, activeLine, wordLines: lyricLines.map(() => props.words), shouldShowWordLyric: true })
     const list = page.props.children
-    const target = Math.max(0, activeLine) * 48
+    const target = Math.max(0, activeLine) * 55
     list.props.onContentSizeChange(360, height + 20)
     if (activeLine < 0) {
       assert.equal(reaction(), null)
@@ -307,8 +307,8 @@ test('Skia receives numeric flags for ordinary and synthetic bold lyrics', () =>
 
 test('long lyric lists mount only a buffered window around the current line', () => {
   assert.deepEqual(timeline.lyricRenderWindow(0, -1, 600, 40), [0, 0])
-  assert.deepEqual(timeline.lyricRenderWindow(1000, 500, 600, 40), [470, 531])
-  assert.deepEqual(timeline.lyricRenderWindow(1000, 999, 600, 40), [969, 1000])
+  assert.deepEqual(timeline.lyricRenderWindow(1000, 500, 600, 40), [488, 517])
+  assert.deepEqual(timeline.lyricRenderWindow(1000, 999, 600, 40), [987, 1000])
 })
 
 test('preview holds completed tint through an interlude and across the outgoing boundary', () => {

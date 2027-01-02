@@ -72,6 +72,8 @@ export const lyricReadOpacity = (now: number, end: number) => {
 
 export const lyricRenderWindow = (length: number, index: number, viewport: number, rowHeight: number): [number, number] => {
   const center = Math.min(Math.max(0, length - 1), Math.max(index, 0))
-  const buffer = Math.max(16, Math.ceil(viewport / Math.max(1, rowHeight)) * 2)
-  return [Math.max(0, center - buffer), Math.min(length, center + buffer + 1)]
+  const visible = Math.ceil(viewport / Math.max(1, rowHeight))
+  const above = Math.ceil(visible / 2) + 4
+  const below = Math.ceil(visible / 2) + 8
+  return [Math.max(0, center - above), Math.min(length, center + below + 1)]
 }

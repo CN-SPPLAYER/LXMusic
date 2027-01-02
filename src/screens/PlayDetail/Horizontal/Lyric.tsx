@@ -30,7 +30,7 @@ export default () => {
   const isLyricBold = useSettingValue('player.isLyricBold')
   const isShowLyricProgressSetting = usePlayDetailProfileValue('playDetail.isShowLyricProgressSetting')
   const size = lrcFontSize / 10
-  const lineHeight = setSpText(size) * 1.3
+  const lineHeight = Math.round(setSpText(size) * 1.3)
   const fontWeight = isLyricBold ? ('700' as const) : ('400' as const)
 
   const initialDistanceRef = useRef(0)
@@ -108,7 +108,7 @@ export default () => {
         lyricLines={lyricLines}
         wordLines={wordLines}
         activeLine={line}
-        fontSize={size}
+        fontSize={setSpText(size)}
         fontSizeSp={size}
         lineHeight={lineHeight}
         textAlign={textAlign}
