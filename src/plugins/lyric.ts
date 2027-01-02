@@ -166,6 +166,7 @@ const lyricSnapshot = () => ({
   lyricLines: lrcTools.currentLines,
   wordLines: lrcTools.wordLines,
   forced: isCurrentWordLyricForced(),
+  offsetMs: lrcTools.lrc?.tags.offset ?? 0,
 })
 
 export const useLyricLines = () => {

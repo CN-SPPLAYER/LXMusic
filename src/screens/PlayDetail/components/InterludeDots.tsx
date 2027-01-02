@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react'
+import { memo } from 'react'
 import { type ViewStyle } from 'react-native'
 import Animated, {
   interpolateColor,
@@ -8,6 +8,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { setSpText } from '@/utils/pixelRatio'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
+import type { Word } from '@/plugins/lyric'
 
 type LyricAlign = 'left' | 'center' | 'right'
 
@@ -33,6 +34,12 @@ export const isBreathingInterlude = (startTimeMs: number, endTimeMs: number) => 
     endTimeMs > startTimeMs &&
     endTimeMs - startTimeMs > INTERLUDE_MIN_GAP_MS
   )
+}
+
+export const wordInterludeStart = (lineTime: number, nextLineTime: number, words: Word[] | null) => {
+  if (!words?.length) return null
+  const end = lineTime + words.reduce((latest, word) => Math.max(latest, word.startTime + word.time), 0)
+  return isBreathingInterlude(end, nextLineTime) ? end : null
 }
 
 function clamp(min: number, current: number, max: number) {
@@ -81,6 +88,8 @@ export default memo(function InterludeDots({
   lineHeight,
   align,
   offsetY = 0,
+  fixedHeight = false,
+  positionMs,
 }: {
   startTimeMs: number
   endTimeMs: number
@@ -90,42 +99,40 @@ export default memo(function InterludeDots({
   lineHeight?: number
   align?: LyricAlign
   offsetY?: number
+  fixedHeight?: boolean
+  positionMs?: Readonly<SharedValue<number>>
 }) {
-  const positionMs = useMemo(() => getCurrentPositionMsShared(), [])
+  const position = positionMs ?? getCurrentPositionMsShared()
   const px = setSpText(fontSize)
   const placeholderHeight = lineHeight ?? px * 1.3
   const dotSize = px * 0.5
   const gap = dotSize * 0.5
-  const rowWidth = dotSize * 3 + gap * 2
   const lightDuration = Math.max(1, endTimeMs - startTimeMs - LIGHT_TAIL_MS)
 
-  const elapsed = useDerivedValue(() => positionMs.value - startTimeMs, [startTimeMs])
+  const elapsed = useDerivedValue(
+    () => clamp(0, position.value - startTimeMs, endTimeMs - startTimeMs),
+    [position, startTimeMs, endTimeMs]
+  )
   const frame = useDerivedValue(
-    () => interludeFrame(positionMs.value, startTimeMs, endTimeMs),
-    [startTimeMs, endTimeMs]
+    () => interludeFrame(position.value, startTimeMs, endTimeMs),
+    [position, startTimeMs, endTimeMs]
   )
 
   const containerStyle = useAnimatedStyle(
     () => ({
-      height: placeholderHeight * frame.value,
+      height: fixedHeight ? placeholderHeight : placeholderHeight * frame.value,
     }),
-    [placeholderHeight]
+    [placeholderHeight, fixedHeight, frame]
   )
 
   const rowStyle = useAnimatedStyle(() => {
     'worklet'
     const scale = frame.value
-    const translateX =
-      align === 'left'
-        ? (rowWidth * (scale - 1)) / 2
-        : align === 'right'
-          ? (rowWidth * (1 - scale)) / 2
-          : 0
     return {
       opacity: scale,
-      transform: [{ scale }, { translateX }, { translateY: offsetY }],
+      transform: [{ translateY: offsetY }, { scale }],
     }
-  }, [align, rowWidth, offsetY])
+  }, [offsetY, frame])
 
   const dot0Style = useDotStyle(elapsed, lightDuration, 0, unplayedColor, playedColor)
   const dot1Style = useDotStyle(elapsed, lightDuration, 1, unplayedColor, playedColor)
@@ -155,6 +162,7 @@ export default memo(function InterludeDots({
             flexDirection: 'row',
             alignItems: 'center',
             columnGap: gap,
+            transformOrigin: `${align ?? 'center'} center`,
           },
           rowStyle,
         ]}

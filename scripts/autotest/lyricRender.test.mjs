@@ -65,7 +65,7 @@ test('preloaded full page and preview paint identical glyph colors without a whi
     assert.equal(glyph.type, 'text')
     clock.value = 1500
     const paint = glyph.props.children.props
-    assert.deepEqual(paint.colors.value, [[1, 0, 0, 1], [128 / 255, 128 / 255, 128 / 255, 0.4]])
+    assert.deepEqual(paint.colors.value, [[1, 0, 0, 1], [128 / 255, 128 / 255, 128 / 255, 1]])
     assert.equal(paint.end.value.x, 48)
     assert.equal(paint.start.value.x, 32)
     clock.value = 2200
@@ -253,9 +253,10 @@ test('matched creator avatars use both circular clipping and a circular image', 
     'react-native': { View: 'view', Image: 'image', Text: 'text' },
     '@/store/player/hook': { usePlayMusicInfo: () => ({ musicInfo: music }) },
   })
-  const entry = mod.default({ text: 'composer: Alice', size: 24, align: 'left', lineHeight: 32, children: 'original' })
+  const entry = mod.default({ text: 'composer: Alice', size: 24, width: 200, align: 'left', children: width => width })
   const row = entry.type(entry.props)
   assert.equal(row.props.style.flexDirection, 'row')
+  assert.equal(row.props.children[0].props.children, 172)
   const circle = row.props.children[1][0]
   assert.equal(circle.props.style.overflow, 'hidden')
   assert.equal(circle.props.style.borderRadius, 12)

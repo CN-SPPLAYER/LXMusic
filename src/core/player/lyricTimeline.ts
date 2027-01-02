@@ -1,6 +1,9 @@
 export const LYRIC_LINE_AHEAD_MS = 0
 export const LYRIC_AHEAD_MS = 150
 
+export const lyricSeekTime = (lineTimeMs: number, offsetMs: number) =>
+  Math.max(0, lineTimeMs - offsetMs - LYRIC_AHEAD_MS) / 1000
+
 export const wordProgress = (active: boolean, now: number, start: number, duration: number, end: number) => {
   'worklet'
   if (!active || now <= start || now >= end) return 0
@@ -39,8 +42,10 @@ export const activeLyricIndex = (times: number[], position: number, ahead = 0) =
   return !times.length || position + ahead < times[0] ? -1 : findLyricLineIndex(times, position, ahead)
 }
 
-export const lyricScrollOffset = (offsets: number[], index: number) =>
-  index <= 0 ? 0 : Math.max(0, (offsets[index] ?? 0) - (offsets[0] ?? 0))
+export const lyricScrollOffset = (offsets: number[], index: number) => {
+  'worklet'
+  return index <= 0 ? 0 : Math.max(0, (offsets[index] ?? 0) - (offsets[0] ?? 0))
+}
 
 export const lyricSpring = (distance: number, strength = 2) => {
   'worklet'
@@ -58,6 +63,7 @@ export const queSpringConfig = (duration: number, displacement: number, dampingR
   return {
     mass: 1,
     stiffness: omega * omega,
+    overshootClamping: true,
     damping: 2 * dampingRatio * omega,
     restDisplacementThreshold: settle,
     restSpeedThreshold: settle * 20,

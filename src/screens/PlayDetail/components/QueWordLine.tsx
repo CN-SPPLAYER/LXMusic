@@ -19,6 +19,8 @@ interface QueWordLineProps {
   nextLineTime: number
   fallback: ReactElement
   singleLine?: boolean
+  compact?: boolean
+  animated?: boolean
   width: number
   fontSize: number
   lineHeight: number
@@ -28,7 +30,8 @@ interface QueWordLineProps {
   unplayedColor: string
   keepPlayed?: boolean
   holdReadColor?: boolean
-  readOpacity?: SharedValue<number>
+  readOpacity?: Readonly<SharedValue<number>>
+  positionMs?: Readonly<SharedValue<number>>
   scrollWhenOverflow?: boolean
   enableLift?: boolean
   unplayedAlpha?: number
@@ -87,9 +90,9 @@ interface QueWordItemProps {
   lineTime: number
   font: SkFont
   nextLineTime: number
-  colors: number[][]
-  fadeStart: number
-  readOpacity?: SharedValue<number>
+  colors: SharedValue<number[][]>
+  position: Readonly<SharedValue<number>>
+  readOpacity?: Readonly<SharedValue<number>>
   keepPlayed: boolean
   enableLift: boolean
 }
@@ -101,12 +104,11 @@ const QueWordItem = memo(
     font,
     nextLineTime,
     colors,
-    fadeStart,
+    position,
     readOpacity,
     keepPlayed,
     enableLift,
   }: QueWordItemProps) => {
-    const position = getCurrentPositionMsShared()
     const wordWidth = Math.max(item.w, 1)
     const fullWidth = wordWidth + SOFTNESS
     const offset = item.startTime
@@ -116,25 +118,22 @@ const QueWordItem = memo(
 
     const y = useDerivedValue(() => {
       if (!enableLift) return item.y
-      const now = position.value
-      return item.y + computeLiftOffset(now, startMs, liftDuration, nextLineTime)
-    }, [item.y, startMs, liftDuration, lineTime, nextLineTime, enableLift])
+      const opacity = readOpacity?.value ?? 1
+      if (opacity === 0) return item.y
+      return item.y + opacity * computeLiftOffset(position.value, startMs, liftDuration, nextLineTime)
+    }, [item.y, startMs, liftDuration, nextLineTime, enableLift, position, readOpacity])
 
     const edge = useDerivedValue(() => {
       const now = keepPlayed ? Math.min(position.value, nextLineTime - 0.001) : position.value
       const progress = timedWordProgress(now, lineTime, nextLineTime, offset, wordDuration)
       return item.x + progress * fullWidth
     }, [position, keepPlayed, item.x, fullWidth, lineTime, nextLineTime, offset, wordDuration])
-    const fadedColors = useDerivedValue(() => {
-      const opacity = readOpacity ? readOpacity.value : lyricReadOpacity(position.value, fadeStart)
-      return [colors[0].map((channel, index) => colors[1][index] + (channel - colors[1][index]) * opacity), colors[1]]
-    }, [position, fadeStart, colors, readOpacity])
     const start = useDerivedValue(() => ({ x: edge.value - SOFTNESS, y: 0 }))
     const end = useDerivedValue(() => ({ x: edge.value, y: 0 }))
 
     return (
       <Text text={item.text} font={font} x={item.x} y={y}>
-        <LinearGradient start={start} end={end} colors={fadedColors} />
+        <LinearGradient start={start} end={end} colors={colors} />
       </Text>
     )
   }
@@ -146,6 +145,8 @@ const QueWordLine = memo(
     lineTime,
     nextLineTime,
     singleLine = false,
+    compact = false,
+    animated = true,
     fallback,
     width,
     fontSize,
@@ -157,9 +158,10 @@ const QueWordLine = memo(
     keepPlayed = false,
     holdReadColor = false,
     readOpacity,
+    positionMs,
     scrollWhenOverflow = false,
     enableLift = true,
-    unplayedAlpha = 0.4,
+    unplayedAlpha = 1,
   }: QueWordLineProps) => {
     const bold = fontWeight === '700'
     const { typeface, syntheticBold } = useQueTypeface(bold)
@@ -213,12 +215,13 @@ const QueWordLine = memo(
         if (span) flush()
       }
       rows.push({ start: rowStart, end: items.length, width: cursorX })
+      const layoutWidth = compact ? Math.min(width, Math.ceil(rows.reduce((max, row) => Math.max(max, row.width), 0))) : width
       for (const rowInfo of rows) {
         const offset =
           textAlign === 'center'
-            ? Math.max(0, (width - rowInfo.width) / 2)
+            ? Math.max(0, (layoutWidth - rowInfo.width) / 2)
             : textAlign === 'right'
-              ? Math.max(0, width - rowInfo.width)
+              ? Math.max(0, layoutWidth - rowInfo.width)
               : 0
         for (let i = rowInfo.start; i < rowInfo.end; i++) {
           items[i].x += offset
@@ -228,46 +231,53 @@ const QueWordLine = memo(
         font,
         items,
         height: (row + 1) * lineHeight + LIFT_PAD,
-        width: singleLine ? Math.max(width, cursorX) : width,
+        width: singleLine ? Math.max(width, cursorX) : layoutWidth,
       }
-    }, [words, width, fontSize, lineHeight, textAlign, typeface, syntheticBold, singleLine])
+    }, [words, width, fontSize, lineHeight, textAlign, typeface, syntheticBold, singleLine, compact])
 
-    const position = getCurrentPositionMsShared()
+    const position = positionMs ?? getCurrentPositionMsShared()
+    const lastEnd = lineTime + words.reduce((end, word) => Math.max(end, word.startTime + word.time), 0)
+    const scrollEnd = Math.min(nextLineTime, lastEnd)
     const scrollStyle = useAnimatedStyle(() => {
       if (!scrollWhenOverflow || !layout || layout.width <= width) {
         return { transform: [{ translateX: 0 }] }
       }
-      const duration = Number.isFinite(nextLineTime) ? Math.max(1, nextLineTime - lineTime) : 4000
-      const start = Math.min(0.98, width / layout.width) * duration
-      const progress = Math.max(0, Math.min(1, (position.value - lineTime - start) / Math.max(1, duration - 200 - start)))
+      const duration = Math.max(1, scrollEnd - lineTime)
+      const start = Math.min(width / layout.width, 0.8) * duration
+      const progress = Math.max(0, Math.min(1, (position.value - lineTime - start) / Math.max(1, duration - start)))
       return { transform: [{ translateX: -(layout.width - width) * progress }] }
-    }, [scrollWhenOverflow, layout, width, lineTime, nextLineTime, position])
+    }, [scrollWhenOverflow, layout, width, lineTime, scrollEnd, position])
 
     const colors = useMemo(() => [playedColor, unplayedColor].map((color, index) => {
       const rgb = parseColor(color)
       return [rgb.r / 255, rgb.g / 255, rgb.b / 255, parseColorAlpha(color) * (index ? unplayedAlpha : 1)]
     }), [playedColor, unplayedColor, unplayedAlpha])
-    const lastEnd = lineTime + words.reduce((end, word) => Math.max(end, word.startTime + word.time), 0)
-    const fadeStart = holdReadColor ? Infinity : nextLineTime - lastEnd > 2500 ? lastEnd : nextLineTime
+    const fadeStart = holdReadColor ? Infinity : Number.isFinite(nextLineTime) && nextLineTime - lastEnd > 2500 ? lastEnd : nextLineTime
+    const fadedColors = useDerivedValue(() => {
+      const opacity = readOpacity ? readOpacity.value : lyricReadOpacity(position.value, fadeStart)
+      return [colors[0].map((channel, index) => colors[1][index] + (channel - colors[1][index]) * opacity), colors[1]]
+    }, [position, fadeStart, colors, readOpacity])
 
     if (!layout) return fallback
 
     const scrolling = scrollWhenOverflow && layout.width > width
     const canvas = (
       <Canvas style={{ width: layout.width, height: layout.height, marginTop: scrolling ? 0 : -LIFT_PAD }}>
-        {layout.items.map((item, index) => (
+        {layout.items.map((item, index) => animated ? (
           <QueWordItem
             key={`${index}-${item.text}-${item.startTime}`}
             item={item}
             lineTime={lineTime}
             font={layout.font}
             nextLineTime={nextLineTime}
-            colors={colors}
-            fadeStart={fadeStart}
+            colors={fadedColors}
+            position={position}
             readOpacity={readOpacity}
             keepPlayed={keepPlayed}
             enableLift={enableLift}
           />
+        ) : (
+          <Text key={index} text={item.text} font={layout.font} x={item.x} y={item.y} color={unplayedColor} />
         ))}
       </Canvas>
     )

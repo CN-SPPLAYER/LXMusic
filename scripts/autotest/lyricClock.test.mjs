@@ -55,12 +55,12 @@ test('word fill respects playback boundaries, seeks and recycled rows', () => {
   assert.equal(wordProgress(true, 1000, 1000, 500, 3000), 0)
 })
 
-test('正向大幅落后会立即对齐，回退样本不会产生倒放或瞬时跳变', () => {
+test('正向落后与回退样本只调整时钟推进速度', () => {
   let snapshot = resetLyricClockSnapshot(1000, true, 1, 0)
   snapshot = syncLyricClockSnapshot(snapshot, 5000, true, 1, 100)
-  assert.equal(lyricClockPositionAt(snapshot, 100), 5000)
-  assert.equal(snapshot.speedScale, 1)
-  let previous = 5000
+  assert.equal(lyricClockPositionAt(snapshot, 100), 1100)
+  assert.equal(snapshot.speedScale, 1.4)
+  let previous = 1100
   for (let now = 100; now <= 1000; now += 16) {
     const position = lyricClockPositionAt(snapshot, now)
     assert.ok(position >= previous)
@@ -90,7 +90,10 @@ test('倍速切换连续生效，暂停冻结且显式跳转允许重新定位',
   snapshot = resetLyricClockSnapshot(1000, false, 2, 1750)
   assert.equal(lyricClockPositionAt(snapshot, 9000), 1000)
   assert.equal(lyricClockPositionAt(IDLE_LYRIC_CLOCK, 9000), 0)
-  const jumped = syncLyricClockSnapshot(snapshot, 12000, true, 2, 2000)
+  const resumed = syncLyricClockSnapshot(snapshot, 12000, true, 2, 2000)
+  assert.equal(lyricClockPositionAt(resumed, 2000), 1000)
+  assert.equal(resumed.playing, true)
+  const jumped = resetLyricClockSnapshot(12000, true, 2, 2000)
   assert.equal(lyricClockPositionAt(jumped, 2000), 12000)
   assert.equal(jumped.speedScale, 1)
 })

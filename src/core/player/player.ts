@@ -782,11 +782,11 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
     playerAction.setPlayQuality(preferredQuality)
   }
 
+  const playMusicInfo = playerState.playMusicInfo
   setTimeout(() => {
+    if (playMusicInfo !== playerState.playMusicInfo) return
     global.app_event.setProgress(restorePlayInfo.time, restorePlayInfo.maxTime)
   })
-
-  const playMusicInfo = playerState.playMusicInfo
 
   void initTrackInfo(musicInfo, playerState.musicInfo)
 

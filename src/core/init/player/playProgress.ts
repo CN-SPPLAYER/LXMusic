@@ -24,6 +24,8 @@ import { handleSongTransitionProgress } from '@/core/player/songTransition'
 import { syncPlayTime } from '@/core/lyric'
 
 const HISTORY_MIN_PLAY_TIME = 5
+const SEEK_TIMEOUT_MS = 800
+const MAX_SAMPLE_AGE_MS = 500
 
 let historySnapshot: {
   musicInfo: LX.Music.MusicInfo
@@ -86,24 +88,25 @@ export default () => {
   let updateTimeout: number | null = null
   let isScreenOn = true
   let seekVersion = 0
-  let seekPending = false
+  let seekTimer: number | null = null
+  let durationRequest = 0
+  let requestedSample = 0
+  let appliedSample = 0
 
   const getCurrentTime = (forceResync = false) => {
-    if (seekPending) return
+    if (seekTimer != null) return
     const id = playerState.musicInfo.id
     const version = seekVersion
-    const startedAt = Date.now()
-    void getPosition().then((rawPosition) => {
-      if (version !== seekVersion || seekPending) return
-      if (rawPosition == null || id != playerState.musicInfo.id) return
+    const sample = ++requestedSample
+    const requestedAt = performance.now()
+    void getPosition().catch(() => null).then((rawPosition) => {
+      if (sample <= appliedSample || version !== seekVersion || seekTimer != null) return
+      if (rawPosition == null || !Number.isFinite(rawPosition) || rawPosition < 0 || id !== playerState.musicInfo.id) return
+      if (!forceResync && playerState.isPlay && performance.now() - requestedAt > MAX_SAMPLE_AGE_MS) return
+      appliedSample = sample
       const rate = settingState.setting['player.playbackRate'] || 1
-      let position = rawPosition
-      if (playerState.isPlay) {
-        const elapsed = Math.max(0, Date.now() - startedAt) / 1000
-        position += elapsed * rate
-        const maxPlayTime = playerState.progress.maxPlayTime
-        if (maxPlayTime > 0) position = Math.min(position, maxPlayTime)
-      }
+      const maxPlayTime = playerState.progress.maxPlayTime
+      const position = maxPlayTime > 0 ? Math.min(rawPosition, maxPlayTime) : rawPosition
       setNowPlayTime(position)
       snapshotPlayHistory(position)
       updateScrobblePlayTime(position)
@@ -124,7 +127,11 @@ export default () => {
   }
 
   const getMaxTime = async () => {
-    const duration = await getDuration()
+    const request = ++durationRequest
+    const track = playerState.playMusicInfo
+    const duration = await getDuration().catch(() => null)
+    if (request !== durationRequest || track !== playerState.playMusicInfo) return
+    if (duration == null || !Number.isFinite(duration) || duration <= 0) return
     setMaxplayTime(duration)
     updateScrobbleTotalTime(duration)
 
@@ -148,26 +155,32 @@ export default () => {
   }
 
   const clearUpdateTimeout = () => {
-    if (!updateTimeout) return
+    appliedSample = requestedSample
+    if (updateTimeout == null) return
     BackgroundTimer.clearInterval(updateTimeout)
     updateTimeout = null
   }
 
-  const startUpdateTimeout = (forceResync = false) => {
-    if (!isScreenOn) return
+  const startUpdateTimeout = () => {
     clearUpdateTimeout()
+    if (!isScreenOn || !playerState.isPlay) return
     updateTimeout = BackgroundTimer.setInterval(() => {
       getCurrentTime()
-    }, 200 / settingState.setting['player.playbackRate'])
-    getCurrentTime(forceResync)
+    }, 200 / (settingState.setting['player.playbackRate'] || 1))
+    getCurrentTime()
+  }
+
+  const cancelSeek = () => {
+    seekVersion += 1
+    if (seekTimer != null) BackgroundTimer.clearTimeout(seekTimer)
+    seekTimer = null
   }
 
   const setProgress = (time: number, maxTime?: number) => {
-    if (!playerState.musicInfo.id) return
+    if (!playerState.musicInfo.id || !Number.isFinite(time) || time < 0) return
     const rate = settingState.setting['player.playbackRate'] || 1
-    seekVersion += 1
+    cancelSeek()
     const version = seekVersion
-    seekPending = true
     setNowPlayTime(time)
     updateScrobblePlayTime(time)
     resetLyricClock(time * 1000, playerState.isPlay, rate)
@@ -175,18 +188,13 @@ export default () => {
       setMaxplayTime(maxTime)
       updateScrobbleTotalTime(maxTime)
     }
-    const finishSeek = () => {
-      if (version !== seekVersion || !seekPending) return
-      seekPending = false
-      getCurrentTime(true)
+    const finishSeek = (failed: boolean) => {
+      if (version !== seekVersion || seekTimer == null) return
+      cancelSeek()
+      if (playerState.isPlay || (failed && maxTime == null)) getCurrentTime(failed)
     }
-    const seekTimer = BackgroundTimer.setTimeout(finishSeek, 800)
-    void setCurrentTime(time)
-      .catch(() => {})
-      .finally(() => {
-        BackgroundTimer.clearTimeout(seekTimer)
-        finishSeek()
-      })
+    seekTimer = BackgroundTimer.setTimeout(() => finishSeek(false), SEEK_TIMEOUT_MS)
+    void setCurrentTime(time).then(() => finishSeek(false), () => finishSeek(true))
   }
 
   const handlePlay = () => {
@@ -201,8 +209,8 @@ export default () => {
   }
 
   const handleStop = () => {
-    seekVersion += 1
-    seekPending = false
+    cancelSeek()
+    durationRequest += 1
     clearUpdateTimeout()
     flushPlayHistory()
     setNowPlayTime(0)
@@ -211,15 +219,17 @@ export default () => {
   }
 
   const handleError = () => {
-    seekVersion += 1
-    seekPending = false
+    cancelSeek()
+    durationRequest += 1
     clearUpdateTimeout()
+    pauseLyricClock()
   }
 
   const handleSetPlayInfo = () => {
-    seekVersion += 1
-    seekPending = false
+    cancelSeek()
+    durationRequest += 1
     handlePause()
+    stopLyricClock(0)
     if (!playerState.playMusicInfo.isTempPlay) {
       const playMusicInfo = playerState.playMusicInfo
       if (!playMusicInfo.listId) return
@@ -255,8 +265,7 @@ export default () => {
   AppState.addEventListener('change', (state) => {
     if (state == 'active') {
       isScreenOn = true
-      if (playerState.isPlay) startUpdateTimeout(true)
-      else getCurrentTime(true)
+      if (playerState.isPlay) startUpdateTimeout()
     } else if (state == 'background') {
       flushPlayHistory()
     }

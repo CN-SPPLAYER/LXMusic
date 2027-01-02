@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   View,
   type LayoutChangeEvent,
@@ -9,9 +9,11 @@ import {
 import Animated, {
   useAnimatedReaction,
   useAnimatedStyle,
+  interpolateColor,
   useDerivedValue,
   useSharedValue,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import SplitLyricText from './SplitLyricText'
@@ -19,6 +21,8 @@ import SkiaWordLine from './SkiaWordLine'
 import { type Word } from '@/plugins/lyric'
 import { wordProgressRatio } from '@/plugins/wordLineTable'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
+import { setSpText } from '@/utils/pixelRatio'
+import { useLyricFontFamily } from '@/core/lyricFont'
 
 interface LyricWordProps {
   text: string
@@ -38,6 +42,8 @@ interface LyricWordProps {
   scrollWhenOverflow?: boolean
   rowLabel?: string
   progressWords?: Word[] | null
+  positionMs?: Readonly<SharedValue<number>>
+  readOpacity?: Readonly<SharedValue<number>>
 }
 
 interface LineWordProps extends LyricWordProps {
@@ -47,12 +53,12 @@ interface LineWordProps extends LyricWordProps {
 const LineWord = memo(({
   text, lineTime, total, unplayedColor, playedColor, size, textAlign,
   fontWeight = '400', lineHeight, isActive = false, playedActive = isActive, interludeStart = 0,
-  progressWords = null,
+  progressWords = null, positionMs, readOpacity,
 }: LineWordProps) => {
   const [measurement, setMeasurement] = useState({ text, size, fontWeight, width: 0 })
   const width = measurement.text === text && measurement.size === size && measurement.fontWeight === fontWeight
     ? measurement.width : 0
-  const position = getCurrentPositionMsShared()
+  const position = positionMs ?? getCurrentPositionMsShared()
   const playedOpacity = useSharedValue(playedActive ? 1 : 0)
   useAnimatedReaction(
     () => {
@@ -74,13 +80,14 @@ const LineWord = memo(({
     const progress = total > 0 ? (position.value - lineTime) / total : 0
     return width * Math.max(0, Math.min(1, progress))
   }, [position, lineTime, total, width, progressWords])
+  const visibleOpacity = useDerivedValue(() => readOpacity ? readOpacity.value : playedOpacity.value)
   const style: TextStyle = { textAlign, fontWeight: fontWeight as TextStyle['fontWeight'], lineHeight }
   const alignSelf = textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
   return (
     <View style={{ alignSelf }}>
       {isActive && width > 0 ? (
         <SplitLyricText text={text} width={width} clip={clip} size={size}
-          style={style} played={playedColor} unplayed={unplayedColor} playedOpacity={playedOpacity} />
+          style={style} played={playedColor} unplayed={unplayedColor} playedOpacity={visibleOpacity} />
       ) : (
         <Text size={size} color={unplayedColor} style={style} textBreakStrategy="simple"
           onLayout={e => setMeasurement({ text, size, fontWeight, width: Math.ceil(e.nativeEvent.layout.width) })}>
@@ -149,52 +156,36 @@ const MeasuredLyricWord = ({
   rowLabel = '',
   playedActive = isActive,
   interludeStart = 0,
+  positionMs,
+  readOpacity,
 }: LyricWordProps) => {
   const [boxWidth, setBoxWidth] = useState(0)
-  const [textLines, setTextLines] = useState<TextLine[]>([])
-  const [measured, setMeasured] = useState(false)
+  const [measurement, setMeasurement] = useState<{ key: string; lines: TextLine[] } | null>(null)
   const [measuredScroll, setMeasuredScroll] = useState({ text, size, fontWeight, width: 0 })
   const textWidth = measuredScroll.text === text && measuredScroll.size === size && measuredScroll.fontWeight === fontWeight
     ? measuredScroll.width : 0
-  const measureTextRef = useRef('')
   const usedPlayedColor = isActive ? playedColor : unplayedColor
-  const position = getCurrentPositionMsShared()
+  const position = positionMs ?? getCurrentPositionMsShared()
+  const fontFamily = useLyricFontFamily()
+  const fallbackColor = useAnimatedStyle(() => ({
+    color: interpolateColor(readOpacity?.value ?? 0, [0, 1], [unplayedColor, playedColor]),
+  }), [readOpacity, unplayedColor, playedColor])
 
   const handleWrapLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
     const w = Math.round(nativeEvent.layout.width)
     setBoxWidth((prev) => (prev !== w ? w : prev))
   }, [])
 
-  useLayoutEffect(() => {
-    if (numberOfLines === 1 && !scrollWhenOverflow) return
-    if (scrollWhenOverflow) {
-      setTextLines([{ text, start: 0, end: text.length }])
-      setMeasured(true)
-      measureTextRef.current = text
-      return
-    }
-    if (boxWidth > 0) {
-      const key = `${text}:${size}:${fontWeight}:${boxWidth}`
-      const cached = measurementCache.get(key)
-      if (cached) {
-        setTextLines(cached)
-        setMeasured(true)
-        measureTextRef.current = text
-        return
-      }
-      if (measured && measureTextRef.current === text && textLines.length > 0) {
-        if (measurementCache.size >= 256) measurementCache.delete(measurementCache.keys().next().value!)
-        measurementCache.set(key, textLines)
-        return
-      }
-    }
-    setTextLines([])
-    setMeasured(false)
-    measureTextRef.current = ''
-  }, [text, size, fontWeight, boxWidth, numberOfLines, scrollWhenOverflow])
+  const measurementKey = JSON.stringify([text, size, fontFamily, fontWeight, lineHeight, boxWidth])
+  const textLines = useMemo<TextLine[]>(() => {
+    if (scrollWhenOverflow) return [{ text, start: 0, end: text.length }]
+    if (numberOfLines === 1 || boxWidth <= 0) return []
+    if (measurement?.key === measurementKey) return measurement.lines
+    return measurementCache.get(measurementKey) ?? []
+  }, [text, scrollWhenOverflow, numberOfLines, boxWidth, measurement, measurementKey])
 
   const handleTextLayout = (e: NativeSyntheticEvent<TextLayoutEventData>) => {
-    if (measureTextRef.current === text) return
+    if (boxWidth <= 0) return
     let cursor = 0
     const lines = e.nativeEvent.lines.map((line) => {
       const t = line.text
@@ -204,13 +195,9 @@ const MeasuredLyricWord = ({
     })
     if (lines.length === 0) return
     if (cursor !== text.length) return
-    if (boxWidth > 0) {
-      if (measurementCache.size >= 256) measurementCache.delete(measurementCache.keys().next().value!)
-      measurementCache.set(`${text}:${size}:${fontWeight}:${boxWidth}`, lines)
-    }
-    setTextLines(lines)
-    setMeasured(true)
-    measureTextRef.current = text
+    if (measurementCache.size >= 256) measurementCache.delete(measurementCache.keys().next().value!)
+    measurementCache.set(measurementKey, lines)
+    setMeasurement({ key: measurementKey, lines })
   }
 
   const handleScrollWidthLayout = useCallback((e: LayoutChangeEvent) => {
@@ -235,43 +222,41 @@ const MeasuredLyricWord = ({
     words?.map((word) => word.text).join('') === text
   const followWords = !isWordsForThisText && words?.length ? words : null
   const wholeTotal = words?.length
-    ? words[words.length - 1].startTime + words[words.length - 1].time
+    ? words.reduce((end, word) => Math.max(end, word.startTime + word.time), 0)
     : 4000
 
-  const charStartMs = useMemo(() => {
+  const charTimes = useMemo(() => {
     if (!isWordsForThisText || !words?.length) return null
-    const arr: number[] = []
-    for (const w of words) {
-      const len = w.text.length
-      for (let i = 0; i < len; i++) arr.push(w.startTime + (i / len) * w.time)
+    const starts: number[] = []
+    const ends: number[] = []
+    for (const word of words) {
+      const start = lineTime + word.startTime
+      const length = word.text.length
+      for (let i = 0; i < length; i++) {
+        starts.push(start + word.time * i / length)
+        ends.push(start + word.time * (i + 1) / length)
+      }
     }
-    return arr
-  }, [words, isWordsForThisText])
+    return { starts, ends }
+  }, [words, isWordsForThisText, lineTime])
 
   const skiaLines = useMemo(() => {
-    if (!charStartMs) return null
+    if (!charTimes) return null
     return textLines.map((line) => {
-      const chars = charStartMs
-        .slice(line.start, line.start + line.text.length)
-        .map((t) => t + lineTime)
-      let lineEnd = 0
-      for (const r of wordRanges) {
-        if (r.end > line.start && r.start < line.end && r.end > r.start) {
-          const fraction = (Math.min(line.end, r.end) - r.start) / (r.end - r.start)
-          lineEnd = Math.max(lineEnd, r.word.startTime + r.word.time * fraction)
-        }
-      }
-      return { chars, lineEnd: lineEnd + lineTime }
+      const end = line.start + line.text.length
+      const chars = charTimes.starts.slice(line.start, end)
+      const ends = charTimes.ends.slice(line.start, end)
+      return { chars, ends, lineEnd: ends.reduce((latest, time) => Math.max(latest, time), lineTime) }
     })
-  }, [textLines, wordRanges, charStartMs, lineTime])
+  }, [textLines, charTimes, lineTime])
 
   const scrollStyle = useAnimatedStyle(() => {
     if (!scrollWhenOverflow || !isActive || boxWidth <= 0 || textWidth <= boxWidth) {
       return { transform: [{ translateX: 0 }] }
     }
     const duration = total ?? wholeTotal
-    const start = Math.min(0.98, boxWidth / textWidth) * duration
-    const progress = (position.value - lineTime - start) / Math.max(1, duration - 200 - start)
+    const start = Math.min(boxWidth / textWidth, 0.8) * duration
+    const progress = (position.value - lineTime - start) / Math.max(1, duration - start)
     return { transform: [{ translateX: -(textWidth - boxWidth) * Math.max(0, Math.min(1, progress)) }] }
   }, [scrollWhenOverflow, isActive, boxWidth, textWidth, lineTime, total, wholeTotal, position])
 
@@ -341,12 +326,12 @@ const MeasuredLyricWord = ({
         </Text>
       )
     }
-    if (charStartMs && isActive) {
+    if (charTimes && isActive) {
       return (
-        <SkiaWordLine text={text} charStartMs={charStartMs.map(t => t + lineTime)}
+        <SkiaWordLine text={text} charStartMs={charTimes.starts} charEndMs={charTimes.ends}
           lineEndTime={lineTime + wholeTotal} unplayedColor={unplayedColor} playedColor={playedColor}
           size={size} textAlign={textAlign} fontWeight={fontWeight} lineHeight={lineHeight} isActive
-          playedActive={playedActive} interludeStart={interludeStart} />
+          playedActive={playedActive} interludeStart={interludeStart} positionMs={positionMs} readOpacity={readOpacity} />
       )
     }
     return (
@@ -367,13 +352,13 @@ const MeasuredLyricWord = ({
           isActive={isActive}
           playedActive={playedActive}
           interludeStart={interludeStart}
+          positionMs={positionMs}
+          readOpacity={readOpacity}
           rowLabel={rowLabel}
         />
       </View>
     )
   }
-
-  const isStale = measureTextRef.current !== text
 
   const renderScrollLine = () => {
     const skia = skiaLines?.[0]
@@ -382,6 +367,7 @@ const MeasuredLyricWord = ({
         <SkiaWordLine
           text={text}
           charStartMs={skia.chars}
+          charEndMs={skia.ends}
           lineEndTime={skia.lineEnd}
           unplayedColor={unplayedColor}
           playedColor={usedPlayedColor}
@@ -392,6 +378,8 @@ const MeasuredLyricWord = ({
           isActive={isActive}
           playedActive={playedActive}
           interludeStart={interludeStart}
+          positionMs={positionMs}
+          readOpacity={readOpacity}
           rnWidth={textWidth > 0 ? textWidth : undefined}
           fallbackWidth={99999}
         />
@@ -415,6 +403,8 @@ const MeasuredLyricWord = ({
           isActive={isActive}
           playedActive={playedActive}
           interludeStart={interludeStart}
+          positionMs={positionMs}
+          readOpacity={readOpacity}
           rowLabel={rowLabel}
         />
       )
@@ -439,6 +429,7 @@ const MeasuredLyricWord = ({
           key={i}
           text={line.text}
           charStartMs={skia.chars}
+          charEndMs={skia.ends}
           lineEndTime={skia.lineEnd}
           unplayedColor={unplayedColor}
           playedColor={usedPlayedColor}
@@ -449,6 +440,8 @@ const MeasuredLyricWord = ({
           isActive={isActive}
           playedActive={playedActive}
           interludeStart={interludeStart}
+          positionMs={positionMs}
+          readOpacity={readOpacity}
           rnWidth={line.width}
         />
       )
@@ -471,6 +464,8 @@ const MeasuredLyricWord = ({
         isActive={isActive}
         playedActive={playedActive}
         interludeStart={interludeStart}
+        positionMs={positionMs}
+        readOpacity={readOpacity}
         rowLabel={rowLabel}
       />
     )
@@ -505,10 +500,15 @@ const MeasuredLyricWord = ({
             <Animated.View
               style={[{ flexDirection: 'row', justifyContent: scrollJustify }, scrollStyle]}
             >
-              {!isStale && textWidth > 0 && textLines.length > 0 ? (
+              {textWidth > 0 && textLines.length > 0 ? (
                 <View style={{ width: textWidth > 0 ? textWidth : 99999 }}>
                   {renderScrollLine()}
                 </View>
+              ) : readOpacity && !words?.length ? (
+                <Animated.Text numberOfLines={1} textBreakStrategy="simple"
+                  style={[sharedStyle, { width: textWidth || boxWidth || '100%', fontFamily, fontSize: setSpText(size) }, fallbackColor]}>
+                  {text}
+                </Animated.Text>
               ) : (
                 <Text
                   size={size}
@@ -523,13 +523,13 @@ const MeasuredLyricWord = ({
             </Animated.View>
           </View>
         </>
-      ) : !measured || isStale ? (
+      ) : !textLines.length ? (
         <>
           <Text size={size} color={unplayedColor} style={sharedStyle} textBreakStrategy="simple">
             {text}
           </Text>
           <View
-            key={`m-${boxWidth}`}
+            key={measurementKey}
             style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }}
             pointerEvents="none"
           >
@@ -545,27 +545,7 @@ const MeasuredLyricWord = ({
         </>
       ) : (
         <View style={boxWidth > 0 ? { width: boxWidth } : undefined}>
-          {textLines.length > 0 ? (
-            textLines.map((line, i) => renderLine(line, i))
-          ) : (
-            <LineWord
-              text={text}
-              words={null}
-              progressWords={followWords}
-              lineTime={lineTime}
-              total={total ?? wholeTotal}
-              unplayedColor={unplayedColor}
-              playedColor={usedPlayedColor}
-              size={size}
-              textAlign={textAlign}
-              fontWeight={fontWeight}
-              lineHeight={lineHeight}
-              isActive={isActive}
-              playedActive={playedActive}
-              interludeStart={interludeStart}
-              rowLabel={rowLabel}
-            />
-          )}
+          {textLines.map(renderLine)}
         </View>
       )}
     </View>

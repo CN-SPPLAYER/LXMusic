@@ -1,47 +1,38 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { runOnJS, useAnimatedReaction } from 'react-native-reanimated'
-import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
-import { activeLyricIndex, LYRIC_LINE_AHEAD_MS } from '@/core/player/lyricTimeline'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { runOnJS, useAnimatedReaction, useDerivedValue } from 'react-native-reanimated'
+import { getCurrentPositionMsShared, getLyricClockGeneration } from '@/core/player/lyricClock'
+import { activeLyricIndex } from '@/core/player/lyricTimeline'
 import type { Line } from '@/plugins/lyric'
 
-export const useActiveLyricLine = (lyricLines: Line[], aheadMs = LYRIC_LINE_AHEAD_MS) => {
-  const position = getCurrentPositionMsShared()
-  const lineTimes = useMemo(() => lyricLines.map((line) => line.time), [lyricLines])
-  const linesRef = useRef<Line[] | null>(null)
-  const epochRef = useRef(0)
-  if (linesRef.current !== lyricLines) {
-    linesRef.current = lyricLines
-    epochRef.current += 1
-  }
-  const epoch = epochRef.current
+export const useActiveLyricLine = (lyricLines: Line[], offsetMs = 0) => {
+  const playbackPosition = getCurrentPositionMsShared()
+  const clockGeneration = getLyricClockGeneration()
+  const position = useDerivedValue(() => playbackPosition.value === 0 ? 0 : playbackPosition.value + offsetMs)
+  const times = useMemo(() => lyricLines.map((line) => line.time), [lyricLines])
+  const currentLine = useDerivedValue(() => activeLyricIndex(times, position.value), [times, position])
+  const generation = useRef({ lines: lyricLines, id: 0 })
+  if (generation.current.lines !== lyricLines) generation.current = { lines: lyricLines, id: generation.current.id + 1 }
+  const source = generation.current.id
+  const [window, setWindow] = useState(() => ({ source, index: activeLyricIndex(times, position.value) }))
 
-  const [activeState, setActiveState] = useState(() => ({
-    epoch,
-    line: activeLyricIndex(lineTimes, position.value, aheadMs),
-  }))
-
-  const applyLine = useCallback((line: number, token: number) => {
-    if (token !== epochRef.current) return
-    setActiveState({ epoch: token, line })
-  }, [])
-
-  useEffect(() => {
-    setActiveState({
-      epoch,
-      line: activeLyricIndex(lineTimes, position.value, aheadMs),
-    })
-  }, [lineTimes, position, aheadMs, epoch])
+  const updateWindow = useCallback((source: number) => {
+    if (source !== generation.current.id) return
+    const index = currentLine.value
+    setWindow((previous) => previous.source === source && previous.index === index
+      ? previous
+      : { source, index })
+  }, [currentLine])
 
   useAnimatedReaction(
-    () => activeLyricIndex(lineTimes, position.value, aheadMs),
-    (line, previous) => {
-      if (line === previous) return
-      runOnJS(applyLine)(line, epoch)
+    () => ({ index: currentLine.value, source }),
+    (selection, previous) => {
+      if (selection.index !== previous?.index || selection.source !== previous?.source) {
+        runOnJS(updateWindow)(selection.source)
+      }
     },
-    [lineTimes, position, aheadMs, epoch, applyLine]
+    [currentLine, source, updateWindow]
   )
 
-  return activeState.epoch === epoch
-    ? activeState.line
-    : activeLyricIndex(lineTimes, position.value, aheadMs)
+  const windowLine = window.source === source ? window.index : activeLyricIndex(times, position.value)
+  return { currentLine, windowLine, position, source, clockGeneration }
 }

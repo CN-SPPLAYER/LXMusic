@@ -6,6 +6,7 @@ import {
   useDerivedValue,
   useSharedValue,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated'
 import SplitLyricText from './SplitLyricText'
 import Text from '@/components/common/Text'
@@ -16,6 +17,7 @@ import { useQueTypeface } from '@/core/queLyricFont'
 interface SkiaWordLineProps {
   text: string
   charStartMs: number[]
+  charEndMs?: number[]
   lineEndTime: number
   unplayedColor: string
   playedColor: string
@@ -28,6 +30,8 @@ interface SkiaWordLineProps {
   interludeStart?: number
   rnWidth?: number
   fallbackWidth?: number
+  positionMs?: Readonly<SharedValue<number>>
+  readOpacity?: Readonly<SharedValue<number>>
 }
 
 interface Geom {
@@ -128,6 +132,7 @@ const SkiaWordLine = memo(
   ({
     text,
     charStartMs,
+    charEndMs,
     lineEndTime,
     unplayedColor,
     playedColor,
@@ -140,6 +145,8 @@ const SkiaWordLine = memo(
     interludeStart = 0,
     rnWidth,
     fallbackWidth,
+    positionMs,
+    readOpacity,
   }: SkiaWordLineProps) => {
     const weight = parseWeight(fontWeight)
     const { typeface } = useQueTypeface((weight ?? 400) >= 600)
@@ -163,22 +170,22 @@ const SkiaWordLine = memo(
       }
       return charStartMs.map((_, index) => fullW * index / Math.max(1, charStartMs.length))
     }, [geom, fullW, charStartMs])
-    const positionMs = getCurrentPositionMsShared()
+    const position = positionMs ?? getCurrentPositionMsShared()
     const playedOpacity = useSharedValue(playedActive ? 1 : 0)
     useAnimatedReaction(
       () => {
         if (!playedActive) return 0
-        if (interludeStart > 0 && positionMs.value >= interludeStart) return 0
+        if (interludeStart > 0 && position.value >= interludeStart) return 0
         return 1
       },
       (target, previous) => {
         if (target === previous) return
         playedOpacity.value = target ? 1 : withTiming(0, { duration: 90 })
       },
-      [playedActive, interludeStart]
+      [playedActive, interludeStart, position]
     )
     const clip = useDerivedValue(() => {
-      const t = positionMs.value
+      const t = position.value
       const times = charStartMs
       const xs = scaledXs
       const n = times.length
@@ -201,13 +208,13 @@ const SkiaWordLine = memo(
           }
           const t0 = times[i]
           const isLast = i === n - 1
-          const t1 = isLast ? lineEndTime : times[i + 1]
+          const t1 = charEndMs?.[i] ?? (isLast ? lineEndTime : times[i + 1])
           const x0 = xs[i] ?? 0
           const x1 = isLast ? fullW : (xs[i + 1] ?? fullW)
           if (t1 <= t0) {
             x = x1
           } else {
-            const f = (t - t0) / (t1 - t0)
+            const f = Math.min(1, (t - t0) / (t1 - t0))
             x = x0 + f * (x1 - x0)
             if (x < 0) x = 0
             else if (x > fullW) x = fullW
@@ -215,7 +222,8 @@ const SkiaWordLine = memo(
         }
       }
       return Math.max(0, Math.min(fullW, x))
-    }, [positionMs, charStartMs, scaledXs, fullW, lineEndTime])
+    }, [position, charStartMs, charEndMs, scaledXs, fullW, lineEndTime])
+    const visibleOpacity = useDerivedValue(() => readOpacity ? readOpacity.value : playedOpacity.value)
     const style: TextStyle = {
       textAlign,
       fontWeight: fontWeight as TextStyle['fontWeight'],
@@ -242,7 +250,7 @@ const SkiaWordLine = memo(
           style={style}
           played={playedColor}
           unplayed={unplayedColor}
-          playedOpacity={playedOpacity}
+          playedOpacity={visibleOpacity}
         />
       </View>
     )

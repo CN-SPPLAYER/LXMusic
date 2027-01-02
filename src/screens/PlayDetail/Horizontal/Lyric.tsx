@@ -3,11 +3,8 @@ import {
   View,
   PanResponder,
 } from 'react-native'
-import {
-  isCurrentWordLyricForced,
-  useLrcPlay,
-  useLyricLines,
-} from '@/plugins/lyric'
+import { useLyricLines } from '@/plugins/lyric'
+import { lyricSeekTime } from '@/core/player/lyricTimeline'
 import { createStyle } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { useSettingValue } from '@/store/setting/hook'
@@ -20,13 +17,12 @@ import QueLyricList from '../components/QueLyricList'
 
 export default () => {
   useQueTypefacePreload()
-  const { lyricLines, wordLines } = useLyricLines()
-  const { line } = useLrcPlay()
+  const { lyricLines, wordLines, forced, offsetMs } = useLyricLines()
   const lrcFontSize = usePlayDetailProfileValue('playDetail.horizontal.style.lrcFontSize')
   const textAlign = usePlayDetailProfileValue('playDetail.style.align')
   const { s } = usePageScale()
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
-  const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
+  const shouldShowWordLyric = isWordLyricEnabled || forced
   const isLyricBold = useSettingValue('player.isLyricBold')
   const isShowLyricProgressSetting = usePlayDetailProfileValue('playDetail.isShowLyricProgressSetting')
   const size = lrcFontSize / 10
@@ -93,21 +89,21 @@ export default () => {
     (index: number) => {
       if (!isShowLyricProgressSetting) return
       const target = lyricLines[index]
-      if (target) global.app_event.setProgress(target.time / 1000)
+      if (target) global.app_event.setProgress(lyricSeekTime(target.time, offsetMs))
     },
-    [isShowLyricProgressSetting, lyricLines]
+    [isShowLyricProgressSetting, lyricLines, offsetMs]
   )
 
   const handlePlayLine = useCallback((time: number) => {
-    global.app_event.setProgress(time)
-  }, [])
+    global.app_event.setProgress(lyricSeekTime(Math.round(time * 1000), offsetMs))
+  }, [offsetMs])
 
   return (
     <View style={styles.container} {...panResponder.panHandlers}>
       <QueLyricList
         lyricLines={lyricLines}
         wordLines={wordLines}
-        activeLine={line}
+        offsetMs={offsetMs}
         fontSize={setSpText(size)}
         fontSizeSp={size}
         lineHeight={lineHeight}

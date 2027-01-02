@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Image, Text, View, type TextStyle } from 'react-native'
+import { Image, View } from 'react-native'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import kg from '@/utils/musicSdk/kg/musicSearch'
 import wy from '@/utils/musicSdk/wy/musicSearch'
@@ -25,15 +25,12 @@ export const creditNames = (text: string) => {
 interface CreditProps {
   text: string
   size: number
+  width: number
   align: 'left' | 'center' | 'right'
-  fontFamily: string
-  fontWeight: TextStyle['fontWeight']
-  lineHeight: number
-  color: string
-  children: ReactNode
+  children: (width: number) => ReactNode
 }
 
-const Pictures = ({ names, text, size, align, fontFamily, fontWeight, lineHeight, color, children }: CreditProps & { names: string[] }) => {
+const Pictures = ({ names, size, width, align, children }: CreditProps & { names: string[] }) => {
   const { musicInfo: raw } = usePlayMusicInfo()
   const music = raw && 'progress' in raw ? raw.metadata.musicInfo : raw
   const [photos, setPhotos] = useState<{ music: typeof music; urls: string[] } | null>(null)
@@ -61,12 +58,15 @@ const Pictures = ({ names, text, size, align, fontFamily, fontWeight, lineHeight
     void load()
     return () => { cancelled = true }
   }, [music, names])
-  if (!photos || photos.music !== music || !photos.urls.length) return children
   const side = Math.min(28, size)
+  const urls = photos && photos.music === music ? photos.urls : []
+  const available = Math.max(0, Math.floor((width - size) / (side + 4)))
+  const visible = urls.slice(0, available)
+  const textWidth = width - visible.length * (side + 4)
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center', columnGap: 4 }}>
-      <Text style={{ maxWidth: '100%', flexShrink: 1, fontSize: size, lineHeight, fontFamily, fontWeight, color, textAlign: align, includeFontPadding: false }}>{text}</Text>
-      {photos.urls.map(url => <View key={url} style={{ width: side, height: side, borderRadius: side / 2, overflow: 'hidden' }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center', columnGap: 4 }}>
+      <View style={{ maxWidth: textWidth, flexShrink: 1 }}>{children(textWidth)}</View>
+      {visible.map(url => <View key={url} style={{ width: side, height: side, borderRadius: side / 2, overflow: 'hidden' }}>
         <Image source={{ uri: url }} accessibilityLabel={names.join(', ')} resizeMode="cover" style={{ width: side, height: side, borderRadius: side / 2 }} />
       </View>)}
     </View>
@@ -75,5 +75,5 @@ const Pictures = ({ names, text, size, align, fontFamily, fontWeight, lineHeight
 
 export default memo((props: CreditProps) => {
   const names = useMemo(() => creditNames(props.text), [props.text])
-  return names.length ? <Pictures key={props.text} {...props} names={names} /> : props.children
+  return names.length ? <Pictures key={props.text} {...props} names={names} /> : props.children(props.width)
 })

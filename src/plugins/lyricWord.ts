@@ -112,27 +112,22 @@ const normalizeA2Line = (line: string): string | null => {
   const tags = [...body.matchAll(/<([\d:.]+)>/g)]
   if (!tags.length) return null
 
-  const tokens: { text: string; start: number }[] = []
+  const tokens: RawWordToken[] = []
   tags.forEach((tag, i) => {
     const textStart = (tag.index ?? 0) + tag[0].length
     const textEnd = tags[i + 1]?.index ?? body.length
     const text = body.slice(textStart, textEnd)
     if (!text) return
-    tokens.push({ text, start: parseTimestampMs(tag[1]) })
+    const start = parseTimestampMs(tag[1])
+    const next = tags[i + 1]
+    const previous = tokens[tokens.length - 1]
+    const end = next ? parseTimestampMs(next[1]) : start + (previous ? start - previous.start : 500)
+    tokens.push({ text, start, duration: Math.max(1, end - start) })
   })
   if (!tokens.length) return null
 
   return `[${formatTime(lineStart)}]${tokens
-    .map((token, i) => {
-      const next = tokens[i + 1]
-      const prev = tokens[i - 1]
-      const duration = next
-        ? Math.max(1, next.start - token.start)
-        : prev
-          ? Math.max(1, token.start - prev.start)
-          : 500
-      return `<${Math.max(0, token.start - lineStart)},${duration}>${token.text}`
-    })
+    .map((token) => `<${Math.max(0, token.start - lineStart)},${token.duration}>${token.text}`)
     .join('')}`
 }
 
@@ -208,7 +203,7 @@ interface AbsoluteToken {
   line: number
   start: number
   text: string
-  duration?: number
+  duration: number
 }
 
 interface ConvertedAbsoluteWordLyric {
@@ -242,29 +237,26 @@ export const convertAbsoluteWordLyric = (rawLyric: string): ConvertedAbsoluteWor
     matches.forEach((match, index) => {
       const textStart = (match.index ?? 0) + match[0].length
       const textEnd = matches[index + 1]?.index ?? content.length
+      const start = parseTimeMs(match[1], match[2], match[3])
+      const next = matches[index + 1]
+      const end = next ? parseTimeMs(next[1], next[2], next[3]) : start + 500
       tokens.push({
         line: lineIndex,
-        start: parseTimeMs(match[1], match[2], match[3]),
+        start,
+        duration: Math.max(1, end - start),
         text: content.slice(textStart, textEnd),
       })
     })
   })
 
-  const wordsByLine = new Map<number, Array<AbsoluteToken & { duration: number }>>()
+  const wordsByLine = new Map<number, AbsoluteToken[]>()
   for (const token of tokens) {
     if (!token.text.length) continue
     const lineWords = wordsByLine.get(token.line)
-    if (lineWords) lineWords.push({ ...token, duration: 1 })
-    else wordsByLine.set(token.line, [{ ...token, duration: 1 }])
+    if (lineWords) lineWords.push(token)
+    else wordsByLine.set(token.line, [token])
   }
   if (!wordsByLine.size) return null
-  for (const lineWords of wordsByLine.values()) {
-    for (let index = 0; index < lineWords.length; index++) {
-      const token = lineWords[index]
-      const next = lineWords[index + 1]
-      token.duration = Math.max(1, (next?.start ?? token.start + 500) - token.start)
-    }
-  }
 
   const lyricLines: string[] = []
   const wordLines: string[] = []
