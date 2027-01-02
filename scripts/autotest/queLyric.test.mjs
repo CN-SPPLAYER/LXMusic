@@ -25,7 +25,7 @@ test('Que 歌词动画设置项默认值与类型齐全', () => {
 
 test('歌词页使用弹性滚动与 QueMusic 逐字软边填充抬升效果', () => {
   const src = read('src/screens/PlayDetail/components/QueLyricList.tsx')
-  assert.match(src, /const ALIGN_POS = 0\.5/)
+  assert.match(src, /const ALIGN_POS = 0\.42/)
   assert.match(src, /const resolvedRowPaddingV = rowPaddingV \?\? fontSize \* 0\.625/)
   assert.match(src, /const RETURN_DELAY_MS = 5000/)
   assert.match(src, /<Animated\.ScrollView/)
@@ -129,6 +129,8 @@ test('播放详情页不常驻跑马灯 rAF 与大面积溶解粒子', () => {
   assert.match(list, /fallback=\{/)
   const mini = read('src/screens/PlayDetail/components/MiniLyric.tsx')
   assert.match(mini, /<QueWordLine/)
+  assert.match(mini, /enableLift=\{false\}/)
+  assert.match(mini, /unplayedAlpha=\{1\}/)
   assert.match(mini, /scrollWhenOverflow/)
   assert.match(word, /const scrollStyle = useAnimatedStyle\(\(\) =>/)
   assert.match(word, /position\.value - lineTime/)
@@ -151,6 +153,8 @@ test('封面页歌词固定五行含翻译且保留消失动画，歌词页可�
   assert.match(mini, /renderLine\(outgoingIndex, \{ karaoke: true, dim: true, outgoing: true \}\)/)
   assert.match(mini, /HANDOFF_TIMING/)
   assert.match(mini, /<QueWordLine/)
+  assert.match(mini, /enableLift=\{false\}/)
+  assert.match(mini, /unplayedAlpha=\{1\}/)
   const dissolve = read('src/screens/PlayDetail/components/LyricDissolve.tsx')
   assert.match(dissolve, /const DISSOLVE_MS = 280/)
   assert.match(dissolve, /runOnJS\(setDissolving\)\(phase === 1\)/)

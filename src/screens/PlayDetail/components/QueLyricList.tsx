@@ -9,6 +9,7 @@ import {
 } from 'react-native'
 import Animated, {
   useAnimatedStyle,
+  useDerivedValue,
   interpolateColor,
   useSharedValue,
   Easing,
@@ -41,7 +42,7 @@ import QueWordLine from './QueWordLine'
 import InterludeDots, { isBreathingInterlude } from './InterludeDots'
 import PlayLine, { type PlayLineType } from './PlayLine'
 
-const ALIGN_POS = 0.5
+const ALIGN_POS = 0.42
 const RETURN_DELAY_MS = 5000
 const ROW_PADDING_H = 24
 const IDLE_ALPHA = 0.26
@@ -175,7 +176,7 @@ const QueLyricLine = memo(
       }
       const config = lyricSpring(distance, step.strength)
       const delay = distance === 0 ? 0 : config.delay
-      const duration = distance === 0 ? 460 : config.duration
+      const duration = distance === 0 ? 360 : config.duration
       if (!previous || !springActive.value) rowY.value = scrollY.value
       springActive.value = true
       const spring = withSpring(step.destination, queSpringConfig(duration, step.destination - rowY.value, config.dampingRatio))
@@ -218,11 +219,9 @@ const QueLyricLine = memo(
       : -1
     const interludeStart = isBreathingInterlude(gapStart, nextLineTime) ? gapStart : 0
     const fadeStart = interludeStart > 0 ? gapStart : Infinity
-    const readOpacity = useSharedValue(isCurrent ? 1 : 0)
-    useAnimatedReaction(
+    const readOpacity = useDerivedValue(
       () => (isCurrent ? 1 : emphasis.value) * lyricReadOpacity(clock.value, fadeStart),
-      value => { readOpacity.value = value },
-      [isCurrent, fadeStart]
+      [isCurrent, fadeStart, emphasis, clock]
     )
     const activeTranslation = lyricColors?.activeTranslation ?? playedColor
     const inactiveTranslation = lyricColors?.inactiveTranslation ?? unplayedColor
@@ -265,6 +264,7 @@ const QueLyricLine = memo(
                 fontSize={fontSize}
                 lineHeight={lineHeight}
                 align={textAlign}
+                offsetY={rowPaddingV * 0.4}
               />
             ) : <View style={{ height: lineHeight * 0.6 }} />
           ) : (
@@ -340,7 +340,7 @@ const QueLyricLine = memo(
           ))}
           {!isBlank && isBreathingInterlude(gapStart, nextLineTime) ? (
             <InterludeDots startTimeMs={gapStart} endTimeMs={nextLineTime} playedColor={playedColor}
-              unplayedColor={unplayedColor} fontSize={fontSize} lineHeight={lineHeight} />
+              unplayedColor={unplayedColor} fontSize={fontSize} lineHeight={lineHeight} offsetY={rowPaddingV * 0.4} />
           ) : null}
         </Animated.View>
       </View>
@@ -482,7 +482,7 @@ export default function QueLyricList({
           return
         }
         if (!wasMoving) scrollY.value = start
-        const duration = 460
+        const duration = 360
         const dampingRatio = 1 - 0.5 * (0.2 + strength * 0.05)
         scrollY.value = withSpring(destination, queSpringConfig(duration, destination - start, dampingRatio), (finished) => {
           if (finished) moving.value = false

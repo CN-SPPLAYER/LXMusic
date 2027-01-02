@@ -253,6 +253,8 @@ const MiniLyric = ({
               holdReadColor={!!opts.outgoing}
               readOpacity={opts.outgoing ? outgoingReadOpacity : undefined}
               scrollWhenOverflow
+              enableLift={false}
+              unplayedAlpha={1}
             />
           ) : mainFallback}
           {trans ? (
@@ -274,6 +276,8 @@ const MiniLyric = ({
                 holdReadColor={!!opts.outgoing}
                 readOpacity={opts.outgoing ? outgoingReadOpacity : undefined}
                 scrollWhenOverflow
+                enableLift={false}
+                unplayedAlpha={1}
               />
             ) : transFallback
           ) : null}

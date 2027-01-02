@@ -30,6 +30,8 @@ interface QueWordLineProps {
   holdReadColor?: boolean
   readOpacity?: SharedValue<number>
   scrollWhenOverflow?: boolean
+  enableLift?: boolean
+  unplayedAlpha?: number
 }
 
 interface LaidWord extends Word {
@@ -89,6 +91,7 @@ interface QueWordItemProps {
   fadeStart: number
   readOpacity?: SharedValue<number>
   keepPlayed: boolean
+  enableLift: boolean
 }
 
 const QueWordItem = memo(
@@ -101,6 +104,7 @@ const QueWordItem = memo(
     fadeStart,
     readOpacity,
     keepPlayed,
+    enableLift,
   }: QueWordItemProps) => {
     const position = getCurrentPositionMsShared()
     const wordWidth = Math.max(item.w, 1)
@@ -111,9 +115,10 @@ const QueWordItem = memo(
     const liftDuration = Math.max(1, Math.min(240, item.time))
 
     const y = useDerivedValue(() => {
+      if (!enableLift) return item.y
       const now = position.value
       return item.y + computeLiftOffset(now, startMs, liftDuration, nextLineTime)
-    }, [item.y, startMs, liftDuration, lineTime, nextLineTime])
+    }, [item.y, startMs, liftDuration, lineTime, nextLineTime, enableLift])
 
     const edge = useDerivedValue(() => {
       const now = keepPlayed ? Math.min(position.value, nextLineTime - 0.001) : position.value
@@ -153,6 +158,8 @@ const QueWordLine = memo(
     holdReadColor = false,
     readOpacity,
     scrollWhenOverflow = false,
+    enableLift = true,
+    unplayedAlpha = 0.4,
   }: QueWordLineProps) => {
     const bold = fontWeight === '700'
     const { typeface, syntheticBold } = useQueTypeface(bold)
@@ -238,8 +245,8 @@ const QueWordLine = memo(
 
     const colors = useMemo(() => [playedColor, unplayedColor].map((color, index) => {
       const rgb = parseColor(color)
-      return [rgb.r / 255, rgb.g / 255, rgb.b / 255, parseColorAlpha(color) * (index ? 0.4 : 1)]
-    }), [playedColor, unplayedColor])
+      return [rgb.r / 255, rgb.g / 255, rgb.b / 255, parseColorAlpha(color) * (index ? unplayedAlpha : 1)]
+    }), [playedColor, unplayedColor, unplayedAlpha])
     const lastEnd = lineTime + words.reduce((end, word) => Math.max(end, word.startTime + word.time), 0)
     const fadeStart = holdReadColor ? Infinity : nextLineTime - lastEnd > 2500 ? lastEnd : nextLineTime
 
@@ -259,6 +266,7 @@ const QueWordLine = memo(
             fadeStart={fadeStart}
             readOpacity={readOpacity}
             keepPlayed={keepPlayed}
+            enableLift={enableLift}
           />
         ))}
       </Canvas>

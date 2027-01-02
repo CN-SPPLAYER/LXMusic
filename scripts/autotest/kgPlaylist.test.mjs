@@ -37,7 +37,7 @@ test('酷狗我喜欢歌单标记会写入 store 并在我的页优先展示', (
 
 test('歌词未读行使用未读颜色，当前行才使用已读颜色', () => {
   const src = read('src/screens/PlayDetail/components/QueLyricList.tsx')
-  assert.match(src, /const readOpacity = useSharedValue\(isCurrent \? 1 : 0\)/)
+  assert.match(src, /const readOpacity = useDerivedValue\(/)
   assert.match(src, /const playedColor = lyricColors\?\.active \|\| '#ef6976'/)
   assert.match(src, /const unplayedColor = lyricColors\?\.wordUnplayed \?\? theme\['c-450'\]/)
   assert.match(src, /interpolateColor\(readOpacity\.value, \[0, 1\], \[unplayedColor, playedColor\]\)/)

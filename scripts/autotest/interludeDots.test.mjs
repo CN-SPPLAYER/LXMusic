@@ -52,7 +52,7 @@ test('interlude dots animate their own height and center inside the lyric gap', 
   assert.match(dotsSrc, /translateY: offsetY/)
   const list = fs.readFileSync('src/screens/PlayDetail/components/QueLyricList.tsx', 'utf8')
   assert.match(list, /<InterludeDots/)
-  assert.doesNotMatch(list, /offsetY=/)
+  assert.match(list, /offsetY=\{rowPaddingV \* 0\.4\}/)
 })
 
 test('play detail lyric text uses the built-in lyric font family', () => {
