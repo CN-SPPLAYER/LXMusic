@@ -9,7 +9,9 @@ export interface WyQrLoginModalType {
   show: () => void
 }
 
-const POLL_INTERVAL = 3000
+const POLL_INTERVAL = 4000
+const QR_TTL = 3 * 60 * 1000
+const WAITING_MESSAGE = '请使用网易云音乐App扫码登录'
 
 export default forwardRef<WyQrLoginModalType, object>((_, ref) => {
   const modalRef = useRef<ModalType>(null)
@@ -21,6 +23,8 @@ export default forwardRef<WyQrLoginModalType, object>((_, ref) => {
   const activeRef = useRef(false)
   const pollingRef = useRef(false)
   const requestRef = useRef(0)
+  const deadlineRef = useRef(0)
+  const failCountRef = useRef(0)
 
   const stopPoll = useCallback(() => {
     if (timerRef.current) {
@@ -34,41 +38,71 @@ export default forwardRef<WyQrLoginModalType, object>((_, ref) => {
     requestRef.current++
     stopPoll()
     keyRef.current = ''
+    deadlineRef.current = 0
+    failCountRef.current = 0
     modalRef.current?.setVisible(false)
   }, [stopPoll])
 
   const check = useCallback(async () => {
     const key = keyRef.current
     if (!key || pollingRef.current) return
+    if (deadlineRef.current && Date.now() > deadlineRef.current) {
+      stopPoll()
+      setStatus('expired')
+      setMessage('二维码已过期，请点击重新获取')
+      return
+    }
     pollingRef.current = true
     try {
-      const { code, cookie, message: serverMessage } = await checkWyQrStatus(key)
+      const { code, cookie, message: serverMessage, nickname } = await checkWyQrStatus(key)
       if (!activeRef.current || keyRef.current !== key) return
       if (code === 800) {
         stopPoll()
         setStatus('expired')
+        setMessage('二维码已过期，请点击重新获取')
       } else if (code === 801) {
+        failCountRef.current = 0
         setStatus('waiting')
+        setMessage(WAITING_MESSAGE)
       } else if (code === 802) {
+        failCountRef.current = 0
         setStatus('scanned')
+        setMessage(nickname ? `${nickname} 正在确认登录` : '已扫码，请在手机上确认登录')
       } else if (code === 803) {
         stopPoll()
-        if (!cookie) throw new Error('登录失败，未获取到 Cookie')
+        if (!cookie) {
+          setStatus('error')
+          setMessage('登录失败，未获取到 Cookie')
+          return
+        }
         global.app_event.emit('wy-cookie-set', cookie)
-        toast('网易云登录成功')
+        toast('网易云账号登录成功')
         handleClose()
       } else {
-        stopPoll()
-        const errMsg = serverMessage || `登录失败(${code})`
-        setStatus('error')
-        setMessage(errMsg)
-        toast(errMsg)
+        failCountRef.current += 1
+        if (failCountRef.current >= 3) {
+          stopPoll()
+          const errMsg = '网易云拒绝了本次登录（扫码环境被风控拦截），可改用手机号或 Cookie 登录'
+          setStatus('error')
+          setMessage(errMsg)
+          toast(errMsg, 'long')
+        } else {
+          setStatus('waiting')
+          setMessage(serverMessage || '登录状态异常，正在重试')
+        }
       }
     } catch (error) {
       if (!activeRef.current || keyRef.current !== key) return
-      stopPoll()
-      setStatus('error')
-      setMessage(error instanceof Error ? error.message : '二维码登录失败')
+      failCountRef.current += 1
+      if (failCountRef.current >= 3) {
+        stopPoll()
+        const errMsg = error instanceof Error ? error.message : '二维码登录失败'
+        setStatus('error')
+        setMessage(errMsg)
+      } else {
+        setStatus('waiting')
+        setMessage('登录状态异常，正在重试')
+      }
     } finally {
       pollingRef.current = false
     }
@@ -78,6 +112,8 @@ export default forwardRef<WyQrLoginModalType, object>((_, ref) => {
     stopPoll()
     const requestId = ++requestRef.current
     keyRef.current = ''
+    deadlineRef.current = 0
+    failCountRef.current = 0
     setMatrix(null)
     setMessage('')
     setStatus('loading')
@@ -85,8 +121,10 @@ export default forwardRef<WyQrLoginModalType, object>((_, ref) => {
       const { unikey, qrurl } = await getWyQrKey()
       if (!activeRef.current || requestRef.current !== requestId) return
       keyRef.current = unikey
+      deadlineRef.current = Date.now() + QR_TTL
       setMatrix(createQRCodeMatrix(qrurl) as boolean[][])
       setStatus('waiting')
+      setMessage(WAITING_MESSAGE)
       timerRef.current = setInterval(check, POLL_INTERVAL)
     } catch (error) {
       if (!activeRef.current || requestRef.current !== requestId) return
@@ -94,6 +132,11 @@ export default forwardRef<WyQrLoginModalType, object>((_, ref) => {
       setMessage(error instanceof Error ? error.message : '二维码加载失败')
     }
   }, [check, stopPoll])
+
+  const handlePhoneLogin = useCallback(() => {
+    handleClose()
+    global.app_event.emit('showWyPhoneLogin')
+  }, [handleClose])
 
   useImperativeHandle(
     ref,
@@ -125,6 +168,8 @@ export default forwardRef<WyQrLoginModalType, object>((_, ref) => {
         message={message}
         onRefresh={() => void loadQr()}
         onClose={handleClose}
+        altActionLabel="使用手机号登录"
+        onAltAction={handlePhoneLogin}
       />
     </Modal>
   )

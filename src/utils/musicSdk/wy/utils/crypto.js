@@ -30,9 +30,14 @@ const rsaEncrypt = (buffer, key) => {
   )
 }
 
+const base62 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+
+const randomKey = () =>
+  Array.from({ length: 16 }, () => base62[Math.floor(Math.random() * base62.length)]).join('')
+
 export const weapi = (object) => {
   const text = JSON.stringify(object)
-  const secretKey = String(Math.random()).substring(2, 18)
+  const secretKey = randomKey()
   return {
     params: aesEncrypt(
       btoa(

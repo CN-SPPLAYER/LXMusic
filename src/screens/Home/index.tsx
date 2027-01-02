@@ -24,16 +24,14 @@ import { getMylistBackHandler } from '@/utils/mylistBackState'
 import { consumeOnlinePlaylistBack } from '@/utils/onlinePlaylistBackState'
 import { isDrawerOpen } from '@/utils/drawerOpenState'
 import { setSearchText as setSearchState } from '@/core/search/search'
-import WebLoginManager from '@/components/WebLoginManager.tsx'
 import WyPhoneLoginManager from '@/components/WyPhoneLoginManager.tsx'
 import WyQrLoginManager from '@/components/WyQrLoginManager.tsx'
 import WyRenewalManager from '@/components/WyRenewalManager.tsx'
-import WyLoginChoiceManager from '@/components/WyLoginChoiceManager.tsx'
+import WyCookieSyncManager from '@/components/WyCookieSyncManager.tsx'
 import QQLoginChoiceManager from '@/components/QQLoginChoiceManager.tsx'
 import QQPhoneLoginManager from '@/components/QQPhoneLoginManager.tsx'
 import QQWebLoginManager from '@/components/QQWebLoginManager.tsx'
 import KgWebLoginManager from '@/components/KgWebLoginManager.tsx'
-import KgCookieWebLoginManager from '@/components/KgCookieWebLoginManager.tsx'
 import KgQrLoginManager from '@/components/KgQrLoginManager.tsx'
 import XiaomiWebLoginManager from '@/components/XiaomiWebLoginManager.tsx'
 import ContextSearchManager from '@/components/ContextSearchManager'
@@ -282,16 +280,14 @@ export default ({ componentId }: Props) => {
         </View>
       </PageContent>
       <ArtistSelectorManager />
-      <WyLoginChoiceManager />
       <WyPhoneLoginManager />
       <WyQrLoginManager />
       <WyRenewalManager />
-      <WebLoginManager />
+      <WyCookieSyncManager />
       <QQLoginChoiceManager />
       <QQPhoneLoginManager />
       <QQWebLoginManager />
       <KgWebLoginManager />
-      <KgCookieWebLoginManager />
       <KgQrLoginManager />
       <XiaomiWebLoginManager />
       <VideoPlayerManager />

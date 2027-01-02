@@ -1,13 +1,8 @@
-import { memo, useEffect } from 'react'
-import { View } from 'react-native'
-import InputItem, { type InputItemProps } from '../../components/InputItem'
-import { useI18n } from '@/lang'
-import { useSettingValue } from '@/store/setting/hook'
-import { updateSetting } from '@/core/common'
-import { createStyle, toast } from '@/utils/tools'
-import { log } from '@/utils/log'
+import { useEffect } from 'react'
 import CookieManager from '@react-native-cookies/cookies'
 import { clearCookiesByDomain } from '@/utils/cookies'
+import { log } from '@/utils/log'
+import { toast } from '@/utils/tools'
 
 const WY_DOMAIN = 'https://music.163.com'
 
@@ -36,22 +31,7 @@ const syncCookieToNative = async (cookie: string) => {
   }
 }
 
-export default memo(() => {
-  const t = useI18n()
-  const cookie = useSettingValue('common.wy_cookie')
-
-  const setCookie = (val: string) => {
-    updateSetting({ 'common.wy_cookie': val })
-    void syncCookieToNative(val).catch((error) =>
-      log.error('ACCOUNT cookie_sync_failed platform=wy stage=sync_native reason=unknown', error)
-    )
-  }
-
-  const handleChanged: InputItemProps['onChanged'] = (text, callback) => {
-    callback(text)
-    setCookie(text)
-  }
-
+export default () => {
   useEffect(() => {
     const handleCookieSet = (cookie: string) => {
       void syncCookieToNative(cookie).catch((error) =>
@@ -65,19 +45,5 @@ export default memo(() => {
     }
   }, [])
 
-  return (
-    <View style={styles.content}>
-      <InputItem
-        value={cookie}
-        label={t('setting_basic_wy_cookie')}
-        onChanged={handleChanged}
-        placeholder={t('setting_basic_wy_cookie_placeholder')}
-      />
-    </View>
-  )
-})
-
-const styles = createStyle({
-  content: {
-  },
-})
+  return null
+}

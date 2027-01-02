@@ -48,7 +48,6 @@ import kgApi from '@/utils/musicSdk/kg'
 import { recPlaylistNames, recSongsCache, saveSongsAsPlaylist } from '@/core/recPlaylist'
 import { useLikedCount } from '@/store/user/hook'
 
-import WyCookie from '@/screens/Home/Views/Setting/settings/Basic/WyCookie'
 import TxCookie from '@/screens/Home/Views/Setting/settings/Basic/TxCookie'
 import KgCookie from '@/screens/Home/Views/Setting/settings/Basic/KgCookie'
 import SerpApiKey from '@/screens/Home/Views/Setting/settings/Basic/SerpApiKey'
@@ -290,7 +289,7 @@ export default memo(
     const handleAvatarLogin = (id: MyPageSource) => {
       if (id === 'local') return
       const event =
-        id === 'wy' ? 'showWebLogin' : id === 'tx' ? 'showTxLoginChoice' : 'showKgCookieLogin'
+        id === 'wy' ? 'showWyQrLogin' : id === 'tx' ? 'showTxLoginChoice' : 'showKgQrLogin'
       setPlatformSheetOpen(false)
       if (loginTimerRef.current) clearTimeout(loginTimerRef.current)
       loginTimerRef.current = setTimeout(() => {
@@ -1033,7 +1032,6 @@ export default memo(
                             { borderTopColor: theme['c-border-background'] },
                           ]}
                         >
-                          {item.id === 'wy' ? <WyCookie /> : null}
                           {item.id === 'tx' ? <TxCookie /> : null}
                           {item.id === 'kg' ? <KgCookie /> : null}
                           {item.id === 'wy' ? <SerpApiKey /> : null}

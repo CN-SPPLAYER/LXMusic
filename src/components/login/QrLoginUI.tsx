@@ -29,9 +29,20 @@ interface QrLoginUIProps {
   message?: string
   onRefresh: () => void
   onClose: () => void
+  altActionLabel?: string
+  onAltAction?: () => void
 }
 
-export default ({ title, matrix, status, message, onRefresh, onClose }: QrLoginUIProps) => {
+export default ({
+  title,
+  matrix,
+  status,
+  message,
+  onRefresh,
+  onClose,
+  altActionLabel,
+  onAltAction,
+}: QrLoginUIProps) => {
   const theme = useTheme()
   const { width } = useWindowSize()
   const size = Math.round(220 * getPageScaleSoft(width))
@@ -128,6 +139,13 @@ export default ({ title, matrix, status, message, onRefresh, onClose }: QrLoginU
               <LoginButton label="刷新二维码" onPress={onRefresh} />
             </View>
           ) : null}
+          {altActionLabel && onAltAction ? (
+            <TouchableOpacity style={styles.altAction} activeOpacity={0.7} onPress={onAltAction}>
+              <Text size={13} color={theme['c-primary']}>
+                {altActionLabel}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity style={styles.close} activeOpacity={0.7} onPress={onClose}>
             <Text size={13} color={theme['c-font-label']}>
               关闭
@@ -145,5 +163,6 @@ const styles = StyleSheet.create({
   qrBox: { backgroundColor: '#fff', overflow: 'hidden', borderRadius: 8 },
   status: { marginTop: 14, textAlign: 'center' },
   action: { width: '100%' },
+  altAction: { marginTop: 12, paddingVertical: 8, paddingHorizontal: 20 },
   close: { marginTop: 12, paddingVertical: 8, paddingHorizontal: 20 },
 })

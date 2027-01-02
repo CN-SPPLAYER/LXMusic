@@ -10,6 +10,7 @@ export interface KgQrLoginModalType {
 }
 
 const POLL_INTERVAL = 3000
+const WAITING_MESSAGE = '请使用酷狗音乐App扫码登录'
 
 export default forwardRef<KgQrLoginModalType, object>((_, ref) => {
   const modalRef = useRef<ModalType>(null)
@@ -42,27 +43,35 @@ export default forwardRef<KgQrLoginModalType, object>((_, ref) => {
     if (!key || pollingRef.current) return
     pollingRef.current = true
     try {
-      const { status: qrStatus, cookie } = await checkKgQrStatus(key)
+      const { status: qrStatus, cookie, ignored } = await checkKgQrStatus(key)
       if (!activeRef.current || keyRef.current !== key) return
+      if (ignored) return
       if (qrStatus === 0) {
         stopPoll()
         setStatus('expired')
+        setMessage('二维码已过期，请点击重新获取')
       } else if (qrStatus === 1) {
         setStatus('waiting')
+        setMessage(WAITING_MESSAGE)
       } else if (qrStatus === 2) {
         setStatus('scanned')
+        setMessage('已扫码，请在手机上确认登录')
       } else if (qrStatus === 4) {
         stopPoll()
-        if (!cookie) throw new Error('登录失败，未获取到 Cookie')
+        if (!cookie) {
+          setStatus('error')
+          setMessage('登录失败：未获取到凭证')
+          return
+        }
         global.app_event.emit('kg-cookie-set', cookie)
-        toast('酷狗音乐登录成功')
+        toast('酷狗账号登录成功')
         handleClose()
+      } else {
+        setStatus('error')
+        setMessage('未知扫码状态')
       }
-    } catch (error) {
+    } catch {
       if (!activeRef.current || keyRef.current !== key) return
-      stopPoll()
-      setStatus('error')
-      setMessage(error instanceof Error ? error.message : '二维码登录失败')
     } finally {
       pollingRef.current = false
     }
@@ -81,6 +90,7 @@ export default forwardRef<KgQrLoginModalType, object>((_, ref) => {
       keyRef.current = qrcode
       setMatrix(createQRCodeMatrix(qrurl) as boolean[][])
       setStatus('waiting')
+      setMessage(WAITING_MESSAGE)
       timerRef.current = setInterval(check, POLL_INTERVAL)
     } catch (error) {
       if (!activeRef.current || requestRef.current !== requestId) return
@@ -88,6 +98,11 @@ export default forwardRef<KgQrLoginModalType, object>((_, ref) => {
       setMessage(error instanceof Error ? error.message : '二维码加载失败')
     }
   }, [check, stopPoll])
+
+  const handlePhoneLogin = useCallback(() => {
+    handleClose()
+    global.app_event.emit('showKgWebLogin')
+  }, [handleClose])
 
   useImperativeHandle(
     ref,
@@ -119,6 +134,8 @@ export default forwardRef<KgQrLoginModalType, object>((_, ref) => {
         message={message}
         onRefresh={() => void loadQr()}
         onClose={handleClose}
+        altActionLabel="使用手机号登录"
+        onAltAction={handlePhoneLogin}
       />
     </Modal>
   )

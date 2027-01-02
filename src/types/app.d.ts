@@ -81,14 +81,11 @@ declare global {
     'tx-cookie-set': (cookie: string) => void
     'kg-cookie-set': (cookie: string) => void
     'xiaomi-cookie-set': (cookie: string) => void
-    showWyLoginChoice: () => void
-    showWebLogin: () => void
     showWyPhoneLogin: () => void
     showWyQrLogin: () => void
     showTxLoginChoice: () => void
     showTxWebLogin: () => void
     showKgWebLogin: () => void
-    showKgCookieLogin: () => void
     showKgQrLogin: () => void
     showXiaomiWebLogin: () => void
     showVideoPlayer: (request: string | MvPlaybackRequest) => void
