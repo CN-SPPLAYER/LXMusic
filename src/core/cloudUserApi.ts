@@ -18,7 +18,16 @@ import {
 } from '@/utils/data'
 import settingState from '@/store/setting/state'
 import { log as writeLog } from '@/utils/log'
-import { destroyUserApi, isUserApiRuntimeReady, removeUserApi, setUserApi, setUserApiList, waitUserApiReady } from './userApi'
+import {
+  destroyUserApi,
+  isCloudUserApiId,
+  isUserApiRuntimeReady,
+  removeUserApi,
+  setUserApi,
+  setUserApiList,
+  waitUserApiReady,
+} from './userApi'
+import { state as userApiState } from '@/store/userApi'
 
 export type CloudSyncResult = {
   action: 'installed' | 'updated' | 'unchanged' | 'removed' | 'skipped' | 'failed'
@@ -102,11 +111,10 @@ const cloudFileUrl = (item: GiteeContentItem): string => {
   return `${CLOUD_USER_API_RAW_BASE}/${path}`
 }
 
-const isCloudUserApiId = (id: string): boolean =>
-  id === CLOUD_USER_API_ID || id.startsWith(`${CLOUD_USER_API_ID}_`)
-
 const isCloudConfigured = (): boolean => {
   const setting = settingState.setting
+  const disabled = new Set(setting['common.disabledUserApis'] ?? [])
+  if (userApiState.list.some((api) => api.origin === 'cloud' && !disabled.has(api.id))) return true
   if (isCloudUserApiId(setting['common.apiSource'])) return true
   if (setting['common.apiSourceMode'] !== 'platform') return false
   return Object.values(setting['common.apiSourceBySource'] ?? {}).some((id) =>
@@ -134,24 +142,25 @@ const loadCloudRuntimes = async (ids: string[]): Promise<void> => {
 }
 
 const doSync = async (options: { autoSelect?: boolean } = {}): Promise<CloudSyncResult> => {
+  const disabledIds = new Set(settingState.setting['common.disabledUserApis'] ?? [])
   const shouldAutoSelect = Boolean(
     options.autoSelect && !settingState.setting['common.apiSource']
   )
   const shouldLoad = isCloudConfigured() || shouldAutoSelect
 
-  const selectCloudApiIfNeeded = async () => {
-    if (!shouldAutoSelect || settingState.setting['common.apiSource']) return
-    if (!isUserApiRuntimeReady(CLOUD_USER_API_ID)) {
+  const selectCloudApiIfNeeded = async (preferredId?: string) => {
+    if (!shouldAutoSelect || settingState.setting['common.apiSource'] || !preferredId) return
+    if (!isUserApiRuntimeReady(preferredId)) {
       try {
-        await waitUserApiReady(CLOUD_USER_API_ID, 8000)
+        await waitUserApiReady(preferredId, 8000)
       } catch {
         return
       }
     }
     if (settingState.setting['common.apiSource']) return
     const { setApiSource } = require('./apiSource') as typeof import('./apiSource')
-    logInfo(`auto_select id=${CLOUD_USER_API_ID}`)
-    setApiSource(CLOUD_USER_API_ID)
+    logInfo(`auto_select id=${preferredId}`)
+    setApiSource(preferredId)
   }
 
   try {
@@ -208,8 +217,8 @@ const doSync = async (options: { autoSelect?: boolean } = {}): Promise<CloudSync
     }
     setUserApiList(await getUserApiList())
 
-    if (shouldLoad) await loadCloudRuntimes(keepIds)
-    void selectCloudApiIfNeeded()
+    if (shouldLoad) await loadCloudRuntimes(keepIds.filter((id) => !disabledIds.has(id)))
+    void selectCloudApiIfNeeded(keepIds.find((id) => !disabledIds.has(id)))
 
     const stale = await removeCloudUserApis(keepIds)
     if (stale.length) logInfo(`removed_stale_cloud_api ids=${stale.join(',')}`)

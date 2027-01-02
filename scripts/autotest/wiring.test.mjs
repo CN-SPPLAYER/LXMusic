@@ -124,7 +124,7 @@ test('云端同步只更新/卸载 origin 为 cloud 的插件，用户音源不�
 test('云端音源启动检查必须按 Gitee sha 跳过下载，未变化不重载', () => {
   const src = read('core/cloudUserApi.ts')
   assert.match(src, /existing\.cloudFileSha === file\.sha/)
-  assert.match(src, /if \(shouldLoad\) await loadCloudRuntimes\(keepIds\)/)
+  assert.match(src, /if \(shouldLoad\) await loadCloudRuntimes\(keepIds\.filter\(\(id\) => !disabledIds\.has\(id\)\)\)/)
   assert.match(src, /if \(changed && isUserApiRuntimeReady\(id\)\) destroyUserApi\(id\)/)
 })
 

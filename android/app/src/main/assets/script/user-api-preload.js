@@ -180,8 +180,36 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
   }
 
   const requestQueue = new Map()
+  const requestScopes = new Map()
+  let activeRequestScope = null
   let isInitedApi = false
   let isShowedUpdateAlert = false
+
+  const resolveRequestScope = () => {
+    if (activeRequestScope && !activeRequestScope.aborted) return activeRequestScope
+    let latest = null
+    for (const scope of requestScopes.values()) {
+      if (!scope.aborted) latest = scope
+    }
+    return latest
+  }
+
+  const releaseRequestScope = (requestKey, scope) => {
+    if (requestScopes.get(requestKey) === scope) requestScopes.delete(requestKey)
+  }
+
+  const cancelRequestScope = (requestKey) => {
+    const scope = requestScopes.get(requestKey)
+    if (!scope) return
+    scope.aborted = true
+    requestScopes.delete(requestKey)
+    for (const inner of scope.inner) {
+      try {
+        if (!inner.aborted) inner.abort()
+      } catch (err) {}
+    }
+    scope.inner.clear()
+  }
 
   const sendNativeRequest = (url, options, callback) => {
     const requestKey = Math.random().toString()
@@ -200,6 +228,8 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
       // }, 30000),
       requestInfo,
     })
+    const scope = resolveRequestScope()
+    if (scope) scope.inner.add(requestInfo)
 
     nativeCall(NATIVE_EVENTS_NAMES.request, { requestKey, url, options })
     return requestInfo
@@ -222,10 +252,41 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
         status: false,
         errorMessage: 'Request event is not defined',
       })
+    const scope = { aborted: false, inner: new Set() }
+    requestScopes.set(requestKey, scope)
+    const previousScope = activeRequestScope
+    activeRequestScope = scope
+    let pending
     try {
-      events.request
-        .call(globalThis.lx, { source: data.source, action: data.action, info: data.info })
+      pending = events.request.call(globalThis.lx, {
+        source: data.source,
+        action: data.action,
+        info: data.info,
+      })
+    } catch (err) {
+      releaseRequestScope(requestKey, scope)
+      nativeCall(NATIVE_EVENTS_NAMES.response, {
+        requestKey,
+        status: false,
+        errorMessage: err.message,
+      })
+      return
+    } finally {
+      activeRequestScope = previousScope
+    }
+    if (!pending || typeof pending.then != 'function') {
+      releaseRequestScope(requestKey, scope)
+      nativeCall(NATIVE_EVENTS_NAMES.response, {
+        requestKey,
+        status: false,
+        errorMessage: 'Request event did not return a promise',
+      })
+      return
+    }
+    pending
         .then((response) => {
+          releaseRequestScope(requestKey, scope)
+          if (scope.aborted) return
           let result
           switch (data.action) {
             case 'musicUrl':
@@ -311,20 +372,14 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
         })
         .catch((err) => {
           // console.log('handleRequest err', err)
+          releaseRequestScope(requestKey, scope)
+          if (scope.aborted) return
           nativeCall(NATIVE_EVENTS_NAMES.response, {
             requestKey,
             status: false,
             errorMessage: err.message,
           })
         })
-    } catch (err) {
-      // console.log('handleRequest call err', err)
-      nativeCall(NATIVE_EVENTS_NAMES.response, {
-        requestKey,
-        status: false,
-        errorMessage: err.message,
-      })
-    }
   }
 
   const jsCall = (action, data) => {
@@ -341,6 +396,9 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
         return
       case 'response':
         handleNativeResponse(data)
+        return
+      case 'cancelRequest':
+        cancelRequestScope(data.requestKey)
         return
     }
     return 'Unknown action: ' + action

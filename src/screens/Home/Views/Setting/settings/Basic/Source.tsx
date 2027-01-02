@@ -4,11 +4,13 @@ import { View } from 'react-native'
 import CheckBox from '@/components/common/CheckBox'
 import { confirmDialog, createStyle, toast, clipboardWriteText } from '@/utils/tools'
 import { setApiSource } from '@/core/apiSource'
+import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
 import { useSettingValue } from '@/store/setting/hook'
 import { useStatus, useUserApiList, state as userApiState } from '@/store/userApi'
 import Text from '@/components/common/Text'
+import { destroyUserApi, refreshUserApiRoutes, setUserApi } from '@/core/userApi'
 import {
   removeUserApi,
   setUserApiAllowShowUpdateAlert,
@@ -80,6 +82,7 @@ export default memo(() => {
   const userApiList = useUserApiList()
   const apiStatus = useStatus()
   const apiSourceSetting = useSettingValue('common.apiSource')
+  const disabledUserApis = useSettingValue('common.disabledUserApis')
 
   const statusText = useMemo(() => {
     if (apiStatus.status) return t('setting_basic_source_status_success')
@@ -93,9 +96,41 @@ export default memo(() => {
     scriptImportExportRef.current?.export(id)
   }, [])
 
-  const handleActiveChange = useCallback((id: string, active: boolean) => {
-    setApiSource(active ? id : getFallbackSourceId())
-  }, [])
+  const handleActiveChange = useCallback(
+    (id: string, active: boolean, isCloud: boolean) => {
+      if (isCloud) {
+        const next = new Set(disabledUserApis)
+        if (active) next.delete(id)
+        else next.add(id)
+        updateSetting({ 'common.disabledUserApis': Array.from(next) })
+        if (active) void setUserApi(id).catch(() => {})
+        else destroyUserApi(id)
+        if (!active) {
+          if (settingState.setting['common.apiSource'] === id) {
+            const fallbackId =
+              userApiState.list.find(
+                (api) => api.origin === 'cloud' && api.id !== id && !next.has(api.id)
+              )?.id ??
+              userApiState.list.find((api) => api.origin !== 'cloud' && api.id !== id)?.id ??
+              ''
+            setApiSource(fallbackId)
+          }
+          const bySource = settingState.setting['common.apiSourceBySource'] ?? {}
+          if (Object.values(bySource).includes(id)) {
+            const nextBySource = { ...bySource }
+            for (const [source, apiId] of Object.entries(nextBySource)) {
+              if (apiId === id) delete nextBySource[source]
+            }
+            updateSetting({ 'common.apiSourceBySource': nextBySource })
+          }
+        }
+        refreshUserApiRoutes()
+        return
+      }
+      setApiSource(active ? id : getFallbackSourceId())
+    },
+    [disabledUserApis]
+  )
 
   const handleToggleUpdateAlert = useCallback((id: string, enabled: boolean) => {
     void setUserApiAllowShowUpdateAlert(id, enabled)
@@ -205,6 +240,8 @@ export default memo(() => {
       }).then((confirm) => {
         if (!confirm) return
         void removeUserApi([id]).then(() => {
+          const disabled = new Set(settingState.setting['common.disabledUserApis'] ?? [])
+          if (disabled.delete(id)) updateSetting({ 'common.disabledUserApis': Array.from(disabled) })
           if (settingState.setting['common.apiSource'] != id) return
           const builtinApiId = getFallbackSourceId()
           const nextPluginId = userApiState.list.find((api) => api.id !== id)?.id
@@ -261,14 +298,22 @@ export default memo(() => {
                 author={api.author}
                 description={api.description}
                 homepage={api.homepage}
-                active={apiSourceSetting === api.id}
-                statusLabel={apiSourceSetting === api.id ? `[${statusText}]` : ''}
+                active={api.origin === 'cloud' ? !disabledUserApis.includes(api.id) : apiSourceSetting === api.id}
+                statusLabel={
+                  api.origin === 'cloud'
+                    ? !disabledUserApis.includes(api.id)
+                      ? `[${statusText}]`
+                      : ''
+                    : apiSourceSetting === api.id
+                      ? `[${statusText}]`
+                      : ''
+                }
                 allowShowUpdateAlert={api.allowShowUpdateAlert}
                 autoUpdate={Boolean(api.autoUpdate)}
                 updatingLabel={updatingLabel}
                 isCloud={api.origin === 'cloud'}
                 onActiveChange={(active) => {
-                  handleActiveChange(api.id, active)
+                  handleActiveChange(api.id, active, api.origin === 'cloud')
                 }}
                 onAllowUpdateAlertChange={(enabled) => {
                   handleToggleUpdateAlert(api.id, enabled)

@@ -18,10 +18,12 @@ import { getLogFilter } from '@/utils/debugLog'
 import { validateAudioUrl } from '@/core/music/urlValidator'
 import {
   getConfiguredUserApiId,
+  getRaceUserApiAdapters,
   getUserApiAdapterById,
   setUserApi,
   waitUserApiSourceReady,
 } from '@/core/userApi'
+import { raceUserApiMusicUrl } from '@/core/userApiRace'
 import { isQmcRef, qmcRequestContextOf, resolvePlayableUrl } from '@/core/qmc'
 import { toQmcRefResolved } from '@/core/qmc/ekeyResolver'
 
@@ -1042,9 +1044,19 @@ const handleGetOnlineMusicUrlInner = async ({
 
     const oldMusicInfo = toOldMusicInfo(musicInfo)
 
+    const raceCandidates = getRaceUserApiAdapters(musicInfo.source)
     let reqPromise
     try {
-      reqPromise = musicSdk[musicInfo.source].getMusicUrl(oldMusicInfo, currentQuality).promise
+      reqPromise =
+        raceCandidates.length > 0
+          ? raceUserApiMusicUrl(
+              raceCandidates.map(({ adapter }) => ({
+                adapter,
+                songInfo: oldMusicInfo,
+                quality: currentQuality,
+              }))
+            )
+          : musicSdk[musicInfo.source].getMusicUrl(oldMusicInfo, currentQuality).promise
     } catch (err: any) {
       reqPromise = Promise.reject(err)
     }

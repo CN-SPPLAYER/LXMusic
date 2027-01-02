@@ -43,6 +43,7 @@ declare global {
       'common.apiSource': string
       'common.apiSourceMode': 'global' | 'platform'
       'common.apiSourceBySource': Partial<Record<LX.OnlineSource, string>>
+      'common.disabledUserApis': string[]
 
       'common.shareType': 'system' | 'clipboard'
 

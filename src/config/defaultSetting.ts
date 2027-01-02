@@ -11,6 +11,7 @@ const defaultSetting: LX.AppSetting = {
   'common.apiSource': '',
   'common.apiSourceMode': 'global',
   'common.apiSourceBySource': {},
+  'common.disabledUserApis': [],
   'common.shareType': 'system',
   'common.isAgreePact': true,
   'common.autoHidePlayBar': true,

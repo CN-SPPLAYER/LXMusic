@@ -9,6 +9,7 @@ import {
   type RequestParams,
 } from '@/utils/nativeModules/userApi'
 import {
+  destroyUserApi,
   log,
   registerUserApiRuntime,
   rejectUserApiRuntime,
@@ -94,6 +95,7 @@ export default async (setting: LX.AppSetting) => {
   const userApiRequestMap = new Map<
     string,
     {
+      apiId: string
       resolve: (value: ResponseParams['result']) => void
       reject: (error: Error) => void
       timeout: number
@@ -141,17 +143,28 @@ export default async (setting: LX.AppSetting) => {
   ): Promise<ResponseParams['result']> => {
     return new Promise<ResponseParams['result']>((resolve, reject) => {
       userApiRequestMap.set(data.requestKey, {
+        apiId,
         resolve,
         reject,
         timeout: BackgroundTimer.setTimeout(() => {
           const target = userApiRequestMap.get(data.requestKey)
           if (!target) return
           userApiRequestMap.delete(data.requestKey)
+          sendAction(target.apiId, 'cancelRequest', { requestKey: data.requestKey })
           target.reject(new Error('request timeout'))
         }, 20_000),
       })
       sendAction(apiId, 'request', data)
     })
+  }
+
+  const cancelUserApiRequest = (requestKey: string) => {
+    const target = userApiRequestMap.get(requestKey)
+    if (!target) return
+    userApiRequestMap.delete(requestKey)
+    BackgroundTimer.clearTimeout(target.timeout)
+    sendAction(target.apiId, 'cancelRequest', { requestKey })
+    target.reject(new Error('cancelled'))
   }
 
   const handleUserApiResponse = ({ status, result, requestKey, errorMessage }: ResponseParams) => {
@@ -173,7 +186,9 @@ export default async (setting: LX.AppSetting) => {
       adapter.getMusicUrl = (songInfo, quality) => {
         const requestKey = requestId()
         return {
-          canceleFn() {},
+          canceleFn() {
+            cancelUserApiRequest(requestKey)
+          },
           promise: sendUserApiRequest(apiId, {
             requestKey,
             data: { source, action: 'musicUrl', info: { type: quality, musicInfo: songInfo } },
@@ -213,7 +228,9 @@ export default async (setting: LX.AppSetting) => {
       adapter.getLyric = (songInfo) => {
         const requestKey = requestId()
         return {
-          canceleFn() {},
+          canceleFn() {
+            cancelUserApiRequest(requestKey)
+          },
           promise: sendUserApiRequest(apiId, {
             requestKey,
             data: { source, action: 'lyric', info: { musicInfo: songInfo } },
@@ -230,7 +247,9 @@ export default async (setting: LX.AppSetting) => {
       adapter.getPic = (songInfo) => {
         const requestKey = requestId()
         return {
-          canceleFn() {},
+          canceleFn() {
+            cancelUserApiRequest(requestKey)
+          },
           promise: sendUserApiRequest(apiId, {
             requestKey,
             data: { source, action: 'pic', info: { musicInfo: songInfo } },
@@ -348,6 +367,33 @@ export default async (setting: LX.AppSetting) => {
     updateSetting({ 'common.apiSource': '' })
   }
 
+  const disabledIds = new Set(setting['common.disabledUserApis'] ?? [])
+  for (const id of disabledIds) destroyUserApi(id)
+  const cloudIds = new Set(
+    list.filter((api) => api.origin === 'cloud' && !disabledIds.has(api.id)).map((api) => api.id)
+  )
+  if (disabledIds.has(setting['common.apiSource'])) {
+    const fallbackId = Array.from(cloudIds)[0] ?? ''
+    log.warn(
+      `ACCOUNT api_source_disabled id=${setting['common.apiSource']} action=fallback_to=${fallbackId || 'none'}`
+    )
+    setting['common.apiSource'] = fallbackId
+    updateSetting({ 'common.apiSource': fallbackId })
+  }
+  const pinnedBySource = setting['common.apiSourceBySource'] ?? {}
+  const nextPinnedBySource = { ...pinnedBySource } as Record<string, string>
+  let disabledPinnedChanged = false
+  for (const [source, id] of Object.entries(pinnedBySource)) {
+    if (id && disabledIds.has(id)) {
+      delete nextPinnedBySource[source]
+      disabledPinnedChanged = true
+    }
+  }
+  if (disabledPinnedChanged) {
+    setting['common.apiSourceBySource'] =
+      nextPinnedBySource as LX.AppSetting['common.apiSourceBySource']
+    updateSetting({ 'common.apiSourceBySource': setting['common.apiSourceBySource'] })
+  }
   const configuredApiIds = new Set<string>([setting['common.apiSource']])
   if (setting['common.apiSourceMode'] === 'platform') {
     if (supportsMultiUserApi) {
@@ -359,8 +405,7 @@ export default async (setting: LX.AppSetting) => {
     }
   }
   const pluginsToLoad = list.filter(
-    (api) =>
-      configuredApiIds.has(api.id) || (supportsMultiUserApi && api.origin === 'cloud')
+    (api) => configuredApiIds.has(api.id) || (supportsMultiUserApi && cloudIds.has(api.id))
   )
   void Promise.allSettled(pluginsToLoad.map((api) => setUserApi(api.id, false)))
 

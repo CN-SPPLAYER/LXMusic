@@ -19,6 +19,8 @@ import { storageDataPrefix } from '@/config/constant'
 import settingState from '@/store/setting/state'
 import { updateSetting } from './common'
 import { planApiSourceReconcile } from './apiSourceReconcile'
+import { planRaceUserApiIds } from './userApiRace'
+import { CLOUD_USER_API_ID } from '@/config/cloudUserApi'
 
 export type UserApiAdapter = {  getMusicUrl?: (
     songInfo: LX.Music.MusicInfo,
@@ -96,20 +98,57 @@ export const resolveUserApiAdapter = (
   }
 }
 
+export const isCloudUserApiId = (apiId: string): boolean =>
+  apiId === CLOUD_USER_API_ID || apiId.startsWith(`${CLOUD_USER_API_ID}_`)
+
+export const getRaceUserApiAdapters = (
+  source: LX.OnlineSource
+): Array<{ id: string; adapter: UserApiAdapter }> => {
+  const setting = settingState.setting
+  const ids = planRaceUserApiIds(source, {
+    apiSource: setting['common.apiSource'],
+    apiSourceMode: setting['common.apiSourceMode'],
+    apiSourceBySource: setting['common.apiSourceBySource'] ?? {},
+    disabledUserApis: setting['common.disabledUserApis'] ?? [],
+    cloudApiIds: state.list
+      .filter((api) => api.origin === 'cloud')
+      .map((api) => api.id),
+  })
+  const result: Array<{ id: string; adapter: UserApiAdapter }> = []
+  for (const id of ids) {
+    const adapter = runtimes.get(id)?.apis[source]
+    if (adapter?.getMusicUrl) result.push({ id, adapter })
+  }
+  return result
+}
+
+export const getRaceQualityList = (
+  source: LX.OnlineSource,
+  raceIds: Array<{ id: string }> = getRaceUserApiAdapters(source)
+): LX.Quality[] => {
+  const qualities = new Set<LX.Quality>()
+  for (const { id } of raceIds) {
+    for (const q of runtimes.get(id)?.qualityList[source] ?? []) qualities.add(q)
+  }
+  return Array.from(qualities)
+}
+
 export const refreshUserApiRoutes = () => {
   const apis: UserApiRuntimeApis = {}
   const qualityList: LX.QualityList = {}
   for (const source of ONLINE_SOURCES) {
+    const race = getRaceUserApiAdapters(source)
+    const raceQualities = getRaceQualityList(source, race)
     const { adapter, isFallback } = resolveUserApiAdapter(source)
-    if (!adapter) continue
-    apis[source] = adapter
-    if (!isFallback) {
-      const apiId = getConfiguredUserApiId(source)
+    const routeAdapter = race[0]?.adapter ?? adapter
+    if (routeAdapter) apis[source] = routeAdapter
+    if (raceQualities.length) {
+      qualityList[source] = raceQualities
+    } else if (adapter) {
+      const apiId = isFallback
+        ? settingState.setting['common.apiSource']
+        : getConfiguredUserApiId(source)
       const qualities = runtimes.get(apiId)?.qualityList[source]
-      if (qualities) qualityList[source] = qualities
-    } else {
-      const globalId = settingState.setting['common.apiSource']
-      const qualities = runtimes.get(globalId)?.qualityList[source]
       if (qualities) qualityList[source] = qualities
     }
   }
@@ -136,7 +175,7 @@ export const waitUserApiSourceReady = async (
   if (source === 'bilibili') return true
   if (!/^user_api/.test(getConfiguredUserApiId(source))) return true
   const resolved = resolveUserApiAdapter(source)
-  if (resolved.adapter) return true
+  if (resolved.adapter || getRaceUserApiAdapters(source).length > 0) return true
   if (!state.list.some((api) => api.id === resolved.id)) return true
   try {
     console.log(

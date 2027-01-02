@@ -52,6 +52,7 @@ const DEVICE_SOURCE_KEYS: Array<keyof LX.AppSetting> = [
   'common.apiSource',
   'common.apiSourceMode',
   'common.apiSourceBySource',
+  'common.disabledUserApis',
 ]
 
 export const filterSensitiveSettingsForSync = (settings: Partial<LX.AppSetting>) => {

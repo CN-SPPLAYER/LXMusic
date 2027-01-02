@@ -39,6 +39,7 @@ interface SendResponseParams {
 interface SendActions {
   request: LX.UserApi.UserApiRequestParams
   response: SendResponseParams
+  cancelRequest: { requestKey: string }
 }
 
 export const sendAction = <T extends keyof SendActions>(
